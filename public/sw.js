@@ -8,14 +8,22 @@
 // Only successful (200) same-origin GET responses are cached - never
 // non-GET, never cross-origin, never 401s from the Basic-auth demo host.
 // Bump VERSION to invalidate every cache on the next activation.
-const VERSION = 'v1';
+const VERSION = 'v2'; // logo/icons + M6
 const SHELL_CACHE = `voxel-shell-${VERSION}`;
 const RUNTIME_CACHE = `voxel-runtime-${VERSION}`;
 const KNOWN_CACHES = new Set([SHELL_CACHE, RUNTIME_CACHE]);
 
 // Relative to the SW scope so the portable `base: './'` dist keeps working
 // from any mount path.
-const PRECACHE = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
+const PRECACHE = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/logo-512.png',
+  './icons/favicon-64.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
