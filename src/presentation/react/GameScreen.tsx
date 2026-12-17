@@ -129,6 +129,8 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const [assignSlot, setAssignSlot] = useState(0);
   const overlayRef = useRef<Overlay>('none');
   overlayRef.current = overlay;
+  const deadRef = useRef(false);
+  deadRef.current = hud.dead;
 
   const openOverlay = (next: Overlay): void => {
     setOverlay(next);
@@ -234,6 +236,13 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     // meta identity changes when updatedAt is touched; key on id only.
   }, [deps, meta?.id]);
 
+  // Move focus into modal overlays (keyboard/screen-reader users).
+  useEffect(() => {
+    if (overlay === 'none' && !hud.dead) return;
+    const el = document.querySelector<HTMLElement>('.overlay .btn--primary, .overlay button, .overlay a');
+    el?.focus();
+  }, [overlay, hud.dead]);
+
   // Live-apply settings to the running game.
   useEffect(() => {
     const sub = deps.settings.subscribe((next) => gameRef.current?.applySettings(next));
@@ -260,19 +269,24 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target;
       if (
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
       ) {
         return;
       }
+      if (deadRef.current) return;
       if (event.code === 'Escape') {
         if (overlayRef.current !== 'none') closeOverlay();
         else openOverlay('pause');
       } else if (event.code === 'KeyE' || event.code === 'KeyI') {
         if (overlayRef.current === 'inventory') closeOverlay();
-        else openOverlay('inventory');
-      } else if (/^Digit[1-9]$/.test(event.code)) {
+        else if (overlayRef.current === 'none') openOverlay('inventory');
+      } else if (/^Digit[1-9]$/.test(event.code) && overlayRef.current === 'none') {
         gameRef.current?.selectSlot(Number(event.code.slice(5)) - 1);
       }
     };

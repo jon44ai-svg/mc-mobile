@@ -69,6 +69,7 @@ export interface DesktopLayer extends DesktopEventTarget {
 export interface DesktopDocument extends DesktopEventTarget {
   readonly pointerLockElement: unknown;
   readonly hidden: boolean;
+  exitPointerLock?: () => void;
 }
 
 export interface DesktopControlsOptions {
@@ -158,6 +159,18 @@ export class DesktopControls {
     this.#setPlaceHeld(false);
   }
 
+  /** Release pointer lock so menus/death overlays get a usable cursor. */
+  releasePointerLock(): void {
+    this.#wasLocked = false;
+    if (this.#locked()) {
+      try {
+        this.#doc.exitPointerLock?.();
+      } catch {
+        /* best-effort */
+      }
+    }
+  }
+
   /** Remove every listener and neutralise held state. Idempotent. */
   dispose(): void {
     if (this.#disposed) return;
@@ -173,6 +186,7 @@ export class DesktopControls {
     this.#doc.removeEventListener('pointerlockchange', this.#onPointerLockChange);
     this.#win.removeEventListener('blur', this.#onBlur);
     this.#win.removeEventListener('pagehide', this.#onBlur);
+    this.releasePointerLock();
     this.reset();
   }
 

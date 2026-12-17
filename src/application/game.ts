@@ -330,6 +330,7 @@ export class Game implements GamePort {
     this.#input.resetAll();
     this.#touch?.reset();
     this.#desktop?.reset();
+    this.#desktop?.releasePointerLock();
     this.#breakSources.clear();
     this.#placeSources.clear();
     this.#crack = null;
@@ -966,6 +967,7 @@ export class Game implements GamePort {
     this.#dead = true;
     this.#touch?.reset();
     this.#desktop?.reset();
+    this.#desktop?.releasePointerLock();
     this.#input.resetAll();
     this.#breakSources.clear();
     this.#placeSources.clear();

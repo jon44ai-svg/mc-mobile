@@ -508,3 +508,25 @@ Status (decided/open), Who (Jo/Jewel).
   step: Settings, Pages, Source: GitHub Actions, before the first Pages
   deploy on merge to main.
 - **Who:** Jo (token update), Jewel (push and PR)
+
+## 2026-12-18T00:20+02:00 — Generated logo exception (Jo-approved)
+
+- **Decision:** Jo approved wiring the generated Voxel Sandbox logo
+  (grass cube + sapling + pickaxe, deep teal) into the game: title
+  screen, favicon, PWA manifest icons (192/512 + maskable), and
+  apple-touch-icon. This is the single exception to the procedural-art
+  rule; all in-game art/audio remains procedural.
+- **Name:** game stays "Voxel Sandbox" (a menus mockup said "Voxel
+  Vale" — explicitly not adopted).
+- **Who:** Jo (approval), Jewel (integration during M3/M8).
+
+## 2026-12-18T00:29+02:00 — M2 verification outcome
+
+- **Decision:** translucent (glass/water) faces remain unsorted
+  (depthWrite off); sorting per-face is deferred — accepted artefact
+  at some viewpoints, documented here rather than silently dropped.
+  Leaves (cutout) same-id faces now draw so alpha holes cannot see
+  through the canopy. Sync meshing is count+time budgeted; rebuild()
+  drains over successive update() frames.
+- **Actual:** commit 887ebf5, check 218/218, predicted median 43.5m,
+  actual ~28m (ratio 0.64, reuse).

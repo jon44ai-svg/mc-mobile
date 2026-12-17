@@ -1,5 +1,5 @@
 import { itemDef, type Recipe } from '../../config/items';
-import type { ItemStack } from '../../domain/inventory';
+import { Inventory, type ItemStack } from '../../domain/inventory';
 
 /** Pure crafting helpers over a HUD inventory snapshot (unit-testable). */
 
@@ -32,7 +32,10 @@ export function canCraftRecipe(
   mode: 'creative' | 'survival' = 'survival',
 ): boolean {
   if (mode === 'creative') return true;
-  return Object.entries(recipe.inputs).every(([itemId, need]) => countInInventory(inventory, itemId) >= need);
+  // Simulate the atomic domain craft so a full inventory disables the
+  // button instead of enabling a craft that will fail on output space.
+  const sim = Inventory.deserialize(inventory, Math.max(1, inventory.length));
+  return sim.craft(recipe.inputs, recipe.output, recipe.count);
 }
 
 export function recipeStatus(

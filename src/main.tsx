@@ -16,6 +16,10 @@ import './presentation/react/shell.css';
  * No StrictMode: Redact renders synchronously and does not double-invoke
  * effects, so StrictMode would only diverge dev (real React) from prod.
  */
+function applyReducedMotion(on: boolean): void {
+  document.documentElement.classList.toggle('reduced-motion', on);
+}
+
 export function mountShell(deps: ShellDeps = createShellDeps()): void {
   const rootEl = document.getElementById('root');
   if (!rootEl) {
@@ -46,6 +50,9 @@ export function mountShell(deps: ShellDeps = createShellDeps()): void {
   window.addEventListener('unhandledrejection', (event) => {
     reportRuntimeError(event.reason instanceof Error ? event.reason.message : String(event.reason));
   });
+
+  applyReducedMotion(deps.settings.get().reducedMotion);
+  deps.settings.subscribe((next) => applyReducedMotion(next.reducedMotion));
 
   const router = createShellRouter(deps);
   createRoot(rootEl).render(<RouterProvider router={router} />);

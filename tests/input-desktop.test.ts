@@ -58,6 +58,12 @@ class FakeLayer extends FakeTarget implements DesktopLayer {
 class FakeDocument extends FakeTarget implements DesktopDocument {
   pointerLockElement: unknown = null;
   hidden = false;
+  exitCalls = 0;
+
+  exitPointerLock(): void {
+    this.exitCalls++;
+    this.pointerLockElement = null;
+  }
 }
 
 interface Harness {
@@ -339,4 +345,15 @@ test('wheel: one Firefox line-mode notch cycles one slot', async () => {
   await Promise.resolve();
   h.layer.dispatch('wheel', { deltaY: 3, deltaMode: 1 });
   expect(h.calls).toEqual(['cycleSlot:1']);
+});
+
+test('releasePointerLock exits lock without triggering pause', () => {
+  const h = harness();
+  h.lock();
+  h.controls.releasePointerLock();
+  expect(h.doc.exitCalls).toBe(1);
+  h.doc.dispatch('pointerlockchange');
+  expect(h.calls).toEqual([]);
+  h.controls.releasePointerLock(); // unlocked: no-op
+  expect(h.doc.exitCalls).toBe(1);
 });

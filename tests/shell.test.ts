@@ -176,6 +176,8 @@ describe('crafting helpers', () => {
     expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 1 }], 'survival')).toBe(true);
     expect(canCraftRecipe(planks, [], 'survival')).toBe(false);
     expect(canCraftRecipe(planks, [], 'creative')).toBe(true);
+    // Full inventory: output has nowhere to go -> disabled, not fail-on-click.
+    expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 2 }], 'survival')).toBe(false);
     expect(
       canCraftRecipe(
         pickaxe,

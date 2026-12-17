@@ -29,11 +29,7 @@ export function TitleScreen(): ReactNode {
   return (
     <main className="screen screen--title">
       <div className="title-card">
-        <div className="title-logo" aria-hidden="true">
-          <span className="title-logo__block title-logo__block--grass" />
-          <span className="title-logo__block title-logo__block--dirt" />
-          <span className="title-logo__block title-logo__block--stone" />
-        </div>
+        <img className="title-logo-img" src="./icons/logo-512.png" alt="" width={128} height={128} />
         <h1 tabIndex={-1}>Voxel Sandbox</h1>
         <p className="title-tagline">Break, build and explore a procedural voxel world.</p>
         {deps.isStubFactory ? (

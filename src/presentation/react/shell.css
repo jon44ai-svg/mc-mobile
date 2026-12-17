@@ -130,27 +130,13 @@ textarea {
   color: var(--shell-muted);
 }
 
-.title-logo {
-  display: flex;
-  gap: 6px;
-  justify-content: center;
-}
-
-.title-logo__block {
-  width: 34px;
-  height: 34px;
-  border-radius: 6px;
-  border: 2px solid rgba(0, 0, 0, 0.35);
-}
-
-.title-logo__block--grass {
-  background: linear-gradient(#7ac74f 0 30%, #8a5a38 30% 100%);
-}
-.title-logo__block--dirt {
-  background: #8a5a38;
-}
-.title-logo__block--stone {
-  background: #8d8d8d;
+.title-logo-img {
+  display: block;
+  width: min(128px, 36vw);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 24px;
 }
 
 .title-menu {
@@ -1030,4 +1016,15 @@ textarea {
   .btn:active {
     transform: none;
   }
+}
+
+html.reduced-motion .btn:active {
+  transform: none;
+}
+
+html.reduced-motion *,
+html.reduced-motion *::before,
+html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
 }

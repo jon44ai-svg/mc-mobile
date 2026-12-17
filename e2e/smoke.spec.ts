@@ -131,6 +131,15 @@ test('PWA assets are served and service worker registers', async ({ page, reques
   expect(await swRes.text()).toContain('voxel-shell-');
   const iconRes = await request.get('/icons/icon-192.png');
   expect(iconRes.status()).toBe(200);
+  const iconPaths = [
+    '/icons/icon-512.png',
+    '/icons/maskable-512.png',
+    '/icons/apple-touch-icon.png',
+    '/icons/favicon-64.png',
+    '/icons/logo-512.png',
+  ];
+  const iconStatuses = await Promise.all(iconPaths.map(async (path) => (await request.get(path)).status()));
+  expect(iconStatuses).toEqual(iconPaths.map(() => 200));
 
   await page.goto('/');
   await expect
