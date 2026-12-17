@@ -13,7 +13,8 @@ import { defineConfig, devices } from '@playwright/test';
  * opt-in (local/manual) rather than gating. When it runs, the spec must
  * assert the app actually picked WebGPU once a backend test hook exists -
  * silently falling back to WebGL would make the project meaningless.
- * TODO(shell): assert backend via the app's test hook in the webgpu project.
+ * The spec asserts hud.backend matches the project, so a silent WebGL
+ * fallback in the WebGPU project fails instead of passing vacuously.
  */
 const PORT = 4173;
 // Optional override (e.g. reuse Puppeteer's Chrome where the Playwright
@@ -47,25 +48,25 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop-webgl',
-      metadata: { query: '?webgl' },
+      metadata: { query: '?webgl', backend: 'webgl' },
       use: { ...devices['Desktop Chrome'] },
     },
     // Mobile-first game: the touch layout gets its own projects/viewports.
     {
       name: 'mobile-webgl',
-      metadata: { query: '?webgl' },
+      metadata: { query: '?webgl', backend: 'webgl' },
       use: { ...devices['Pixel 7'] },
     },
     {
       name: 'mobile-landscape-webgl',
-      metadata: { query: '?webgl' },
+      metadata: { query: '?webgl', backend: 'webgl' },
       use: { ...devices['Pixel 7'], viewport: { width: 915, height: 412 } },
     },
     ...(process.env['E2E_WEBGPU'] === '1'
       ? [
           {
             name: 'mobile-webgpu',
-            metadata: { query: '' },
+            metadata: { query: '', backend: 'webgpu' },
             use: {
               ...devices['Pixel 7'],
               launchOptions: {

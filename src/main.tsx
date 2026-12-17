@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createWorldStore } from './infrastructure/storage/world-store';
 import { createShellDeps, type ShellDeps } from './presentation/react/deps';
 import { createShellRouter } from './presentation/react/router';
-import { pushToast, setFatal } from './presentation/react/stores';
+import { pushToast } from './presentation/react/stores';
 
 // oxlint-disable-next-line import/no-unassigned-import -- stylesheet side effect
 import './presentation/react/shell.css';
@@ -28,16 +28,23 @@ export function mountShell(deps: ShellDeps = createShellDeps()): void {
     return;
   }
 
-  // Runtime errors surface as a dismissible toast + fatal overlay state,
-  // not a dead page. (Boot-time errors before mount use #fatal in index.html.)
-  window.addEventListener('error', (event) => {
-    const message = event.error instanceof Error ? event.error.message : String(event.message);
+  // Runtime errors surface as a dismissible, de-duplicated toast only —
+  // never the fatal overlay (that is reserved for startup failure, set by
+  // GameScreen / the #fatal boot path). Repeated identical errors (e.g. a
+  // GPU device complaining per frame) collapse into one toast per 10s.
+  const recentErrors = new Map<string, number>();
+  const reportRuntimeError = (message: string): void => {
+    const now = Date.now();
+    const last = recentErrors.get(message) ?? 0;
+    if (now - last < 10_000) return;
+    recentErrors.set(message, now);
     pushToast(deps.toasts, message, 'error', 8000);
-    setFatal(deps.session, message);
+  };
+  window.addEventListener('error', (event) => {
+    reportRuntimeError(event.error instanceof Error ? event.error.message : String(event.message));
   });
   window.addEventListener('unhandledrejection', (event) => {
-    const message = event.reason instanceof Error ? event.reason.message : String(event.reason);
-    pushToast(deps.toasts, message, 'error', 8000);
+    reportRuntimeError(event.reason instanceof Error ? event.reason.message : String(event.reason));
   });
 
   const router = createShellRouter(deps);

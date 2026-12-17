@@ -61,24 +61,27 @@ async function main(): Promise<void> {
       });
       page.on('pageerror', (err) => errors.push(err instanceof Error ? err.message : String(err)));
 
-      // Selectors cover both the pre-React-shell DOM and the shell's
-      // data-testid hooks so this smoke survives the shell swap.
-      // TODO(shell): drop the legacy #id fallbacks once the shell lands.
       await page.goto(`${URL}?webgl`, { waitUntil: 'load', timeout: 30_000 });
-      await page.waitForSelector('#c, canvas', { visible: true, timeout: 10_000 });
-      await page.waitForSelector('#hotbar .slot, [data-testid="hotbar-slot"]', { visible: true, timeout: 10_000 });
-      // Boot overlay is removed/hidden after the first rendered frame.
-      await page.waitForFunction(
-        () => {
-          const boot = document.querySelector('#boot, [data-testid="boot"]');
-          return boot === null || (boot as HTMLElement).offsetParent === null;
-        },
-        { timeout: 10_000 },
-      );
+      // Title -> Play -> Create & play -> in-game HUD.
+      await page.waitForFunction(() => document.body.textContent?.includes('Voxel Sandbox'), { timeout: 10_000 });
+      await page.evaluate(() => {
+        const link = Array.from(document.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Play');
+        link?.click();
+      });
+      await page.waitForFunction(() => document.body.textContent?.includes('Create & play'), { timeout: 10_000 });
+      await page.evaluate(() => {
+        const btn = Array.from(document.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Create & play'),
+        );
+        btn?.click();
+      });
+      await page.waitForSelector('#c', { visible: true, timeout: 15_000 });
+      await page.waitForSelector('.hotbar__slot', { visible: true, timeout: 15_000 });
+      await page.waitForFunction(() => window.__voxel !== undefined, { timeout: 15_000 });
 
       const state = await page.evaluate(() => ({
         booted: window.__voxel !== undefined,
-        slots: document.querySelectorAll('#hotbar .slot, [data-testid="hotbar-slot"]').length,
+        slots: document.querySelectorAll('.hotbar__slot').length,
         fatalHidden: document.getElementById('fatal')?.hidden ?? true,
       }));
       if (!state.booted && state.slots < 4) fail('game did not boot (no window.__voxel, hotbar not populated)');
