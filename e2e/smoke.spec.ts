@@ -158,3 +158,46 @@ test('missing hashed asset returns 404, not the SPA shell', async ({ request }) 
   const res = await request.get('/assets/__definitely-missing__.js');
   expect(res.status()).toBe(404);
 });
+
+test('inventory: creative palette assign, tap-move split, drag', async ({ page }, testInfo) => {
+  await gotoTitle(page, queryFor(testInfo));
+  await createAndEnterWorld(page);
+  await page.getByRole('button', { name: 'Inventory and crafting' }).click();
+  await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible();
+
+  // Creative palette: search, pick up, assign to hotbar slot 1.
+  await page.getByRole('tab', { name: 'All items' }).click();
+  await page.getByLabel('Search items').fill('diamond pickaxe');
+  await page.getByRole('button', { name: /Pick up Diamond Pickaxe/ }).click();
+  await page.getByRole('button', { name: /^Hotbar slot 1:/ }).click();
+  await expect(page.getByRole('button', { name: /^Hotbar slot 1: Diamond Pickaxe/ })).toBeVisible();
+
+  // Palette -> bag stack, then tap-to-move with Half split.
+  await page.getByLabel('Search items').fill('dirt');
+  await page.getByRole('button', { name: /^Pick up Dirt\./ }).click();
+  await page.getByRole('tab', { name: 'Bag' }).click();
+  await page.getByRole('button', { name: 'Bag slot 1: Empty slot' }).click();
+  await expect(page.getByRole('button', { name: 'Bag slot 1: Dirt, 64' })).toBeVisible();
+  await page.getByRole('button', { name: 'Bag slot 1: Dirt, 64' }).click();
+  await page.getByRole('button', { name: 'Half', exact: true }).click();
+  await page.getByRole('button', { name: 'Bag slot 2: Empty slot' }).click();
+  await expect(page.getByRole('button', { name: 'Bag slot 1: Dirt, 32' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bag slot 2: Dirt, 32' })).toBeVisible();
+
+  // Drag slot 2 onto slot 3 (pointer events).
+  const from = await page.getByRole('button', { name: 'Bag slot 2: Dirt, 32' }).boundingBox();
+  const to = await page.getByRole('button', { name: 'Bag slot 3: Empty slot' }).boundingBox();
+  expect(from).not.toBeNull();
+  expect(to).not.toBeNull();
+  if (from && to) {
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+    await page.mouse.up();
+  }
+  await expect(page.getByRole('button', { name: 'Bag slot 3: Dirt, 32' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bag slot 2: Empty slot' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toHaveCount(0);
+});

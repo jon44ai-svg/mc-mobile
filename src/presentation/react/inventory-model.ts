@@ -26,6 +26,7 @@ const CATEGORY_ORDER: Readonly<Record<ItemCategory, number>> = {
 
 /** Every item in the game, grouped by category then name (palette order). */
 export const ALL_ITEMS: readonly ItemDef[] = Object.freeze(
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorting a fresh array
   Object.values(ITEMS).sort(
     (a, b) => CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category] || a.name.localeCompare(b.name),
   ),

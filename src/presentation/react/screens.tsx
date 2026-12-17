@@ -506,7 +506,12 @@ export function HelpPanel(): ReactNode {
             <strong>JUMP / BREAK / PLACE</strong> buttons — same actions, big targets
           </li>
           <li>
-            <strong>Hotbar</strong> — tap a slot to select; open the bag to reassign slots and craft
+            <strong>Hotbar</strong> — tap a slot to select; open the Bag to move stacks and reassign slots
+          </li>
+          <li>
+            <strong>Bag</strong> — tap a stack to pick it up, tap a slot to move/merge/swap (All/Half/One in the bar
+            above); drag works too. Creative has an <strong>All items</strong> palette with search; survival has{' '}
+            <strong>Crafting</strong> with missing ingredients and Craft Max
           </li>
         </ul>
       </section>
@@ -523,8 +528,12 @@ export function HelpPanel(): ReactNode {
             <strong>Left click</strong> break · <strong>Right click</strong> place
           </li>
           <li>
-            <strong>1–9</strong> select hotbar slot · <strong>E</strong> inventory &amp; crafting · <strong>F</strong>{' '}
-            toggle fly (creative)
+            <strong>1–9</strong> select hotbar slot (in the Bag: assign/swap the picked-up stack) · <strong>E</strong>{' '}
+            inventory · <strong>F</strong> toggle fly (creative)
+          </li>
+          <li>
+            <strong>In the Bag</strong> — drag stacks, right-click picks up half, Shift+click assigns to the hotbar,
+            arrow keys move between slots, Esc cancels a pick-up
           </li>
         </ul>
       </section>

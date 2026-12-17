@@ -169,12 +169,12 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
     moveInventory(from: number, to: number, count?: number): boolean {
       const inv = Inventory.deserialize(hud.inventory, 36);
       if (!inv.moveSlot(from, to, count)) return false;
-      const inventory = inv.serialize();
+      const nextInventory = inv.serialize();
       patch({
-        inventory,
+        inventory: nextInventory,
         hotbar: hotbarStacks(
           hud.hotbar.map((s) => s?.itemId ?? null),
-          inventory,
+          nextInventory,
         ),
       });
       return true;
@@ -194,12 +194,12 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
           ? def.stack - inv.add(itemId, def.stack)
           : inv.insertAt(inventorySlot, itemId, def.stack);
       if (placed <= 0) return false;
-      const inventory = inv.serialize();
+      const nextInventory = inv.serialize();
       patch({
-        inventory,
+        inventory: nextInventory,
         hotbar: hotbarStacks(
           hud.hotbar.map((s) => s?.itemId ?? null),
-          inventory,
+          nextInventory,
         ),
       });
       return true;
@@ -213,12 +213,12 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
       const inv = Inventory.deserialize(hud.inventory, 36);
       const done = inv.craftMany(recipe.inputs, recipe.output, recipe.count, times);
       if (done === 0) return 0;
-      const inventory = inv.serialize();
+      const nextInventory = inv.serialize();
       patch({
-        inventory,
+        inventory: nextInventory,
         hotbar: hotbarStacks(
           hud.hotbar.map((s) => s?.itemId ?? null),
-          inventory,
+          nextInventory,
         ),
         objectives: hud.objectives.map((o) => (o.id === 'craft' ? { ...o, done: true } : o)),
       });
@@ -232,13 +232,13 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
       if (hud.mode === 'survival') {
         const inv = Inventory.deserialize(hud.inventory, 36);
         if (!inv.remove(selected.itemId, 1)) return false;
-        const inventory = inv.serialize();
+        const nextInventory = inv.serialize();
         patch({
           hunger: Math.min(20, hud.hunger + def.food),
-          inventory,
+          inventory: nextInventory,
           hotbar: hotbarStacks(
             hud.hotbar.map((s) => s?.itemId ?? null),
-            inventory,
+            nextInventory,
           ),
         });
       } else {

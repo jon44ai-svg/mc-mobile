@@ -200,6 +200,9 @@ export class Game implements GamePort {
     if (!loaded && meta.mode === 'survival') {
       this.#inventory.add('apple', 3);
       this.#inventory.add('wood-pickaxe', 1);
+      // Starter kit on the hotbar, not nine zero-count block shortcuts.
+      this.#hotbar = ['wood-pickaxe', 'apple', null, null, null, null, null, null, null];
+      this.#selectedSlot = 0;
     }
     if (meta.mode === 'creative') this.#flying = false;
 
