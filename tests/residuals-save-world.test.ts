@@ -4,9 +4,17 @@ import { DEFAULT_SETTINGS } from '../src/application/ports';
 import { BLOCK, isSolidBlock } from '../src/config/blocks';
 import { MobSystem } from '../src/domain/entities';
 import { Rng } from '../src/domain/rng';
-import { decodeSave, encodeSave, snapshotFromWorld } from '../src/domain/save';
+import {
+  MAX_SAVE_CHARS,
+  classifySave,
+  decodeSave,
+  encodeSave,
+  quarantineKey,
+  snapshotFromWorld,
+} from '../src/domain/save';
 import { TerrainGenerator, minimumDiamondOre } from '../src/domain/terrain/terrain-generator';
 import { World } from '../src/domain/world';
+import { MemoryWorldStore, WorldsRepository, createWorldMeta } from '../src/presentation/react/worlds';
 
 /**
  * Wave-2 residuals group A regression tests (2026-12-18):
@@ -219,5 +227,87 @@ describe('settings restore + checksum coverage', () => {
     expect(
       decodeSave(JSON.stringify({ ...upgraded, settings: { ...(upgraded['settings'] as object), fov: 51 } })),
     ).toBeNull();
+  });
+});
+
+describe('save classification + quarantine (never conflate invalid with absent)', () => {
+  const meta = createWorldMeta({ name: 'Q', seed: 5, size: 48, preset: 'normal', mode: 'creative' }, 10, 'wq');
+  const validText = () =>
+    encodeSave(
+      snapshotFromWorld(new World({ sizeX: 48, sizeY: 40, sizeZ: 48 }), {
+        meta,
+        player: { pos: { x: 1, y: 13, z: 1 }, yaw: 0, pitch: 0 },
+        selectedSlot: 0,
+        hotbar: [],
+        inventory: [],
+        health: 20,
+        hunger: 20,
+        timeOfDay: 0.3,
+      }),
+    );
+
+  test('absent vs ok vs corrupt vs newer-version vs size/id mismatch vs too-large', () => {
+    expect(classifySave(null).status).toBe('absent');
+    expect(classifySave(undefined).status).toBe('absent');
+    expect(classifySave(validText(), { id: 'wq', size: 48, sizeY: 40 }).status).toBe('ok');
+    expect(classifySave('').status).toBe('invalid'); // present-but-empty is not absent
+    expect(classifySave('{not json')).toMatchObject({ status: 'invalid', reason: 'corrupt' });
+    const parsed = JSON.parse(validText()) as Record<string, unknown>;
+    expect(classifySave(JSON.stringify({ ...parsed, version: 2 }))).toMatchObject({
+      status: 'invalid',
+      reason: 'newer-version',
+    });
+    expect(classifySave(JSON.stringify({ ...parsed, health: 1 }))).toMatchObject({
+      status: 'invalid',
+      reason: 'corrupt',
+    }); // checksum
+    expect(classifySave(validText(), { id: 'other' })).toMatchObject({ status: 'invalid', reason: 'id-mismatch' });
+    expect(classifySave(validText(), { size: 72 })).toMatchObject({ status: 'invalid', reason: 'size-mismatch' });
+    expect(classifySave(validText(), { size: 48, sizeY: 41 })).toMatchObject({
+      status: 'invalid',
+      reason: 'size-mismatch',
+    });
+    expect(classifySave('x'.repeat(MAX_SAVE_CHARS + 1))).toMatchObject({ status: 'invalid', reason: 'too-large' });
+  });
+
+  test('repository: quarantine keeps original, export/delete/fresh are explicit choices', async () => {
+    const store = new MemoryWorldStore();
+    const repo = new WorldsRepository(null, store);
+    repo.upsert(meta);
+    await store.save(meta.id, '{corrupt!!');
+
+    const inspected = await repo.inspectWorldSave(meta);
+    expect(inspected.classification).toMatchObject({ status: 'invalid', reason: 'corrupt' });
+    expect(inspected.hasQuarantine).toBe(true);
+    expect(await store.load(meta.id)).toBe('{corrupt!!'); // original untouched
+    expect(await store.load(quarantineKey(meta.id))).toBe('{corrupt!!');
+    expect(await repo.exportQuarantinedWorld(meta)).toBe('{corrupt!!');
+
+    // Deleting the quarantine alone does not touch the original.
+    await repo.deleteQuarantinedWorld(meta);
+    expect(await store.load(quarantineKey(meta.id))).toBeNull();
+    expect(await store.load(meta.id)).toBe('{corrupt!!');
+
+    // Start fresh: original removed, quarantine re-created and kept.
+    const fresh = await repo.startFreshWorld(meta);
+    expect(fresh.status).toBe('invalid');
+    expect(await store.load(meta.id)).toBeNull();
+    expect(await repo.exportQuarantinedWorld(meta)).toBe('{corrupt!!');
+    expect((await repo.inspectWorldSave(meta)).classification.status).toBe('absent');
+    expect((await repo.inspectWorldSave(meta)).hasQuarantine).toBe(true);
+
+    // Deleting the world removes the quarantine too.
+    await repo.deleteWorld(meta.id);
+    expect(await store.load(quarantineKey(meta.id))).toBeNull();
+  });
+
+  test('repository: a valid save is never quarantined or discarded as fresh', async () => {
+    const store = new MemoryWorldStore();
+    const repo = new WorldsRepository(null, store);
+    repo.upsert(meta);
+    await store.save(meta.id, validText());
+    const inspected = await repo.inspectWorldSave(meta);
+    expect(inspected.classification.status).toBe('ok');
+    expect(inspected.hasQuarantine).toBe(false);
   });
 });

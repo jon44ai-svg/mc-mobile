@@ -11,7 +11,7 @@ import { ObjectiveTracker } from '../domain/objectives';
 import { Player } from '../domain/player';
 import { raycastVoxel, type RaycastHit } from '../domain/raycast';
 import { Rng } from '../domain/rng';
-import { applySaveToWorld, decodeSave, encodeSave, snapshotFromWorld } from '../domain/save';
+import { applySaveToWorld, classifySave, encodeSave, quarantineSave, snapshotFromWorld } from '../domain/save';
 import { TerrainGenerator } from '../domain/terrain/terrain-generator';
 import { Vitals } from '../domain/vitals';
 import { World } from '../domain/world';
@@ -129,6 +129,8 @@ export class Game implements GamePort {
   #stepDistance = 0;
   #underwaterSeconds = 0;
   #spawn = { x: 24.5, y: 24, z: 24.5, yaw: 0.7 };
+  /** True when a present save was unloadable: never overwrite it. */
+  #saveBlocked = false;
   #disposers: (() => void)[] = [];
   #hud: HudState;
 
@@ -175,7 +177,23 @@ export class Game implements GamePort {
     try {
       const text = await store.load(meta.id);
       if (this.#disposed) return;
-      const snapshot = text ? decodeSave(text) : null;
+      const classification = classifySave(text, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
+      if (classification.status === 'invalid') {
+        // Present but unloadable (corrupt / newer version / size or id
+        // mismatch): quarantine a copy, block all saving, and surface the
+        // recovery choice. The generated world below is in-memory only
+        // until the user exports/deletes/starts fresh on the Worlds screen.
+        this.#saveBlocked = true;
+        if (text !== null) {
+          try {
+            await quarantineSave(store, meta.id, text);
+          } catch {
+            /* quarantine is best-effort; blocking saves still protects the original */
+          }
+        }
+        callbacks.onSaveRecovery?.({ worldId: meta.id, reason: classification.reason, detail: classification.detail });
+      }
+      const snapshot = classification.status === 'ok' ? classification.snapshot : null;
       if (snapshot && applySaveToWorld(world, snapshot)) {
         loaded = true;
         player.pos = {
@@ -201,7 +219,17 @@ export class Game implements GamePort {
         if (player.embedded && !player.depenetrate()) this.#respawn(false);
       }
     } catch {
-      loaded = false; // corrupt/unavailable save: fresh generated world
+      // Storage unavailable is not "absent": a save may exist that we simply
+      // could not read, so block overwriting it this session too.
+      if (!this.#saveBlocked) {
+        this.#saveBlocked = true;
+        callbacks.onSaveRecovery?.({
+          worldId: meta.id,
+          reason: 'unavailable',
+          detail: 'save storage could not be read',
+        });
+      }
+      loaded = false;
     }
     if (!loaded && meta.mode === 'survival') {
       this.#inventory.add('apple', 3);
@@ -333,7 +361,7 @@ export class Game implements GamePort {
     this.#emitHud(true);
     this.#last = performance.now();
     renderer.setAnimationLoop((t) => this.#loop(t));
-    if (!loaded) void this.saveNow();
+    if (!loaded && !this.#saveBlocked) void this.saveNow();
   }
 
   pause(): void {
@@ -463,6 +491,7 @@ export class Game implements GamePort {
   }
 
   async #saveOnce(): Promise<void> {
+    if (this.#saveBlocked) return; // quarantined save: user choice required first
     const world = this.#world;
     const player = this.#player;
     if (!world || !player || !this.#started) return;

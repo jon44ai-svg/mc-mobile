@@ -1,6 +1,16 @@
 import type { WorldMeta, WorldPreset } from '../../application/ports';
+import { CONFIG } from '../../config/config';
 import type { GameMode, IWorldStore } from '../../domain/contracts';
-import { decodeSave } from '../../domain/save';
+import {
+  classifySave,
+  decodeSave,
+  deleteQuarantinedSave,
+  discardSaveForFreshStart,
+  loadQuarantinedSave,
+  quarantineKey,
+  quarantineSave,
+  type SaveClassification,
+} from '../../domain/save';
 import type { KeyValueStorage } from '../settings-store';
 
 /**
@@ -234,7 +244,48 @@ export class WorldsRepository {
     const worlds = this.listWorlds().filter((w) => w.id !== id);
     this.#writeIndex(worlds);
     await this.#worldStore.remove(id);
+    await this.#worldStore.remove(quarantineKey(id));
     return worlds;
+  }
+
+  /**
+   * Inspect a world's stored save without mutating anything. Invalid saves
+   * are quarantined (copy kept, original untouched) so the recovery UI can
+   * offer export/delete/start-fresh; absent and ok saves pass through.
+   */
+  async inspectWorldSave(meta: WorldMeta): Promise<{ classification: SaveClassification; hasQuarantine: boolean }> {
+    const raw = await this.#worldStore.load(meta.id);
+    const classification = classifySave(raw, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
+    if (classification.status === 'invalid' && raw !== null) {
+      try {
+        await quarantineSave(this.#worldStore, meta.id, raw);
+      } catch {
+        /* best-effort: original still protected by the game's save block */
+      }
+    }
+    const hasQuarantine = (await loadQuarantinedSave(this.#worldStore, meta.id)) !== null;
+    return { classification, hasQuarantine };
+  }
+
+  /** Raw quarantined save text for export, or null when none is kept. */
+  exportQuarantinedWorld(meta: WorldMeta): Promise<string | null> {
+    return loadQuarantinedSave(this.#worldStore, meta.id);
+  }
+
+  /** Delete only the quarantined copy; the (invalid) original stays. */
+  async deleteQuarantinedWorld(meta: WorldMeta): Promise<void> {
+    await deleteQuarantinedSave(this.#worldStore, meta.id);
+  }
+
+  /**
+   * User chose a fresh world: quarantine the unloadable save, remove the
+   * original, keep the quarantine until explicitly deleted.
+   */
+  async startFreshWorld(meta: WorldMeta): Promise<SaveClassification> {
+    return discardSaveForFreshStart(this.#worldStore, meta.id, {
+      size: meta.size,
+      sizeY: CONFIG.world.sizeY,
+    });
   }
 
   async exportWorld(meta: WorldMeta): Promise<string> {
