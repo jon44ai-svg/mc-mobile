@@ -160,15 +160,15 @@ test('wheel cycles slots with accumulation, only while locked', () => {
   h.lock();
   const first = h.layer.dispatch('wheel', { deltaY: 20 });
   expect(first.prevented).toBe(true);
-  h.layer.dispatch('wheel', { deltaY: 20 });
-  expect(h.calls).toEqual([]);
-  h.layer.dispatch('wheel', { deltaY: 20 }); // 60 accumulated -> one step, 10 retained
+  h.layer.dispatch('wheel', { deltaY: 20 }); // 40 accumulated -> one step
   expect(h.calls).toEqual(['cycleSlot:1']);
-  h.layer.dispatch('wheel', { deltaY: -120 }); // 10 - 120 = -110 -> two steps up, -10 retained
+  h.layer.dispatch('wheel', { deltaY: 20 }); // 20 retained, no step
+  expect(h.calls).toEqual(['cycleSlot:1']);
+  h.layer.dispatch('wheel', { deltaY: -120 }); // 20 - 120 = -100 -> two steps up, -20 retained
   expect(h.calls).toEqual(['cycleSlot:1', 'cycleSlot:-1', 'cycleSlot:-1']);
-  h.layer.dispatch('wheel', { deltaY: 3, deltaMode: 1 }); // 3 lines = 48px; -10 + 48 = 38, no step
+  h.layer.dispatch('wheel', { deltaY: 3, deltaMode: 1 }); // 3 lines = 48px; -20 + 48 = 28, no step
   expect(h.calls).toHaveLength(3);
-  h.layer.dispatch('wheel', { deltaY: 1, deltaMode: 1 }); // +16 = 54 -> step
+  h.layer.dispatch('wheel', { deltaY: 1, deltaMode: 1 }); // +16 = 44 -> step
   expect(h.calls).toEqual(['cycleSlot:1', 'cycleSlot:-1', 'cycleSlot:-1', 'cycleSlot:1']);
   h.controls.dispose();
 });
@@ -295,4 +295,48 @@ test('dispose removes all listeners and releases held state', () => {
   h.doc.dispatch('keydown', { code: 'KeyW' });
   expect(h.state.move).toEqual({ x: 0, z: 0 });
   h.controls.dispose(); // idempotent
+});
+
+test('keys targeted at overlay form controls are not captured by the game', () => {
+  const h = harness();
+  h.doc.dispatch('keydown', { code: 'Space', target: { tagName: 'BUTTON' } });
+  expect(h.state.jumpHeld).toBe(false);
+  h.doc.dispatch('keydown', { code: 'ArrowRight', target: { tagName: 'INPUT' } });
+  expect(h.state.move.x).toBe(0);
+  h.doc.dispatch('keydown', { code: 'Digit3', target: { tagName: 'INPUT' } });
+  expect(h.calls).toEqual([]);
+  // Escape still reaches the game (pause), and body-targeted keys work.
+  h.doc.dispatch('keydown', { code: 'Escape', target: { tagName: 'BUTTON' } });
+  expect(h.calls).toEqual(['onPause']);
+  h.doc.dispatch('keydown', { code: 'KeyW', target: { tagName: 'BODY' } });
+  expect(h.state.move.z).toBe(1);
+});
+
+test('drag-look fallback: hold breaks/places, drag turns it into look', async () => {
+  const h = harness();
+  h.layer.lockResult = Promise.reject(new Error('denied'));
+  h.layer.dispatch('mousedown', { button: 0, clientX: 100, clientY: 100 });
+  expect(h.calls).toEqual([]); // capture click never fires
+  await Promise.resolve();
+  await Promise.resolve();
+  h.doc.dispatch('mouseup', { button: 0 });
+  h.layer.dispatch('mousedown', { button: 0, clientX: 100, clientY: 100 });
+  expect(h.calls).toEqual(['setBreakHeld:true']);
+  h.doc.dispatch('mousemove', { clientX: 130, clientY: 100 });
+  expect(h.calls).toEqual(['setBreakHeld:true', 'setBreakHeld:false']);
+  h.doc.dispatch('mouseup', { button: 0 });
+  h.layer.dispatch('mousedown', { button: 2, clientX: 100, clientY: 100 });
+  expect(h.calls.at(-1)).toBe('setPlaceHeld:true');
+  h.doc.dispatch('mouseup', { button: 2 });
+  expect(h.calls.at(-1)).toBe('setPlaceHeld:false');
+});
+
+test('wheel: one Firefox line-mode notch cycles one slot', async () => {
+  const h = harness();
+  h.layer.lockResult = Promise.reject(new Error('denied'));
+  h.layer.dispatch('mousedown', { button: 0, clientX: 0, clientY: 0 });
+  await Promise.resolve();
+  await Promise.resolve();
+  h.layer.dispatch('wheel', { deltaY: 3, deltaMode: 1 });
+  expect(h.calls).toEqual(['cycleSlot:1']);
 });

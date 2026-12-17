@@ -81,6 +81,7 @@ export class Inventory {
 
   /** Atomic craft transaction: inputs are only consumed if the full output fits. */
   craft(inputs: Readonly<Record<string, number>>, output: string, count: number): boolean {
+    if (Object.keys(inputs).length === 0) return false;
     if (!itemDef(output) || !Number.isInteger(count) || count <= 0) return false;
     if (!this.canCraft(inputs)) return false;
     const snapshot = this.slots.map((s) => (s ? { ...s } : null));

@@ -45,6 +45,7 @@ export type DesktopSettings = Pick<Settings, 'sensitivity' | 'invertY' | 'leftHa
 /** Broad event shape covering keyboard/mouse/wheel; real DOM events satisfy it. */
 export interface DesktopEventLike {
   readonly code?: string;
+  readonly target?: unknown;
   readonly repeat?: boolean;
   readonly button?: number;
   readonly movementX?: number;
@@ -85,7 +86,7 @@ export interface DesktopControlsOptions {
   readonly dragLookFallback?: boolean;
 }
 
-const WHEEL_STEP_PX = 50;
+const WHEEL_STEP_PX = 40; // Firefox line-mode notch = 3 lines x 16px = 48
 const DRAG_LOOK_THRESHOLD_PX = 6;
 
 const FORWARD = ['KeyW', 'ArrowUp'] as const;
@@ -186,13 +187,13 @@ export class DesktopControls {
   #setBreakHeld(held: boolean): void {
     if (this.#breakHeld === held) return;
     this.#breakHeld = held;
-    this.#actions.setBreakHeld(held);
+    this.#actions.setBreakHeld(held, 'desktop');
   }
 
   #setPlaceHeld(held: boolean): void {
     if (this.#placeHeld === held) return;
     this.#placeHeld = held;
-    this.#actions.setPlaceHeld(held);
+    this.#actions.setPlaceHeld(held, 'desktop');
   }
 
   #requestLock(): void {
@@ -213,13 +214,21 @@ export class DesktopControls {
   #onMouseDown = (e: DesktopEventLike): void => {
     const button = e.button ?? 0;
     if (!this.#locked()) {
+      const wasLockFailed = this.#lockFailed;
       this.#requestLock();
       if (this.#options.dragLookFallback !== false) {
         const x = e.clientX ?? 0;
         const y = e.clientY ?? 0;
         this.#drag = { button, startX: x, startY: y, lastX: x, lastY: y, active: false };
       }
-      return; // the click that captures the mouse never breaks/places
+      // In drag-look fallback (lock already rejected once), holding the
+      // button breaks/places until a drag turns it into look. The first
+      // capture click still never fires an action.
+      if (wasLockFailed) {
+        if (button === 0) this.#setBreakHeld(true);
+        else if (button === 2) this.#setPlaceHeld(true);
+      }
+      return;
     }
     if (button === 0) this.#setBreakHeld(true);
     else if (button === 2) this.#setPlaceHeld(true);
@@ -247,6 +256,8 @@ export class DesktopControls {
     const y = e.clientY ?? drag.lastY;
     if (!drag.active && Math.hypot(x - drag.startX, y - drag.startY) > DRAG_LOOK_THRESHOLD_PX) {
       drag.active = true;
+      if (drag.button === 0) this.#setBreakHeld(false);
+      else if (drag.button === 2) this.#setPlaceHeld(false);
       drag.lastX = x;
       drag.lastY = y;
       return; // start looking from here, no initial jump
@@ -277,6 +288,10 @@ export class DesktopControls {
 
   #onKeyDown = (e: DesktopEventLike): void => {
     const code = e.code ?? '';
+    // Keys belong to overlay controls (sliders/buttons/inputs) when focused
+    // there; only Escape still reaches the game. Prevents Space/arrows being
+    // stolen from settings UI while an overlay is open.
+    if (code !== 'Escape' && isFormControlTarget(e.target)) return;
     if (PREVENT_DEFAULT_CODES.has(code)) e.preventDefault();
     if (e.repeat === true) return; // held keys already recorded; discrete actions fire once
     this.#keys.add(code);
@@ -295,6 +310,11 @@ export class DesktopControls {
   };
 
   #onKeyUp = (e: DesktopEventLike): void => {
+    if ((e.code ?? '') !== 'Escape' && isFormControlTarget(e.target)) {
+      this.#keys.delete(e.code ?? '');
+      this.#applyKeys();
+      return;
+    }
     this.#keys.delete(e.code ?? '');
     this.#applyKeys();
   };
@@ -332,4 +352,11 @@ export class DesktopControls {
     }
     this.#wasLocked = locked;
   };
+}
+
+function isFormControlTarget(target: unknown): boolean {
+  if (target === null || typeof target !== 'object') return false;
+  const t = target as { tagName?: unknown; isContentEditable?: unknown };
+  if (t.isContentEditable === true) return true;
+  return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.tagName === 'BUTTON';
 }

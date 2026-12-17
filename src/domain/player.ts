@@ -136,7 +136,10 @@ export class Player {
   }
 
   update(dtRaw: number, move: Vec2, jumpHeld: boolean, opts: MoveOptions = {}): void {
-    if (!Number.isFinite(dtRaw) || !Number.isFinite(move.x + move.z)) return;
+    if (!Number.isFinite(dtRaw) || !Number.isFinite(move.x) || !Number.isFinite(move.z)) {
+      this.lastLandingImpact = 0;
+      return;
+    }
     const dt = Math.max(0, Math.min(dtRaw, 0.05));
     if (dt === 0) return;
     this.lastLandingImpact = 0;

@@ -61,6 +61,12 @@ interface CrackState {
  * renderer/audio/input/storage are adapters behind ports, so engine,
  * library or kernel choices remain reversible.
  */
+function hudButtonId(e: Event): string | null {
+  const target = e.target as Element | null;
+  const el = target?.closest?.('#btnJump,#btnDown,#btnBreak,#btnPlace');
+  return el?.id ?? null;
+}
+
 export class Game implements GamePort {
   readonly #args: GameArgs;
   #settings: Settings;
@@ -103,8 +109,16 @@ export class Game implements GamePort {
   #hudTimer = 0;
   #autosaveTimer = 0;
   #dirtySave = false;
-  #breakHeld = false;
-  #placeHeld = false;
+  readonly #breakSources = new Set<string>();
+  readonly #placeSources = new Set<string>();
+
+  get #breakHeld(): boolean {
+    return this.#breakSources.size > 0;
+  }
+
+  get #placeHeld(): boolean {
+    return this.#placeSources.size > 0;
+  }
   #placeTimer = 0;
   #attackCooldown = 0;
   #crack: CrackState | null = null;
@@ -227,17 +241,21 @@ export class Game implements GamePort {
     const actions: ActionHooks = {
       breakBlock: () => this.#breakOnce(),
       placeBlock: () => this.#placeOnce(),
-      setBreakHeld: (held) => {
-        if (held && !this.#breakHeld) this.#attackOrStartBreak();
-        this.#breakHeld = held;
-        if (!held) this.#crack = null;
+      setBreakHeld: (held, source = 'hud') => {
+        const was = this.#breakHeld;
+        if (held) this.#breakSources.add(source);
+        else this.#breakSources.delete(source);
+        if (held && !was) this.#attackOrStartBreak();
+        if (!this.#breakHeld) this.#crack = null;
       },
-      setPlaceHeld: (held) => {
-        if (held && !this.#placeHeld) {
+      setPlaceHeld: (held, source = 'hud') => {
+        const was = this.#placeHeld;
+        if (held) this.#placeSources.add(source);
+        else this.#placeSources.delete(source);
+        if (held && !was) {
           this.#placeOnce();
           this.#placeTimer = CONFIG.interact.placeRepeat / 1000;
         }
-        this.#placeHeld = held;
       },
       selectSlot: (i) => this.selectSlot(i),
       cycleSlot: (delta) => this.selectSlot((this.#selectedSlot + delta + 9) % 9),
@@ -279,8 +297,10 @@ export class Game implements GamePort {
     if (this.#paused) return;
     this.#paused = true;
     this.#input.resetAll();
-    this.#breakHeld = false;
-    this.#placeHeld = false;
+    this.#touch?.reset();
+    this.#desktop?.reset();
+    this.#breakSources.clear();
+    this.#placeSources.clear();
     this.#crack = null;
     void this.saveNow();
     this.#emitHud(true);
@@ -532,9 +552,9 @@ export class Game implements GamePort {
   #breakOnce(): void {
     // Discrete tap (HUD button): treat as a held break starting now.
     this.#attackOrStartBreak();
-    this.#breakHeld = true;
+    this.#breakSources.add('hud');
     this.#updateBreaking(10); // creative/instant path completes; survival starts crack
-    this.#breakHeld = false;
+    this.#breakSources.delete('hud');
   }
 
   #completeBreak(hit: RaycastHit): void {
@@ -651,48 +671,49 @@ export class Game implements GamePort {
   }
 
   #bindHudButtons(actions: ActionHooks): void {
-    const bind = (id: string, down: () => void, up: () => void): void => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const onDown = (e: Event): void => {
-        e.preventDefault();
-        this.#audio.unlock();
-        down();
-      };
-      const onUp = (e: Event): void => {
-        e.preventDefault();
-        up();
-      };
-      el.addEventListener('pointerdown', onDown);
-      el.addEventListener('pointerup', onUp);
-      el.addEventListener('pointercancel', onUp);
-      el.addEventListener('pointerleave', onUp);
-      this.#disposers.push(() => {
-        el.removeEventListener('pointerdown', onDown);
-        el.removeEventListener('pointerup', onUp);
-        el.removeEventListener('pointercancel', onUp);
-        el.removeEventListener('pointerleave', onUp);
-      });
+    const handlers: Record<string, { down: () => void; up: () => void }> = {
+      btnJump: {
+        down: () => {
+          this.#input.source('hud').jumpHeld = true;
+        },
+        up: () => {
+          this.#input.source('hud').jumpHeld = false;
+        },
+      },
+      btnDown: {
+        down: () => {
+          this.#input.source('hud').downHeld = true;
+        },
+        up: () => {
+          this.#input.source('hud').downHeld = false;
+        },
+      },
+      btnBreak: { down: () => actions.setBreakHeld(true, 'hud'), up: () => actions.setBreakHeld(false, 'hud') },
+      btnPlace: { down: () => actions.setPlaceHeld(true, 'hud'), up: () => actions.setPlaceHeld(false, 'hud') },
     };
-    bind(
-      'btnJump',
-      () => {
-        this.#input.source('hud').jumpHeld = true;
-      },
-      () => {
-        this.#input.source('hud').jumpHeld = false;
-      },
-    );
-    bind(
-      'btnBreak',
-      () => actions.setBreakHeld(true),
-      () => actions.setBreakHeld(false),
-    );
-    bind(
-      'btnPlace',
-      () => actions.setPlaceHeld(true),
-      () => actions.setPlaceHeld(false),
-    );
+    const active = new Map<number, string>();
+    const onDown = (e: PointerEvent): void => {
+      const id = hudButtonId(e);
+      if (!id) return;
+      e.preventDefault();
+      this.#audio.unlock();
+      active.set(e.pointerId, id);
+      handlers[id]?.down();
+    };
+    const onUp = (e: PointerEvent): void => {
+      const id = active.get(e.pointerId) ?? hudButtonId(e);
+      if (!id) return;
+      active.delete(e.pointerId);
+      handlers[id]?.up();
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onUp);
+    this.#disposers.push(() => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onUp);
+    });
   }
 
   #bindResize(): void {

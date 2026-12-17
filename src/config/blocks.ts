@@ -382,11 +382,11 @@ export function isKnownBlockId(id: number): boolean {
 }
 
 export function isSolidBlock(id: number): boolean {
-  return BLOCKS[id]?.solid ?? false;
+  return blockDef(id)?.solid ?? false;
 }
 
 export function isOpaqueBlock(id: number): boolean {
-  return BLOCKS[id]?.transparency === 'opaque';
+  return blockDef(id)?.transparency === 'opaque';
 }
 
 /** Default hotbar order (9 slots); players can reassign from the palette. */

@@ -49,11 +49,14 @@ export interface LookDelta {
 }
 
 /** Held/released action intent; discrete taps are derived by the game. */
+export type ActionSourceId = 'touch' | 'desktop' | 'hud';
+
 export interface ActionHooks {
   breakBlock(): void;
   placeBlock(): void;
-  setBreakHeld(held: boolean): void;
-  setPlaceHeld(held: boolean): void;
+  /** Per-source held state: releasing one source never cancels another. */
+  setBreakHeld(held: boolean, source?: ActionSourceId): void;
+  setPlaceHeld(held: boolean, source?: ActionSourceId): void;
   selectSlot(index: number): void;
   cycleSlot(delta: number): void;
   attack(): void;

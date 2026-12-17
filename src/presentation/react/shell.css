@@ -672,7 +672,7 @@ textarea {
 .action-cluster {
   display: grid;
   grid-template-areas:
-    '. place'
+    'down place'
     'break jump';
   gap: 8px;
   align-items: end;
@@ -718,6 +718,13 @@ textarea {
 .ctl--break,
 .game-screen #btnBreak {
   grid-area: break;
+  width: calc(62px * var(--btn-scale));
+  height: calc(62px * var(--btn-scale));
+}
+
+.ctl--down,
+.game-screen #btnDown {
+  grid-area: down;
   width: calc(62px * var(--btn-scale));
   height: calc(62px * var(--btn-scale));
 }

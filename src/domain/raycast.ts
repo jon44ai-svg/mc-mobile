@@ -54,7 +54,9 @@ export function raycastVoxel(
   let t = 0;
   let first = true;
 
-  while (t <= maxDist) {
+  // Step budget: a huge finite maxDist must not step billions of cells.
+  let budget = Math.ceil(maxDist * 3) + 3;
+  while (t <= maxDist && budget-- > 0) {
     if (world.inBounds(x, y, z)) {
       const id = world.get(x, y, z);
       // Starting inside a selectable block: report it with a zero normal so

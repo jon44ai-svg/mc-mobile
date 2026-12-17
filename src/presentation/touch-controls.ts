@@ -234,7 +234,7 @@ export class TouchControls {
 
   #onStart = (e: TouchEventLike): void => {
     e.preventDefault();
-    if (e.touches.length > 3) {
+    if (e.touches.length > 4) {
       // Palm/face touch: cancel everything, ignore all current fingers.
       this.reset();
       for (const t of e.changedTouches) this.#ignored.add(t.identifier);
@@ -294,7 +294,7 @@ export class TouchControls {
     if (entry === null || t.identifier !== entry.id) return;
     this.#look = null;
     if (entry.timer !== null) clearTimeout(entry.timer);
-    if (entry.breakEngaged) this.#actions.setBreakHeld(false);
+    if (entry.breakEngaged) this.#actions.setBreakHeld(false, 'touch');
     // touchcancel NEVER places (B07); only a clean quick tap does.
     const quickTap =
       !cancelled &&
@@ -369,7 +369,7 @@ export class TouchControls {
       entry.timer = null;
       if (this.#look === entry && !entry.moved && !entry.cancelled) {
         entry.breakEngaged = true;
-        this.#actions.setBreakHeld(true);
+        this.#actions.setBreakHeld(true, 'touch');
       }
     }, this.#breakDelayMs);
     this.#look = entry;
@@ -397,7 +397,7 @@ export class TouchControls {
       if (entry.breakEngaged) {
         entry.breakEngaged = false;
         entry.cancelled = true;
-        this.#actions.setBreakHeld(false);
+        this.#actions.setBreakHeld(false, 'touch');
       }
     }
   }
@@ -408,6 +408,6 @@ export class TouchControls {
     if (entry === null) return;
     this.#look = null;
     if (entry.timer !== null) clearTimeout(entry.timer);
-    if (entry.breakEngaged) this.#actions.setBreakHeld(false);
+    if (entry.breakEngaged) this.#actions.setBreakHeld(false, 'touch');
   }
 }

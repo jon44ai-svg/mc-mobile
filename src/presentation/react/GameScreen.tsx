@@ -407,6 +407,9 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 <button type="button" id="btnJump" className="ctl ctl--jump" aria-label="Jump">
                   JUMP
                 </button>
+                <button type="button" id="btnDown" className="ctl ctl--down" aria-label="Descend">
+                  DOWN
+                </button>
               </div>
             </div>
           ) : null}
