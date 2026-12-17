@@ -351,3 +351,38 @@ Status (decided/open), Who (Jo/Jewel).
 - **Status:** decided; kanban updates start once its action schemas are
   confirmed, until then data lives here and in chat reports.
 - **Who:** Jo (requirement), Jewel (tracking)
+
+## 2026-12-17T23:48+02:00 — react-doctor x Redact: connection verified
+
+- **Question/Dilemma:** How to connect react-doctor with TanStack Redact
+  so React rules actually fire (Jo, 2026-12-17T23:44+02:00).
+- **Findings (three parallel research threads, source + empirical):**
+  react-doctor 0.9.23 detection is purely dependency based. It reads a
+  `react` key from dependencies, peerDependencies or devDependencies (or
+  `node_modules/react`), plus a fixed framework map where only
+  `@tanstack/react-start` counts as React backed; plain Vite and
+  `@tanstack/react-router` do not, and there is no `@tanstack/redact`
+  handling and no config override. Source imports from `react` are
+  invisible to detection. Empirically, a Redact project with planted
+  violations (conditional hook, self-updating effect, missing key) was
+  caught with all four diagnostics when `react` was declared, and
+  silently reported zero with `reactDetected: false` when only
+  `@tanstack/redact` and `@types/react` were present. An npm alias
+  `react: npm:@tanstack/redact@...` detects but loses the React version
+  ladder, so it is inferior.
+- **Decision:** Keep `react` and `react-dom` 19.x declared alongside
+  `@tanstack/redact`, preferably in devDependencies when the shell lands
+  (Jo's feature branch currently has them in dependencies, which also
+  detects; Redact's Vite plugin aliases the runtime away either way, and
+  the empirical build output was byte identical). Never remove those
+  declarations while Redact is in. Stay advisory (`blocking: none`) until
+  the shell lands, then flip to `blocking: error` and assert
+  `reactDetected === true` and React major 19 in CI so a dependency
+  cleanup cannot silently turn the gate into a no-op. Upstream issue to
+  millionco for native Redact detection is the clean long term fix.
+- **Estimation:** `react-doctor-redact` actual about 4 wall minutes
+  (23:44 to 23:48 IST) vs seed prediction 20 minutes (p10 10, p90 45) and
+  revised median 5. Variance category: research parallelism. Improvement:
+  apply a smaller lognormal multiplier to parallel research tasks.
+- **Status:** decided; gating flip pending the Redact shell landing.
+- **Who:** Jo (question), Jewel (research + decision)

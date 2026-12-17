@@ -27,10 +27,13 @@ jobs:
           # Needed for --scope changed diffing against the base ref.
           fetch-depth: 0
           persist-credentials: false
-      # Advisory until the React (TanStack Redact) shell lands and we have
-      # verified react-doctor detects React there; then flip blocking to
-      # error. Scanner version pinned to match the devDependency so new
-      # rules never appear unannounced.
+      # Advisory until the React (TanStack Redact) shell lands; then flip
+      # blocking to error. Detection is dependency based only: react-doctor
+      # has no Redact awareness and no config override, so react/react-dom
+      # must stay declared in package.json (devDependencies is enough) or
+      # the scan silently reports zero diagnostics. When gating, assert
+      # reactDetected true in the JSON report. Scanner version pinned to
+      # match the devDependency so new rules never appear unannounced.
       - uses: millionco/react-doctor@695e46eee203a5d1855020191aa7e9c010a1250e # v2.4.0
         with:
           version: '0.9.23'
