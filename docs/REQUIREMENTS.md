@@ -1,0 +1,63 @@
+# Requirements
+
+Jo's standing requirements for this project. Append-only: add new entries at
+the bottom with an ISO timestamp and timezone; never rewrite history — if a
+requirement changes, append a new entry that supersedes the old one.
+
+## Entries
+
+- `2026-12-17T23:16+02:00` — Shorthand: "remember" (also "rem") means add to
+  global memory; "y" means yes; "." means continue.
+- `2026-12-17T23:16+02:00` — Package managers: prefer bun/pnpm over npm, and
+  uv over pip.
+- `2026-12-17T23:16+02:00` — Coding: anything that is not a one-off should
+  follow SOLID principles; prefer TypeScript over JavaScript with the
+  strictest typing.
+- `2026-12-17T23:16+02:00` — Toolchain: use oxc (oxlint, oxfmt, etc.),
+  Vitest, Puppeteer, and Playwright.
+- `2026-12-17T23:21+02:00` — Workflow: plan first; grill Jo with questions
+  when unsure rather than guessing.
+- `2026-12-17T23:21+02:00` — Workflow: prefer using 3–10 subagents per task.
+- `2026-12-17T23:21+02:00` — Git: follow git best practices and use git
+  worktrees.
+- `2026-12-17T23:21+02:00` — Safety: avoid destructive commands like `rm`,
+  especially without a dry run or checking the consequences first. Verify
+  replacements exist and list exactly what will be removed before removing;
+  prefer `git rm` for tracked files so removal is recoverable from history.
+- `2026-12-17T23:21+02:00` — Per project: write all of Jo's requirements in a
+  file in each project, with timestamps (this file).
+- `2026-12-17T23:26+02:00` — Persist Q&A results, dilemmas (including open
+  ones and Jewel's priors), and decisions from both Jo and Jewel, in global
+  memory and in `docs/DECISIONS.md`, timestamped and append-only.
+- `2026-12-17T23:21–23:25+02:00` — Follow-up scope (stacked on the toolchain
+  branch): all audit missing features except multiplayer and infinite
+  streaming world; React shell/HUD/menus on TanStack Redact
+  (`@tanstack/redact` Vite plugin, pin exact) + TanStack Router + TanStack
+  Store, client-only (no Start/SSR); procedural art/audio only; creative
+  default with opt-in survival; local logical commits, no push.
+- `2026-12-17T23:26+02:00` — Engine: stay on Three.js (no Phaser/other
+  engine). Rendering: WebGPU-first via Three `WebGPURenderer` with automatic
+  WebGL2 fallback, both backends tested; pin three + @types/three exact
+  matching. (Resolves the earlier open WebGPU/engine dilemmas; see
+  `docs/DECISIONS.md`.)
+- `2026-12-17T23:27+02:00` — No Rust/WASM now; optimized JS kernels + worker
+  pool behind a port (the future Rust seam), with measured triggers for
+  revisiting. No SharedArrayBuffer for now. (Resolves the earlier open Rust
+  dilemma; see `docs/DECISIONS.md`.)
+- `2026-12-17T23:30+02:00` — Architecture: make components
+  generic/reversible (ports/adapters/seams) so choices can change later.
+  Gzip/bundle size is not a priority yet: no bundle budgets as gates, don't
+  reject libraries/features solely for size, report sizes for info only.
+- `2026-12-17T23:39+02:00` — Push the toolchain branch
+  (`chore/toolchain-ts-bun-oxc`) and open a PR. This supersedes the earlier
+  no-push instruction for that branch.
+- `2026-12-17T23:39+02:00` — Create GitHub Actions, releases and other
+  CI/CD for mc-mobile, and add react-doctor.
+- `2026-12-17T23:46+02:00` — Estimation: track time per task with a
+  pre-registered hypothesis and predicted duration (median/p10/p90) vs
+  actual wall/active minutes, variance explanation and category, and an
+  improvement action. Use the scientific method and Bayesian updating
+  (per task-class lognormal multiplier posterior) to predict future task
+  durations. Maintain a live kanban (space slug `mc-mobile-kanban`) with
+  all requirements and their data, updated whenever status, fields or
+  tasks change.

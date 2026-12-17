@@ -2,19 +2,45 @@
   "name": "voxel-sandbox",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
-  "description": "Mobile-first Minecraft-like voxel sandbox - Vite + Three.js",
+  "description": "Mobile-first Minecraft-like voxel sandbox - TypeScript + Vite + Three.js",
   "license": "MIT",
+  "type": "module",
   "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
     "dev": "vite",
-    "build": "vite build",
+    "doctor": "react-doctor --verbose --scope changed --blocking none --no-telemetry",
+    "doctor:full": "react-doctor --verbose --scope full --blocking none --no-telemetry",
+    "e2e": "playwright test",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint --deny-warnings .",
+    "lint:fix": "oxlint --fix .",
     "preview": "vite preview",
-    "test": "node --test tests/"
+    "setup:browsers": "playwright install chromium && puppeteer browsers install chrome",
+    "smoke:puppeteer": "bun run build && bun scripts/puppeteer-smoke.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
-    "vite": "^7.3.8"
-  }
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "0.187.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "^1.98.0",
+    "puppeteer": "^26.3.0",
+    "react-doctor": "0.9.23",
+    "typescript": "^7.1.2",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "bun": ">=1.4.4",
+    "node": ">=22"
+  },
+  "packageManager": "bun@1.4.4"
 }

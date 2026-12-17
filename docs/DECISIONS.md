@@ -1,0 +1,444 @@
+# Decisions
+
+Q&A results, dilemmas (including open ones and Jewel's priors), and decisions
+from both Jo and Jewel. Append-only: new entries go at the bottom with an ISO
+timestamp (Asia/Jerusalem); resolutions are appended as new entries that
+reference the open dilemma they close — history is never rewritten.
+
+Entry format: Question/Dilemma, Options considered, Decision, Rationale,
+Status (decided/open), Who (Jo/Jewel).
+
+---
+
+## 2026-12-17T20:29+02:00 — Agent name
+
+- **Question/Dilemma:** What should the personal agent be called?
+- **Options considered:** Sunny (initial choice), then Jewel.
+- **Decision:** Jewel.
+- **Rationale:** Jo's preference.
+- **Status:** decided
+- **Who:** Jo
+
+## 2026-12-17T20:5x+02:00 — mc-mobile clone initially empty
+
+- **Question/Dilemma:** Cloning mc-mobile produced an empty repo — retry or
+  investigate?
+- **Options considered:** Retry the clone; treat repo as new/empty.
+- **Decision:** Jo said retry; the repo then had `main` with "Voxel Sandbox"
+  (Vite + Three.js).
+- **Rationale:** Transient clone/remote state.
+- **Status:** decided (observed)
+- **Who:** Jo + Jewel
+
+## 2026-12-17T20:5x+02:00 — Build + 4-subagent audit
+
+- **Question/Dilemma:** What is the state of mc-mobile and what matters most?
+- **Options considered:** Four parallel audit lenses: visuals/HUD, gameplay,
+  perf/deploy, code bugs.
+- **Decision:** Key findings — flat colors/no textures; **no persistence is
+  the biggest gap**; whole-world remesh per edit; BREAK button under the
+  hotbar on phones; no desktop block select while pointer-locked; `npm test`
+  broken on Node 24 but 21/21 tests pass via glob. Roadmap prioritized: P1
+  bugs, chunked meshing, save/load+seeds, textures/AO/HUD, sound,
+  shell/settings, richer world, inventory/crafting, mobs,
+  PWA/export/multiplayer later.
+- **Rationale:** Audit evidence over guessing; persistence undercuts the
+  sandbox premise.
+- **Status:** decided (findings recorded; roadmap input to later scope Q&A)
+- **Who:** Jewel (audit), Jo (commissioned)
+
+## 2026-12-17T23:16+02:00 / 23:21+02:00 — Standing preferences
+
+- **Question/Dilemma:** What are Jo's standing dev/workflow preferences?
+- **Options considered:** Ad-hoc per task vs recorded standing preferences.
+- **Decision:** Recorded in `docs/REQUIREMENTS.md`: shorthand remember/rem =
+  global memory, y = yes, . = continue; bun/pnpm > npm, uv > pip; SOLID for
+  non-one-offs; TS > JS with strictest typing; oxc (oxlint/oxfmt), Vitest,
+  Puppeteer, Playwright; plan first, grill Jo when unsure; 3–10 subagents
+  per task; git best practices + worktrees; no destructive `rm` without
+  dry-run/consequence check; timestamped requirements file per project;
+  persist Q&A/dilemmas/decisions (23:26).
+- **Rationale:** Avoid re-asking; make preferences durable and auditable.
+- **Status:** decided
+- **Who:** Jo
+
+## 2026-12-17T23:21+02:00 — Dilemma: bun vs pnpm
+
+- **Question/Dilemma:** Which package manager is the mc-mobile standard?
+- **Options considered:** bun (installed, 1.4.4) vs pnpm (not installed).
+- **Decision:** bun is the mc-mobile standard.
+- **Rationale:** Jo's preference + already installed; pnpm absent.
+- **Status:** decided
+- **Who:** Jo
+
+## 2026-12-17T23:21+02:00 — Dilemma: main tree vs worktree
+
+- **Question/Dilemma:** Do the toolchain migration in the main checkout or a
+  git worktree?
+- **Options considered:** In place on `main`; worktree
+  `~/workspace/mc-mobile-worktrees/toolchain-ts-bun` on branch
+  `chore/toolchain-ts-bun-oxc`.
+- **Decision:** Worktree; main tree stays clean.
+- **Rationale:** Jo's git/worktree preference; isolates the migration.
+- **Status:** decided
+- **Who:** Jo
+
+## 2026-12-17T23:21+02:00 — Dilemma: uncommitted vs commits
+
+- **Question/Dilemma:** Leave migration changes uncommitted or commit?
+- **Options considered:** Working tree only; commit in logical chunks, no
+  push.
+- **Decision:** Commit in logical chunks along the way (Jo: "commit along
+  the way"), no push.
+- **Rationale:** Reviewable history; stacked follow-up branch needs a clean
+  base.
+- **Status:** decided
+- **Who:** Jo
+
+## 2026-12-17T23:21+02:00 — Dilemma: requirements file location
+
+- **Question/Dilemma:** `REQUIREMENTS.md` at repo root or in `docs/`?
+- **Options considered:** Root; `docs/REQUIREMENTS.md`.
+- **Decision:** `docs/REQUIREMENTS.md` (uppercase docs convention, linked
+  from README).
+- **Rationale:** Fits existing `docs/ARCHITECTURE.md` / `docs/HANDOFF.md`.
+- **Status:** decided
+- **Who:** Jo
+
+## 2026-12-17T23:22+02:00 — Toolchain dilemmas (migration mechanics)
+
+- **Question/Dilemma:** How to land oxc/Vitest/Playwright/Puppeteer/strict TS
+  without footguns?
+- **Options considered:** Per-tool research (advisor + subagents) vs naive
+  defaults.
+- **Decision:** oxfmt is 0.x beta → pin exact; bare `oxfmt` writes in place,
+  so `format:check` uses `--check`. Playwright runs on Node (not
+  `bun --bun`, gaps) with bun as package manager. Puppeteer browser via
+  explicit `puppeteer browsers install` (bun blocks postinstall; avoid
+  `trustedDependencies`, which replaces bun's default allowlist). Vitest
+  `include` scoped to `tests/**` so it never swallows Playwright e2e specs.
+  `skipLibCheck: true` as the pragmatic strictness line. `@types/three`
+  matched to the three minor (later: both pinned exact). Headless WebGL via
+  SwiftShader flags. Test parity: exactly 21 tests before adding new ones.
+- **Rationale:** Each default had a concrete failure mode; research-backed
+  settings avoid them.
+- **Status:** decided
+- **Who:** Jewel (research), Jo (toolchain mandate)
+
+## 2026-12-17T23:21–23:25+02:00 — Main-chat Q&A: missing features + TanStack Redact
+
+- **Question/Dilemma:** "All missing features + migrate to TanStack Redact" —
+  what exactly is in scope?
+- **Options considered:** Q1 TanStack scope; Q2 feature scope; Q3 base
+  branch; Q4 commit policy; Q5 assets; Q6 game mode default.
+- **Decision:** Q1: Redact is real (`@tanstack/redact` 0.2.0, React-runtime
+  replacement via Vite plugin aliasing react/react-dom; pin exact;
+  synchronous-rendering tradeoff accepted for HUD/menus, game loop outside
+  React) + TanStack Router + Store, client-only, NO Start/SSR. Q2:
+  everything EXCEPT multiplayer + infinite streaming world (chunked
+  meshing, larger fixed worlds, export/import codes instead). Q3: stack on
+  the toolchain branch. Q4: local logical commits, no push. Q5: procedural
+  art/audio, no external assets/IP. Q6: creative default, survival opt-in.
+- **Rationale:** Jo: "except these two, y for rest", then y.
+- **Status:** decided
+- **Who:** Jo
+
+## 2026-12-17T23:25+02:00 — Dilemma (OPEN at the time): WebGPU fallback
+
+- **Question/Dilemma:** Jo said use WebGPU. WebGPU-first with WebGL2 fallback
+  vs WebGPU-only?
+- **Options considered:** WebGPU-only; WebGPU-first + fallback; stay WebGL.
+- **Decision:** Pending research (Three WebGPURenderer r187+, mobile
+  Safari/Chrome support, bundle, headless testing, compute meshing).
+- **Rationale:** Jewel prior: fallback likely needed mainly for iOS Safari.
+- **Status:** open (resolved by the 23:26 resolution entry below)
+- **Who:** Jo (mandate), Jewel (prior)
+
+## 2026-12-17T23:25+02:00 — Dilemma (OPEN at the time): Phaser / other engines
+
+- **Question/Dilemma:** Is Phaser (or another engine) relevant?
+- **Options considered:** Phaser/Pixi/Excalibur (2D); Babylon/PlayCanvas/
+  Godot/Bevy (3D); stay on Three.js.
+- **Decision:** Pending research.
+- **Rationale:** Jewel prior: Phaser is 2D, irrelevant for the voxel world;
+  React covers HUD/minimap.
+- **Status:** open (resolved by the 23:26 resolution entry below)
+- **Who:** Jo (question), Jewel (prior)
+
+## 2026-12-17T23:25+02:00 — Dilemma (OPEN at the time): Rust components
+
+- **Question/Dilemma:** Should any component be Rust/WASM?
+- **Options considered:** Meshing, terrain/caves, lighting/AO, physics, mob
+  AI, save compression vs JS/Web Workers; boundary costs; VM toolchain.
+- **Decision:** Pending research.
+- **Rationale:** Jewel prior: premature at 48³; meshing/terrain are
+  candidates if the world grows; want measured triggers.
+- **Status:** open (resolved by the 23:27 resolution entry below)
+- **Who:** Jo (question), Jewel (prior)
+
+## 2026-12-17T23:25+02:00 — Architecture plan for stacked follow-up
+
+- **Question/Dilemma:** How to structure the feature implementation?
+- **Options considered:** React Three Fiber vs imperative Three; monolith vs
+  layered; big-bang vs sequential workstreams.
+- **Decision:** React shell/HUD/menus only; Three.js imperative behind a
+  renderer adapter; no React Three Fiber (mesher perf); domain pure strict
+  TS; SOLID layers preserved; 6 workstreams integrated sequentially with a
+  commit per milestone.
+- **Rationale:** Keeps the hot loop allocation-free and the domain testable.
+- **Status:** decided
+- **Who:** Jewel (plan), Jo (approved)
+
+## 2026-12-17T23:26+02:00 — Resolution: engine choice (closes Phaser dilemma)
+
+- **Question/Dilemma:** Phaser / other engines (open entry above).
+- **Options considered:** Phaser/Pixi/Excalibur (2D, can't render a voxel
+  world; Phaser ~345KB gzip alone); Babylon (~455KB gzip minimal vs Three
+  ~135KB, GUI duplicates the Redact shell, Havok is the wrong model for a
+  voxel grid); PlayCanvas (~557KB, editor value low); Godot web (WebGL2
+  only, huge export, rewrite); Bevy (5–15MB web, full Rust rewrite).
+- **Decision:** Stay on Three.js. Voxel meshing/raycast/physics/terrain are
+  custom in every engine, so switching buys nothing. Revisit triggers:
+  WebXR/PBR/editor content → Babylon; native store target → Godot/Bevy; 2D
+  spin-off → Phaser/Pixi.
+- **Rationale:** Research-backed; Jewel prior (Phaser irrelevant) confirmed.
+- **Status:** decided
+- **Who:** Jewel (research), Jo (scope)
+
+## 2026-12-17T23:26+02:00 — Resolution: WebGPU-first with WebGL2 fallback
+
+- **Question/Dilemma:** WebGPU fallback (open entry above).
+- **Options considered:** WebGPU-only; separate hand-rolled WebGLRenderer
+  path; Three `WebGPURenderer` from `three/webgpu` with automatic WebGL2
+  fallback.
+- **Decision:** WebGPU-first via Three `WebGPURenderer` with automatic
+  WebGL2 fallback (one renderer, one TSL material path). NOT WebGPU-only
+  (iOS <26, Firefox Android, WebViews, blocklisted GPUs), NOT a separate
+  hand-rolled WebGL path. Async renderer-factory, await init, `?webgl`
+  forceWebGL QA override, backend shown in debug HUD, both backends in
+  Playwright/Puppeteer tests (headed+Xvfb/SwiftShader for WebGPU
+  screenshots). Pin three + @types/three exact matching. Bundle +~70–90KB
+  gzip; mitigate with named imports, lazy game chunk, bundle budget (budget
+  later superseded as a gate — see 23:30 entry). CPU 16³ chunk meshing; GPU
+  compute meshing deferred (breaks fallback parity; CPU chunk mesh is
+  sub-ms). Device-loss watchdog + autosave recovery.
+- **Rationale:** Research-backed; fallback covers real mobile gaps with one
+  code path.
+- **Status:** decided
+- **Who:** Jewel (research), Jo (WebGPU mandate)
+
+## 2026-12-17T23:27+02:00 — Resolution: no Rust/WASM now (closes Rust dilemma)
+
+- **Question/Dilemma:** Rust components (open entry above).
+- **Options considered:** Rust/WASM per component vs optimized JS + workers.
+- **Decision:** No Rust/WASM now for any component. Measured: optimized JS
+  whole-world remesh 2.8ms vs current 9.5ms desktop; 16³ chunk 0.27ms, 32³
+  0.79ms; terrain gen trivial. Plan: optimized JS kernels (pure typed-array,
+  no DOM/Three imports) + worker pool with transferable buffers behind a
+  port — that port is the future Rust seam. Rust later only for
+  binary-greedy meshing+AO+light propagation as one resident-in-WASM kernel
+  (terrain/fluids same crate) if triggers fire: p95 remesh >4ms/chunk on
+  target phone after optimized JS+worker+budget, or sustained streaming
+  dozens of chunks/sec, roughly the 256² columns+caves+colored-light
+  regime. Never Rust for physics/collision, raycasting, save compression
+  (seed+edit-diff+RLE+CompressionStream), or game logic. Mob AI in JS unless
+  hundreds of mobs with long-range 3D pathfinding. No SharedArrayBuffer now
+  (COOP/COEP cost). Rust is not installed in the VM; adoption cost recorded.
+- **Rationale:** Measurements show JS is not the bottleneck; Jewel prior
+  ("Rust premature at 48³, meshing/terrain candidates if world grows")
+  confirmed and quantified.
+- **Status:** decided
+- **Who:** Jewel (research), Jo (question)
+
+## 2026-12-17T23:30+02:00 — Bundle size is not a decision driver yet; keep it generic
+
+- **Question/Dilemma:** How much should gzip/bundle size weigh in choices?
+- **Options considered:** Bundle budgets as gates; size as one factor among
+  many; ignore size for now.
+- **Decision:** Jo: "I don't really care about gzip package sizes yet. If
+  you make stuff generic we can make changes later." Bundle/gzip size is
+  not a decision driver or blocker yet — no bundle budgets as gates, don't
+  reject libraries/features solely for size, report sizes for info only.
+  Prioritize generic/reversible architecture (ports/adapters/seams around
+  renderer, kernels, audio, storage, input, UI, entities, world gen) so
+  choices can change later. Settled decisions (Three.js, WebGPU+fallback,
+  Redact+Router+Store, no Rust now) stand, but bundle-size arguments in
+  them carry lower weight now; generic seams keep alternatives revisitable.
+  This supersedes the "bundle budget" mitigation note in the WebGPU
+  decision (size reporting stays informational).
+- **Rationale:** Reversibility beats premature size optimization.
+- **Status:** decided
+- **Who:** Jo
+
+## 2026-12-17T23:42+02:00 — CI/CD shape, react-doctor advisory (open choices)
+
+- **Question/Dilemma:** How should GitHub Actions CI, releases, CD and
+  react-doctor be shaped, and should react-doctor gate before React lands?
+- **Options considered:** GitHub Pages CD on main vs release artifacts only
+  (keeping nginx+ngrok private demos); manual `v*` tag releases vs
+  release-please vs changesets vs semantic-release; react-doctor as a CI
+  gate now vs advisory until the TanStack Redact shell lands.
+- **Decision:** Implemented now (research-backed, reversible): CI workflow
+  (check+build and Playwright/Puppeteer browser jobs, SHA-pinned actions,
+  bun version from `packageManager`, frozen lockfile, least-privilege
+  permissions), Dependabot for github-actions + bun, and react-doctor
+  0.9.23 pinned exact as a devDependency with `doctor`/`doctor:full`
+  scripts, `doctor.config.json` (`blocking: none`, supply-chain check off
+  because Dependabot covers it) and an advisory workflow
+  (`blocking: none`, `scope: changed`). Local full scan: 1 warning
+  (`eslint/no-console` in `src/main.ts`), exit 0. Jewel's revised priors
+  awaiting Jo: GitHub Pages CD on main, manual `v*` tag releases (dist zip
+  - checksums + generated notes; release-please rejected for now because a
+    tag it creates with the built-in token would not trigger the
+    asset-building workflow), react-doctor advisory now and a gate later.
+- **Rationale:** Solo-dev game, not a library: version is a human call.
+  React rules only activate when React/Preact is detected, so gating now
+  would gate on framework-agnostic rules only; verify detection on the
+  Redact feature branch before flipping `blocking` to `error`.
+- **Status:** partially decided; CD target, release automation and
+  react-doctor gating await Jo's answer.
+- **Who:** Jewel (research + implementation), Jo (direction, pending answers)
+
+## 2026-12-17T23:44+02:00 — CI/CD choices approved; react-doctor x Redact
+
+- **Question/Dilemma:** Open choices in the entry above, plus how
+  react-doctor connects to TanStack Redact.
+- **Decision:** Jo: "Y" to all priors. GitHub Pages CD on main, manual
+  `v*` tag releases with dist zip + checksums + generated notes, and
+  react-doctor advisory now with a gate later. For point 3 Jo asked to
+  research how react-doctor connects with Redact before gating.
+- **Research so far:** Jo's feature branch declares real `react` and
+  `react-dom` 19.3.1 alongside `@tanstack/redact` 0.3.1 (exact pinned, no
+  npm aliases or overrides); the swap to Redact happens only through the
+  Vite plugin aliasing, and app code imports canonical `react` /
+  `react-dom/client` specifiers. React-doctor detection should therefore
+  fire normally on that branch. Empirical verification (planted React rule
+  violation in a Redact project) and react-doctor detection-source review
+  are still running; gating stays off until they report.
+- **Status:** decided (CD, releases, advisory); react-doctor gating pending
+  research results.
+- **Who:** Jo (decision), Jewel (research)
+
+## 2026-12-17T23:47+02:00 — Estimation tracking for GitHub/CI work
+
+- **Requirement:** Jo (2026-12-17T23:46+02:00): per-task hypothesis +
+  predicted duration vs actual, variance explanation, improvement action,
+  Bayesian per-class lognormal updating, live kanban `mc-mobile-kanban`.
+- **Retrospective actuals** (predictions were not pre-registered for these,
+  so no fabricated priors; multipliers start from the next task):
+  - `github-pat`: 23:33 to 23:38 IST, about 5 wall minutes. Variance
+    driver: OAuth connector failed first, Secure Vault PAT path worked.
+    Category: external dependency. Improvement: offer the PAT path sooner
+    when OAuth stalls, with least-privilege permissions spelled out.
+  - `ci-cicd`: 23:39 to about 23:46 IST, about 6 active minutes for CI,
+    Dependabot, react-doctor, releases and Pages committed locally.
+    Variance driver: three parallel research subagents returned in about
+    a minute each. Category: parallelism. Improvement: keep 3+ research
+    subagents as the default for design questions.
+  - `push-pr`: blocked since 23:42 IST, PAT returns 403 on blob upload
+    (missing Contents/Pull requests/Workflows write). Category: external
+    permission. Pre-registered prediction once unblocked: median 5
+    minutes, p10 3, p90 15 (12 commits recreated via Git Data API, then
+    PR creation). Improvement: verify token write scope with a harmless
+    write probe before promising a push.
+  - `react-doctor-redact`: started 23:44 IST, two of three research
+    threads back by 23:46 IST. Seed prediction was 20 minutes remaining
+    (p10 10, p90 45); revised prediction for the remainder: median 5
+    minutes, p10 2, p90 15. Category: research parallelism underestimated.
+    Improvement: shrink research-class priors when subagents run in
+    parallel, and update the lognormal multiplier per class after each
+    completed task.
+- **Status:** decided; kanban updates start once its action schemas are
+  confirmed, until then data lives here and in chat reports.
+- **Who:** Jo (requirement), Jewel (tracking)
+
+## 2026-12-17T23:48+02:00 — react-doctor x Redact: connection verified
+
+- **Question/Dilemma:** How to connect react-doctor with TanStack Redact
+  so React rules actually fire (Jo, 2026-12-17T23:44+02:00).
+- **Findings (three parallel research threads, source + empirical):**
+  react-doctor 0.9.23 detection is purely dependency based. It reads a
+  `react` key from dependencies, peerDependencies or devDependencies (or
+  `node_modules/react`), plus a fixed framework map where only
+  `@tanstack/react-start` counts as React backed; plain Vite and
+  `@tanstack/react-router` do not, and there is no `@tanstack/redact`
+  handling and no config override. Source imports from `react` are
+  invisible to detection. Empirically, a Redact project with planted
+  violations (conditional hook, self-updating effect, missing key) was
+  caught with all four diagnostics when `react` was declared, and
+  silently reported zero with `reactDetected: false` when only
+  `@tanstack/redact` and `@types/react` were present. An npm alias
+  `react: npm:@tanstack/redact@...` detects but loses the React version
+  ladder, so it is inferior.
+- **Decision:** Keep `react` and `react-dom` 19.x declared alongside
+  `@tanstack/redact`, preferably in devDependencies when the shell lands
+  (Jo's feature branch currently has them in dependencies, which also
+  detects; Redact's Vite plugin aliases the runtime away either way, and
+  the empirical build output was byte identical). Never remove those
+  declarations while Redact is in. Stay advisory (`blocking: none`) until
+  the shell lands, then flip to `blocking: error` and assert
+  `reactDetected === true` and React major 19 in CI so a dependency
+  cleanup cannot silently turn the gate into a no-op. Upstream issue to
+  millionco for native Redact detection is the clean long term fix.
+- **Estimation:** `react-doctor-redact` actual about 4 wall minutes
+  (23:44 to 23:48 IST) vs seed prediction 20 minutes (p10 10, p90 45) and
+  revised median 5. Variance category: research parallelism. Improvement:
+  apply a smaller lognormal multiplier to parallel research tasks.
+- **Status:** decided; gating flip pending the Redact shell landing.
+- **Who:** Jo (question), Jewel (research + decision)
+
+## 2026-12-17T23:48+02:00 — Push retest still blocked (estimation log)
+
+- **Hypothesis:** push would work after the token permission fix.
+- **Actual:** about 2 minutes for the retest; `whoami` authenticates as
+  `jon44ai-svg`, repo reachable with account push permission, branch clean
+  at 14 commits ahead, but `POST git/blobs` still returns 403 Resource not
+  accessible by personal access token. Remote branch does not exist and
+  there are no open PRs; nothing was pushed.
+- **Variance:** category external permission; token Contents, Pull
+  requests and Workflows write still not granted (or repository not
+  selected on the fine grained token).
+- **Improvement:** next attempt starts with a single-blob write probe and
+  stops immediately on 403 instead of running the full push script.
+  Prediction once unblocked stands: median 5 minutes, p10 3, p90 15.
+- **Status:** `push-pr` remains blocked on Jo updating token permissions.
+- **Who:** Jo (asked "Does push work?"), Jewel (retest)
+
+## 2026-12-17T23:52+02:00 — Push progress: Contents works, Workflows missing
+
+- **Hypothesis:** push plus PR in about 10 minutes after Jo updated the
+  PAT.
+- **Actual:** about 4 active minutes so far. Contents write now works.
+  Two `push_branch.py` bugs were found and fixed: deleted-file tree
+  entries must use the old mode (mode `000000` is rejected), and the
+  commit message must keep its exact trailing newline for SHA identity.
+  The first six toolchain commits were recreated on GitHub with exact SHA
+  matches, then tree creation for `cbfa6e4` (adds
+  `.github/workflows/ci.yml`) returned 403: the token still lacks
+  Workflows read and write. Branch ref not yet created, no PR yet.
+- **Variance:** categories tooling bug and external permission.
+- **Improvement:** preflight token scopes against the file types in the
+  branch (workflow files need Workflows permission) before pushing.
+- **Status:** `push-pr` blocked on Workflows permission only; Jo asked to
+  add Workflows: Read and write to the token.
+- **Who:** Jo (token update), Jewel (push attempt)
+
+## 2026-12-17T23:54+02:00 — Push and PR done (estimation log)
+
+- **Hypothesis:** once Workflows permission was granted, push plus PR in
+  median 5 minutes (p10 3, p90 15).
+- **Actual:** Jo updated the PAT at 23:52 IST. All 16 commits recreated
+  on GitHub with exact SHA matches in about 80 seconds, branch ref
+  created, and PR #1 opened against main (16 commits, 60 files). CI and
+  React Doctor workflows triggered on the PR. Total active time about 2
+  minutes, inside the predicted interval.
+- **Variance:** category external permission resolved; the Git Data API
+  recreation was faster than the median because most blobs already
+  existed from earlier attempts.
+- **Improvement:** keep the preflight scope check; reuse of existing
+  blobs makes retries cheap, so retrying after a permission fix is the
+  right default.
+- **Status:** `push-pr` done; PR #1 open, CI running. Remaining manual
+  step: Settings, Pages, Source: GitHub Actions, before the first Pages
+  deploy on merge to main.
+- **Who:** Jo (token update), Jewel (push and PR)

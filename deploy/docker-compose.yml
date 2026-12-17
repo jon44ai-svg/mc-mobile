@@ -14,11 +14,11 @@ services:
       - /var/cache/nginx
       - /var/run
     volumes:
-      - "${DIST_DIR:-../dist}:/usr/share/nginx/html:ro"
-      - "./nginx.conf:/etc/nginx/nginx.conf:ro"
-      - "./.htpasswd:/etc/nginx/.htpasswd:ro"
+      - '${DIST_DIR:-../dist}:/usr/share/nginx/html:ro'
+      - './nginx.conf:/etc/nginx/nginx.conf:ro'
+      - './.htpasswd:/etc/nginx/.htpasswd:ro'
     ports:
-      - "127.0.0.1:8081:8081"     # loopback only - not reachable from the LAN
+      - '127.0.0.1:8081:8081' # loopback only - not reachable from the LAN
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
@@ -29,10 +29,10 @@ services:
     container_name: voxel-tunnel
     depends_on: [web]
     environment:
-      NGROK_AUTHTOKEN: "${NGROK_AUTHTOKEN:-}"
-    command: ["http", "web:8081", "--log", "stdout"]
+      NGROK_AUTHTOKEN: '${NGROK_AUTHTOKEN:-}'
+    command: ['http', 'web:8081', '--log', 'stdout']
     ports:
-      - "127.0.0.1:4040:4040"     # ngrok dashboard / API, loopback only
+      - '127.0.0.1:4040:4040' # ngrok dashboard / API, loopback only
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped

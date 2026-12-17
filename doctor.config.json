@@ -1,0 +1,1 @@
+{ "$schema": "https://www.react.doctor/schema/config.json", "blocking": "none", "supplyChain": { "enabled": false } }

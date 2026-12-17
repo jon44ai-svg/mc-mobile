@@ -4,3 +4,10 @@ deploy/.htpasswd
 deploy/.env
 *.log
 .DS_Store
+
+# Test artifacts (Vitest coverage, Playwright, Puppeteer screenshots)
+coverage/
+test-results/
+playwright-report/
+blob-report/
+*.tsbuildinfo

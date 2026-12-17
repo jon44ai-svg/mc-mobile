@@ -1,13 +1,13 @@
-import { Game } from './application/game.js';
+import { Game } from './application/game';
 
 /** Surface unrecoverable startup errors in the page instead of a blank screen. */
-function fatal(err) {
+function fatal(err: unknown): void {
   console.error(err);
   const el = document.getElementById('fatal');
-  const msg = el && el.querySelector('.msg');
+  const msg = el?.querySelector('.msg');
   if (el && msg) {
     el.hidden = false;
-    msg.textContent = String((err && err.message) || err);
+    msg.textContent = err instanceof Error ? err.message : String(err);
   }
 }
 
@@ -17,5 +17,5 @@ try {
   fatal(err);
 }
 
-window.addEventListener('error', (e) => fatal(e.error || e.message));
+window.addEventListener('error', (e) => fatal(e.error ?? e.message));
 window.addEventListener('unhandledrejection', (e) => fatal(e.reason));
