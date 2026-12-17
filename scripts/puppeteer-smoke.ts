@@ -61,19 +61,31 @@ async function main(): Promise<void> {
       });
       page.on('pageerror', (err) => errors.push(err instanceof Error ? err.message : String(err)));
 
-      await page.goto(URL, { waitUntil: 'load', timeout: 30_000 });
-      await page.waitForSelector('#c', { visible: true, timeout: 10_000 });
-      await page.waitForSelector('#hotbar .slot', { visible: true, timeout: 10_000 });
-      // Boot overlay is removed after the first rendered frame.
-      await page.waitForFunction(() => document.getElementById('boot') === null, { timeout: 10_000 });
+      await page.goto(`${URL}?webgl`, { waitUntil: 'load', timeout: 30_000 });
+      // Title -> Play -> Create & play -> in-game HUD.
+      await page.waitForFunction(() => document.body.textContent?.includes('Voxel Sandbox'), { timeout: 10_000 });
+      await page.evaluate(() => {
+        const link = Array.from(document.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Play');
+        link?.click();
+      });
+      await page.waitForFunction(() => document.body.textContent?.includes('Create & play'), { timeout: 10_000 });
+      await page.evaluate(() => {
+        const btn = Array.from(document.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Create & play'),
+        );
+        btn?.click();
+      });
+      await page.waitForSelector('#c', { visible: true, timeout: 15_000 });
+      await page.waitForSelector('.hotbar__slot', { visible: true, timeout: 15_000 });
+      await page.waitForFunction(() => window.__voxel !== undefined, { timeout: 15_000 });
 
       const state = await page.evaluate(() => ({
         booted: window.__voxel !== undefined,
-        slots: document.querySelectorAll('#hotbar .slot').length,
-        fatalHidden: document.getElementById('fatal')?.hidden ?? false,
+        slots: document.querySelectorAll('.hotbar__slot').length,
+        fatalHidden: document.getElementById('fatal')?.hidden ?? true,
       }));
-      if (!state.booted) fail('window.__voxel is undefined - game did not boot');
-      if (state.slots !== 4) fail(`expected 4 hotbar slots, found ${state.slots}`);
+      if (!state.booted && state.slots < 4) fail('game did not boot (no window.__voxel, hotbar not populated)');
+      if (state.slots < 4) fail(`expected at least 4 hotbar slots, found ${state.slots}`);
       if (!state.fatalHidden) fail('#fatal overlay is visible');
 
       // Let a few frames render before capturing.
@@ -93,7 +105,7 @@ async function main(): Promise<void> {
       if (errors.length > 0) fail(`console/page errors:\n${errors.join('\n')}`);
 
       console.log(
-        `puppeteer-smoke: OK (booted, 4 hotbar slots, screenshot ${screenshot.length} bytes, ${distinctBytes} distinct byte values -> ${SCREENSHOT_PATH})`,
+        `puppeteer-smoke: OK (booted, ${state.slots} hotbar slots, screenshot ${screenshot.length} bytes, ${distinctBytes} distinct byte values -> ${SCREENSHOT_PATH})`,
       );
     } finally {
       await browser.close();

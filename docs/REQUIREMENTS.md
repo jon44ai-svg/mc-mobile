@@ -48,6 +48,12 @@ requirement changes, append a new entry that supersedes the old one.
   generic/reversible (ports/adapters/seams) so choices can change later.
   Gzip/bundle size is not a priority yet: no bundle budgets as gates, don't
   reject libraries/features solely for size, report sizes for info only.
+- `2026-12-17T23:46+02:00` — Estimation: track time per task with
+  pre-registered hypothesis/prediction (median + p10/p90) vs actual,
+  variance explanation + improvement; scientific method + Bayesian updating
+  per task class (lognormal multiplier posterior). Maintain a live kanban
+  (`mc-mobile-kanban`) updated whenever task status/fields change;
+  `docs/TIME-TRACKING.md` is the append-only sync source.
 - `2026-12-17T23:39+02:00` — Push the toolchain branch
   (`chore/toolchain-ts-bun-oxc`) and open a PR. This supersedes the earlier
   no-push instruction for that branch.

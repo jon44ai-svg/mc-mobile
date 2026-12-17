@@ -2,18 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <!-- Mobile viewport: no zoom, no bounce, safe-area aware -->
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#8fc4e8" />
+    <meta name="theme-color" content="#004c59" />
     <meta name="description" content="Mobile-first voxel sandbox - break and place blocks in a procedural world." />
-    <link rel="icon" href="data:," />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/favicon-64.png" type="image/png" sizes="64x64" />
+    <link rel="icon" href="./icons/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>Voxel Sandbox</title>
     <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
       html,
       body {
         margin: 0;
@@ -21,155 +25,21 @@
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background: #000;
+        background: #0f172a;
         touch-action: none;
         overscroll-behavior: none;
         -webkit-user-select: none;
         user-select: none;
         -webkit-touch-callout: none;
         -webkit-tap-highlight-color: transparent;
-        position: fixed; /* kills iOS rubber-band scrolling */
+        position: fixed;
       }
-      #c {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
-      #touchLayer {
+      #root {
         position: fixed;
         inset: 0;
-        z-index: 5;
-        touch-action: none;
-      }
-      .ui {
-        position: fixed;
-        z-index: 10;
-      }
-      #crosshair {
-        left: 50%;
-        top: 50%;
-        width: 6px;
-        height: 6px;
-        margin: -3px 0 0 -3px;
-        background: rgba(255, 255, 255, 0.85);
-        border-radius: 50%;
-        pointer-events: none;
-        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
-      }
-      #joyBase {
-        width: 128px;
-        height: 128px;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.12);
-        border: 2px solid rgba(255, 255, 255, 0.25);
-        pointer-events: none;
-        display: none;
-      }
-      #joyKnob {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 54px;
-        height: 54px;
-        margin: -27px 0 0 -27px;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.45);
-        border: 2px solid rgba(255, 255, 255, 0.6);
-      }
-      .ctl {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 50%;
-        color: #fff;
-        font:
-          700 12px/1 system-ui,
-          sans-serif;
-        background: rgba(20, 20, 20, 0.45);
-        border: 2px solid rgba(255, 255, 255, 0.3);
-        letter-spacing: 0.5px;
-        touch-action: none;
-      }
-      .ctl:active {
-        background: rgba(255, 255, 255, 0.35);
-      }
-      #btnJump {
-        width: 84px;
-        height: 84px;
-        right: 22px;
-        bottom: calc(26px + env(safe-area-inset-bottom));
-        font-size: 14px;
-      }
-      #btnBreak {
-        width: 62px;
-        height: 62px;
-        right: 122px;
-        bottom: calc(36px + env(safe-area-inset-bottom));
-      }
-      #btnPlace {
-        width: 62px;
-        height: 62px;
-        right: 34px;
-        bottom: calc(128px + env(safe-area-inset-bottom));
-      }
-      #hotbar {
-        left: 50%;
-        transform: translateX(-50%);
-        bottom: calc(16px + env(safe-area-inset-bottom));
-        display: flex;
-        gap: 8px;
-        padding: 6px;
-        background: rgba(20, 20, 20, 0.4);
-        border-radius: 10px;
-        border: 2px solid rgba(255, 255, 255, 0.25);
-        touch-action: none;
-      }
-      .slot {
-        width: 44px;
-        height: 44px;
-        border-radius: 6px;
-        border: 2px solid rgba(255, 255, 255, 0.25);
-        opacity: 0.65;
-        cursor: pointer;
-      }
-      .slot.sel {
-        border-color: #fff;
-        opacity: 1;
-        box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
-      }
-      #fps {
-        right: 10px;
-        top: calc(8px + env(safe-area-inset-top));
-        font:
-          600 11px/1 ui-monospace,
-          monospace;
-        color: rgba(255, 255, 255, 0.75);
-        pointer-events: none;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-      }
-      #boot {
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: #0f172a;
-        color: #e2e8f0;
-        z-index: 20;
-        font:
-          500 15px/1.5 system-ui,
-          sans-serif;
-        text-align: center;
-      }
-      #boot .hint {
-        opacity: 0.55;
-        font-size: 12px;
-        margin-top: 10px;
-        max-width: 280px;
-      }
-      #boot .msg {
-        font-weight: 700;
       }
       #fatal {
+        position: fixed;
         inset: 0;
         display: flex;
         align-items: center;
@@ -183,7 +53,6 @@
         padding: 24px;
         text-align: center;
       }
-      /* [hidden] must win over the display:flex above, or the overlay never hides */
       #fatal[hidden] {
         display: none;
       }
@@ -196,30 +65,18 @@
     </style>
   </head>
   <body>
-    <canvas id="c"></canvas>
-    <div id="touchLayer"></div>
-    <div id="crosshair" class="ui"></div>
-    <div id="joyBase" class="ui"><div id="joyKnob"></div></div>
-    <div id="btnJump" class="ui ctl">JUMP</div>
-    <div id="btnBreak" class="ui ctl">BREAK</div>
-    <div id="btnPlace" class="ui ctl">PLACE</div>
-    <div id="hotbar" class="ui"></div>
-    <div id="fps" class="ui">-- fps</div>
-    <div id="boot" class="ui">
-      <div>
-        <div class="msg">Generating world&hellip;</div>
-        <div class="hint">
-          If this message stays, the assets next to index.html are missing or blocked. Deploy the whole dist/ folder
-          (index.html + assets/).
-        </div>
-      </div>
-    </div>
-    <div id="fatal" class="ui" hidden>
+    <div id="root"></div>
+    <noscript
+      ><div id="fatal">
+        <div><strong>Voxel Sandbox needs JavaScript enabled.</strong></div>
+      </div></noscript
+    >
+    <div id="fatal" hidden>
       <div>
         <strong>Could not start the game.</strong>
         <span class="msg"></span>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

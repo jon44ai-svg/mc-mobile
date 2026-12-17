@@ -1,4 +1,4 @@
-import { AIR } from '../config/blocks';
+import { AIR, isSolidBlock } from '../config/blocks';
 import type { IBlockSource, Vec3 } from './contracts';
 
 export interface RaycastHit {
@@ -8,49 +8,72 @@ export interface RaycastHit {
   nx: number;
   ny: number;
   nz: number;
+  blockId: number;
+  distance: number;
 }
 
 /**
- * Voxel raycast (Amanatides & Woo DDA).
- *
- * Pure function over IBlockSource - depends on the read abstraction only, so
- * it can be unit-tested with a plain object and reused for any pick query.
- * `dir` must be normalized.
+ * Voxel raycast (Amanatides & Woo DDA). Selects solid blocks by default;
+ * pass a predicate for other queries. Non-solid blocks (water, flowers,
+ * torch) are targeted only when `includeNonSolid` is set — flowers/torch
+ * yes (breakable), water no (handled by the predicate the caller passes).
  */
-export function raycastVoxel(world: IBlockSource, origin: Vec3, dir: Vec3, maxDist: number): RaycastHit | null {
+export function raycastVoxel(
+  world: IBlockSource,
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  selectable: (blockId: number) => boolean = (id) => isSolidBlock(id) || id === 18 || id === 19,
+): RaycastHit | null {
+  const dirLen = Math.hypot(dir.x, dir.y, dir.z);
+  if (
+    !Number.isFinite(dirLen) ||
+    dirLen === 0 ||
+    !Number.isFinite(maxDist) ||
+    maxDist <= 0 ||
+    !Number.isFinite(origin.x + origin.y + origin.z)
+  )
+    return null;
+  const d = { x: dir.x / dirLen, y: dir.y / dirLen, z: dir.z / dirLen };
+
   let x = Math.floor(origin.x);
   let y = Math.floor(origin.y);
   let z = Math.floor(origin.z);
-
-  const stepX = dir.x > 0 ? 1 : -1;
-  const stepY = dir.y > 0 ? 1 : -1;
-  const stepZ = dir.z > 0 ? 1 : -1;
-
-  const tdx = dir.x !== 0 ? Math.abs(1 / dir.x) : Infinity;
-  const tdy = dir.y !== 0 ? Math.abs(1 / dir.y) : Infinity;
-  const tdz = dir.z !== 0 ? Math.abs(1 / dir.z) : Infinity;
-
-  let tmx = dir.x !== 0 ? (x + (dir.x > 0 ? 1 : 0) - origin.x) / dir.x : Infinity;
-  let tmy = dir.y !== 0 ? (y + (dir.y > 0 ? 1 : 0) - origin.y) / dir.y : Infinity;
-  let tmz = dir.z !== 0 ? (z + (dir.z > 0 ? 1 : 0) - origin.z) / dir.z : Infinity;
-
+  const stepX = d.x > 0 ? 1 : -1;
+  const stepY = d.y > 0 ? 1 : -1;
+  const stepZ = d.z > 0 ? 1 : -1;
+  const tdx = d.x !== 0 ? Math.abs(1 / d.x) : Infinity;
+  const tdy = d.y !== 0 ? Math.abs(1 / d.y) : Infinity;
+  const tdz = d.z !== 0 ? Math.abs(1 / d.z) : Infinity;
+  let tmx = d.x !== 0 ? (x + (d.x > 0 ? 1 : 0) - origin.x) / d.x : Infinity;
+  let tmy = d.y !== 0 ? (y + (d.y > 0 ? 1 : 0) - origin.y) / d.y : Infinity;
+  let tmz = d.z !== 0 ? (z + (d.z > 0 ? 1 : 0) - origin.z) / d.z : Infinity;
   let nx = 0;
   let ny = 0;
   let nz = 0;
   let t = 0;
+  let first = true;
 
-  while (t <= maxDist) {
-    if (world.inBounds(x, y, z) && world.get(x, y, z) !== AIR) {
-      return { x, y, z, nx, ny, nz };
+  // Step budget: a huge finite maxDist must not step billions of cells.
+  let budget = Math.ceil(maxDist * 3) + 3;
+  while (t <= maxDist && budget-- > 0) {
+    if (world.inBounds(x, y, z)) {
+      const id = world.get(x, y, z);
+      // Starting inside a selectable block: report it with a zero normal so
+      // callers can distinguish it (break head block, never place).
+      if (id !== AIR && selectable(id) && (!first || (nx === 0 && ny === 0 && nz === 0))) {
+        return { x, y, z, nx, ny, nz, blockId: id, distance: t };
+      }
     }
-    if (tmx < tmy && tmx < tmz) {
+    first = false;
+    if (tmx <= tmy && tmx <= tmz) {
       x += stepX;
       t = tmx;
       tmx += tdx;
       nx = -stepX;
       ny = 0;
       nz = 0;
-    } else if (tmy < tmz) {
+    } else if (tmy <= tmz) {
       y += stepY;
       t = tmy;
       tmy += tdy;

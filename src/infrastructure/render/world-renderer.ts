@@ -1,170 +1,471 @@
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
-import { AIR, BLOCKS } from '../../config/blocks';
-import { hash3 } from '../../domain/terrain/hash';
-import type { World } from '../../domain/world';
-
-type FaceName = 'top' | 'side' | 'bottom';
-type Vec3Tuple = readonly [number, number, number];
-
-interface Face {
-  readonly dir: Vec3Tuple;
-  readonly face: FaceName;
-  readonly shade: number;
-  readonly corners: readonly Vec3Tuple[];
-}
-
-/** Face table: direction, which color slot, baked light shade, quad corners. */
-const FACES: readonly Face[] = [
-  {
-    dir: [-1, 0, 0],
-    face: 'side',
-    shade: 0.72,
-    corners: [
-      [0, 1, 0],
-      [0, 0, 0],
-      [0, 1, 1],
-      [0, 0, 1],
-    ],
-  },
-  {
-    dir: [1, 0, 0],
-    face: 'side',
-    shade: 0.72,
-    corners: [
-      [1, 1, 1],
-      [1, 0, 1],
-      [1, 1, 0],
-      [1, 0, 0],
-    ],
-  },
-  {
-    dir: [0, -1, 0],
-    face: 'bottom',
-    shade: 0.5,
-    corners: [
-      [1, 0, 1],
-      [0, 0, 1],
-      [1, 0, 0],
-      [0, 0, 0],
-    ],
-  },
-  {
-    dir: [0, 1, 0],
-    face: 'top',
-    shade: 1.0,
-    corners: [
-      [0, 1, 1],
-      [1, 1, 1],
-      [0, 1, 0],
-      [1, 1, 0],
-    ],
-  },
-  {
-    dir: [0, 0, -1],
-    face: 'side',
-    shade: 0.85,
-    corners: [
-      [1, 0, 0],
-      [0, 0, 0],
-      [1, 1, 0],
-      [0, 1, 0],
-    ],
-  },
-  {
-    dir: [0, 0, 1],
-    face: 'side',
-    shade: 0.85,
-    corners: [
-      [0, 0, 1],
-      [1, 0, 1],
-      [0, 1, 1],
-      [1, 1, 1],
-    ],
-  },
-];
-
-interface BlockColors {
-  readonly top: THREE.Color;
-  readonly side: THREE.Color;
-  readonly bottom: THREE.Color;
-}
+import { BLOCKS } from '../../config/blocks';
+import type { BlockChange } from '../../domain/contracts';
+import { buildBlockTable, meshChunk } from './mesher-kernel';
+import type { BlockTable, ChunkMesh, MeshBuffers } from './mesher-kernel';
+import type { MesherError, MesherJob, MesherResult } from './mesher-worker';
+import { createAtlasTexture } from './texture-atlas';
 
 /**
- * Three.js adapter that turns the voxel world into ONE merged mesh
- * (visible faces only, baked lighting + per-block color jitter).
+ * Chunked voxel renderer: 16^3 chunks, opaque+translucent mesh each,
+ * remeshed in a worker pool (transferable buffers) with a synchronous
+ * main-thread fallback when Workers are unavailable or fail.
  *
- * Single Responsibility: meshing + mesh lifetime. It observes the world
- * through the public onChange contract and only rebuilds when marked dirty.
- * Swapping the graphics backend means replacing this class, not the game.
+ * Single Responsibility: chunk mesh lifetime + dirty tracking. Meshing
+ * itself is the pure kernel (mesher-kernel.ts); materials/textures are
+ * shared across chunks. The world is consumed through a structural
+ * port, so tests/integrators can pass the real World or a stub.
  */
-export class WorldRenderer {
-  readonly #world: World;
-  readonly #material: THREE.MeshBasicMaterial;
-  readonly #mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  readonly #colors: Record<number, BlockColors> = {};
-  #dirty = true;
 
-  constructor(world: World, scene: THREE.Scene) {
+export interface WorldLike {
+  readonly sx: number;
+  readonly sy: number;
+  readonly sz: number;
+  readonly data: Uint8Array;
+  onChange(fn: (changes: readonly BlockChange[]) => void): () => void;
+}
+
+export interface WorldRendererOptions {
+  /** Chunk edge in voxels. Default 16 (bench: scripts/bench-mesher.ts). */
+  readonly chunkSize?: number;
+  /** Default true; false forces synchronous main-thread meshing. */
+  readonly useWorkers?: boolean;
+  /** Default min(4, hardwareConcurrency - 1), at least 1. */
+  readonly maxWorkers?: number;
+  /** Shared atlas texture; created (and owned) when omitted. */
+  readonly atlas?: THREE.Texture;
+  /** Sync-fallback budget: max chunks meshed per update(). Default 8. */
+  readonly syncBudgetPerUpdate?: number;
+}
+
+export interface WorldRendererStats {
+  readonly chunks: number;
+  readonly dirtyChunks: number;
+  readonly pendingJobs: number;
+  readonly meshedChunks: number;
+  readonly quadsOpaque: number;
+  readonly quadsTranslucent: number;
+  readonly workerCount: number;
+  readonly usingWorkers: boolean;
+  /** Duration of the most recent chunk mesh (worker or sync), ms. */
+  readonly lastMeshMs: number;
+}
+
+type ChunkMeshObject = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial>;
+
+interface ChunkRecord {
+  readonly key: string;
+  readonly cx: number;
+  readonly cy: number;
+  readonly cz: number;
+  opaqueMesh: ChunkMeshObject | null;
+  translucentMesh: ChunkMeshObject | null;
+  quadsOpaque: number;
+  quadsTranslucent: number;
+  dirty: boolean;
+  /** Bumped per dispatch/edit; stale worker results are discarded. */
+  version: number;
+  inFlight: boolean;
+  meshed: boolean;
+}
+
+interface PoolWorker {
+  readonly worker: Worker;
+  busy: boolean;
+  dispatchedAt: number;
+}
+
+export const DEFAULT_CHUNK_SIZE = 16;
+
+export class WorldRenderer {
+  readonly group: THREE.Group;
+  readonly #world: WorldLike;
+  readonly #chunkSize: number;
+  readonly #table: BlockTable;
+  readonly #atlas: THREE.Texture;
+  readonly #ownsAtlas: boolean;
+  readonly #opaqueMaterial: THREE.MeshBasicNodeMaterial;
+  readonly #translucentMaterial: THREE.MeshBasicNodeMaterial;
+  readonly #chunks = new Map<string, ChunkRecord>();
+  readonly #syncBudget: number;
+  readonly #unsubscribe: () => void;
+  #pool: PoolWorker[] = [];
+  #jobSeq = 0;
+  #lastMeshMs = 0;
+  #daylight = 1;
+  #disposed = false;
+
+  constructor(world: WorldLike, scene: THREE.Scene, options: WorldRendererOptions = {}) {
     this.#world = world;
-    this.#material = new THREE.MeshBasicMaterial({ vertexColors: true });
-    this.#mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.#material);
-    this.#mesh.frustumCulled = false;
-    scene.add(this.#mesh);
-    world.onChange(() => {
-      this.#dirty = true;
+    this.#chunkSize =
+      Number.isFinite(options.chunkSize) && (options.chunkSize ?? 0) > 0
+        ? Math.floor(options.chunkSize as number)
+        : DEFAULT_CHUNK_SIZE;
+    this.#table = buildBlockTable(BLOCKS);
+    this.#ownsAtlas = options.atlas === undefined;
+    this.#atlas = options.atlas ?? createAtlasTexture();
+    this.#syncBudget = Number.isFinite(options.syncBudgetPerUpdate)
+      ? Math.max(1, Math.floor(options.syncBudgetPerUpdate as number))
+      : 8;
+
+    // One TSL node-material path for both backends. Vertex colours carry
+    // baked shade/AO/emissive; material colour is the day/night tint.
+    this.#opaqueMaterial = new THREE.MeshBasicNodeMaterial({
+      map: this.#atlas,
+      vertexColors: true,
+      alphaTest: 0.5,
+    });
+    this.#translucentMaterial = new THREE.MeshBasicNodeMaterial({
+      map: this.#atlas,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
     });
 
-    for (const [id, b] of Object.entries(BLOCKS)) {
-      this.#colors[Number(id)] = {
-        top: new THREE.Color(b.top),
-        side: new THREE.Color(b.side),
-        bottom: new THREE.Color(b.bottom),
-      };
-    }
-  }
+    this.group = new THREE.Group();
+    this.group.name = 'world-chunks';
+    scene.add(this.group);
 
-  /** Rebuild the merged geometry from current world state. */
-  rebuild(): void {
-    const w = this.#world;
-    const pos: number[] = [];
-    const col: number[] = [];
-    const idx: number[] = [];
-    const c = new THREE.Color();
-
-    for (let y = 0; y < w.sy; y++) {
-      for (let z = 0; z < w.sz; z++) {
-        for (let x = 0; x < w.sx; x++) {
-          const id = w.data[(y * w.sz + z) * w.sx + x] ?? AIR;
-          if (id === AIR) continue;
-          const cols = this.#colors[id];
-          if (!cols) continue; // unknown id: skip rather than crash
-          const jitter = 0.93 + 0.07 * hash3(x, y, z);
-          for (const f of FACES) {
-            if (w.get(x + f.dir[0], y + f.dir[1], z + f.dir[2]) !== AIR) continue;
-            c.copy(cols[f.face]).multiplyScalar(f.shade * jitter);
-            const base = pos.length / 3;
-            for (const p of f.corners) {
-              pos.push(x + p[0], y + p[1], z + p[2]);
-              col.push(c.r, c.g, c.b);
-            }
-            idx.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
-          }
+    const cs = this.#chunkSize;
+    for (let cz = 0; cz * cs < world.sz; cz++) {
+      for (let cy = 0; cy * cs < world.sy; cy++) {
+        for (let cx = 0; cx * cs < world.sx; cx++) {
+          const key = `${cx},${cy},${cz}`;
+          this.#chunks.set(key, {
+            key,
+            cx,
+            cy,
+            cz,
+            opaqueMesh: null,
+            translucentMesh: null,
+            quadsOpaque: 0,
+            quadsTranslucent: 0,
+            dirty: true,
+            version: 0,
+            inFlight: false,
+            meshed: false,
+          });
         }
       }
     }
 
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx);
-    this.#mesh.geometry.dispose();
-    this.#mesh.geometry = g;
-    this.#dirty = false;
+    if (options.useWorkers !== false) this.#spawnPool(options.maxWorkers);
+
+    this.#unsubscribe = world.onChange((changes) => {
+      for (const change of changes) this.#markDirtyAround(change.x, change.y, change.z);
+    });
   }
 
-  /** Called once per frame. */
+  get stats(): WorldRendererStats {
+    let dirty = 0;
+    let pending = 0;
+    let meshed = 0;
+    let quadsOpaque = 0;
+    let quadsTranslucent = 0;
+    for (const chunk of this.#chunks.values()) {
+      if (chunk.dirty) dirty++;
+      if (chunk.inFlight) pending++;
+      if (chunk.meshed) meshed++;
+      quadsOpaque += chunk.quadsOpaque;
+      quadsTranslucent += chunk.quadsTranslucent;
+    }
+    return {
+      chunks: this.#chunks.size,
+      dirtyChunks: dirty,
+      pendingJobs: pending,
+      meshedChunks: meshed,
+      quadsOpaque,
+      quadsTranslucent,
+      workerCount: this.#pool.length,
+      usingWorkers: this.#pool.length > 0,
+      lastMeshMs: this.#lastMeshMs,
+    };
+  }
+
+  /**
+   * Day/night tint: 1 = full daylight (white), 0 = night (dim blue).
+   * Baked emissive still shows through proportionally.
+   */
+  setDaylight(factor: number): void {
+    this.#daylight = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 1;
+    const f = this.#daylight;
+    const r = 0.3 + 0.7 * f;
+    const g = 0.36 + 0.64 * f;
+    const b = 0.55 + 0.45 * f;
+    this.#opaqueMaterial.color.setRGB(r, g, b);
+    this.#translucentMaterial.color.setRGB(r, g, b);
+  }
+
+  get daylight(): number {
+    return this.#daylight;
+  }
+
+  /** Mark every chunk dirty and dispatch/mesh immediately. */
+  rebuild(): void {
+    for (const chunk of this.#chunks.values()) chunk.dirty = true;
+    this.update(); // budgeted dispatch/sync, never mesh-all-in-one-frame
+  }
+
+  /** Called once per frame: dispatch dirty chunks to the pool / sync budget. */
   update(): void {
-    if (this.#dirty) this.rebuild();
+    if (this.#disposed) return;
+    if (this.#pool.length > 0) {
+      // Watchdog: a hung worker must not stall remeshing forever.
+      const now = performance.now();
+      if (this.#pool.some((e) => e.busy && now - e.dispatchedAt > 5000)) this.#failPool();
+      else this.#dispatch();
+      if (this.#pool.length > 0) return;
+    }
+    let budget = this.#syncBudget;
+    const deadline = performance.now() + 4; // time budget, min 1 chunk
+    for (const chunk of this.#chunks.values()) {
+      if (budget <= 0) break;
+      if (!chunk.dirty) continue;
+      if (budget < this.#syncBudget && performance.now() > deadline) break;
+      this.#meshSync(chunk);
+      budget--;
+    }
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#unsubscribe();
+    for (const entry of this.#pool) entry.worker.terminate();
+    this.#pool = [];
+    for (const chunk of this.#chunks.values()) {
+      chunk.opaqueMesh?.geometry.dispose();
+      chunk.translucentMesh?.geometry.dispose();
+    }
+    this.#chunks.clear();
+    this.group.removeFromParent();
+    this.#opaqueMaterial.dispose();
+    this.#translucentMaterial.dispose();
+    if (this.#ownsAtlas) this.#atlas.dispose();
+  }
+
+  // ---------------------------------------------------------------- pool
+
+  #spawnPool(maxWorkers: number | undefined): void {
+    if (typeof Worker === 'undefined') return;
+    const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
+    const requested = Number.isFinite(maxWorkers) ? Math.floor(maxWorkers as number) : 4;
+    const count = Math.max(1, Math.min(requested, cores - 1, 4));
+    try {
+      for (let i = 0; i < count; i++) {
+        const worker = new Worker(new URL('./mesher-worker.ts', import.meta.url), { type: 'module' });
+        const entry: PoolWorker = { worker, busy: false, dispatchedAt: 0 };
+        worker.addEventListener('message', (event: MessageEvent<MesherResult | MesherError>) => {
+          entry.busy = false;
+          if ('error' in event.data) {
+            // Quarantine the failing chunk; pool survives single bad jobs.
+            const chunk = this.#chunks.get(event.data.key);
+            if (chunk) {
+              chunk.inFlight = false;
+              chunk.dirty = false;
+            }
+          } else {
+            this.#applyResult(event.data);
+          }
+          this.#dispatch();
+        });
+        worker.addEventListener('error', () => {
+          this.#failPool();
+        });
+        worker.addEventListener('messageerror', () => {
+          this.#failPool();
+        });
+        this.#pool.push(entry);
+      }
+    } catch {
+      this.#failPool();
+    }
+  }
+
+  #failPool(): void {
+    for (const entry of this.#pool) entry.worker.terminate();
+    this.#pool = [];
+    for (const chunk of this.#chunks.values()) {
+      if (chunk.inFlight) {
+        chunk.inFlight = false;
+        chunk.dirty = true;
+      }
+    }
+  }
+
+  #dispatch(): void {
+    if (this.#disposed) return;
+    for (const entry of this.#pool) {
+      if (entry.busy) continue;
+      const chunk = this.#nextDirty();
+      if (!chunk) return;
+      entry.busy = true;
+      entry.dispatchedAt = performance.now();
+      chunk.inFlight = true;
+      chunk.dirty = false;
+      chunk.version++;
+      // Transferable snapshot: the whole world is ~92KB at default size,
+      // cheaper than halo extraction and always border-correct.
+      const snapshot = this.#world.data.slice();
+      const cs = this.#chunkSize;
+      const job: MesherJob = {
+        jobId: ++this.#jobSeq,
+        key: chunk.key,
+        version: chunk.version,
+        data: snapshot,
+        sx: this.#world.sx,
+        sy: this.#world.sy,
+        sz: this.#world.sz,
+        originX: chunk.cx * cs,
+        originY: chunk.cy * cs,
+        originZ: chunk.cz * cs,
+        sizeX: cs,
+        sizeY: cs,
+        sizeZ: cs,
+      };
+      try {
+        entry.worker.postMessage(job, [snapshot.buffer]);
+      } catch {
+        entry.busy = false;
+        chunk.inFlight = false;
+        chunk.dirty = true;
+        this.#failPool();
+        return;
+      }
+    }
+  }
+
+  #nextDirty(): ChunkRecord | undefined {
+    for (const chunk of this.#chunks.values()) {
+      if (chunk.dirty && !chunk.inFlight) return chunk;
+    }
+    return undefined;
+  }
+
+  #applyResult(result: MesherResult): void {
+    const chunk = this.#chunks.get(result.key);
+    if (!chunk || this.#disposed) return;
+    chunk.inFlight = false;
+    this.#lastMeshMs = result.meshMs;
+    if (result.version !== chunk.version) {
+      // A newer edit landed while meshing; remesh with fresh data.
+      chunk.dirty = true;
+      return;
+    }
+    this.#installMesh(chunk, { opaque: result.opaque, translucent: result.translucent });
+  }
+
+  // ---------------------------------------------------------------- sync
+
+  #meshSync(chunk: ChunkRecord): void {
+    const cs = this.#chunkSize;
+    const t0 = performance.now();
+    let mesh: ChunkMesh;
+    try {
+      mesh = meshChunk({
+        data: this.#world.data,
+        sx: this.#world.sx,
+        sy: this.#world.sy,
+        sz: this.#world.sz,
+        originX: chunk.cx * cs,
+        originY: chunk.cy * cs,
+        originZ: chunk.cz * cs,
+        sizeX: cs,
+        sizeY: cs,
+        sizeZ: cs,
+        table: this.#table,
+      });
+    } catch {
+      chunk.dirty = false; // quarantine: never retry-loop a poison chunk
+      return;
+    }
+    this.#lastMeshMs = performance.now() - t0;
+    chunk.dirty = false;
+    chunk.version++;
+    this.#installMesh(chunk, mesh);
+  }
+
+  // -------------------------------------------------------------- meshes
+
+  #installMesh(chunk: ChunkRecord, mesh: ChunkMesh): void {
+    chunk.meshed = true;
+    chunk.quadsOpaque = mesh.opaque.quadCount;
+    chunk.quadsTranslucent = mesh.translucent.quadCount;
+    chunk.opaqueMesh = this.#swapMesh(chunk, chunk.opaqueMesh, mesh.opaque, this.#opaqueMaterial, 0);
+    chunk.translucentMesh = this.#swapMesh(
+      chunk,
+      chunk.translucentMesh,
+      mesh.translucent,
+      this.#translucentMaterial,
+      1,
+    );
+  }
+
+  #swapMesh(
+    chunk: ChunkRecord,
+    existing: ChunkMeshObject | null,
+    buffers: MeshBuffers,
+    material: THREE.MeshBasicNodeMaterial,
+    renderOrder: number,
+  ): ChunkMeshObject | null {
+    if (buffers.quadCount === 0) {
+      if (existing) {
+        existing.removeFromParent();
+        existing.geometry.dispose();
+      }
+      return null;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(buffers.positions, 3));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(buffers.uvs, 2));
+    geometry.setAttribute('color', new THREE.BufferAttribute(buffers.colors, 3));
+    geometry.setIndex(new THREE.BufferAttribute(buffers.indices, 1));
+    geometry.computeBoundingSphere();
+    if (existing) {
+      existing.geometry.dispose();
+      existing.geometry = geometry;
+      return existing;
+    }
+    const cs = this.#chunkSize;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(chunk.cx * cs, chunk.cy * cs, chunk.cz * cs);
+    mesh.renderOrder = renderOrder;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  // --------------------------------------------------------------- dirty
+
+  /**
+   * A changed voxel dirties its chunk plus any neighbour chunk it can
+   * affect: border voxels change neighbour faces and AO, including
+   * diagonally-adjacent chunks at edges/corners.
+   */
+  #markDirtyAround(x: number, y: number, z: number): void {
+    const cs = this.#chunkSize;
+    const axisOffsets = (v: number): number[] => {
+      const local = ((v % cs) + cs) % cs;
+      const offsets = [0];
+      if (local === 0) offsets.push(-1);
+      if (local === cs - 1) offsets.push(1);
+      return offsets;
+    };
+    const cx = Math.floor(x / cs);
+    const cy = Math.floor(y / cs);
+    const cz = Math.floor(z / cs);
+    for (const dx of axisOffsets(x)) {
+      for (const dy of axisOffsets(y)) {
+        for (const dz of axisOffsets(z)) {
+          const chunk = this.#chunks.get(`${cx + dx},${cy + dy},${cz + dz}`);
+          if (!chunk) continue;
+          chunk.dirty = true;
+          // Invalidate any in-flight result for this chunk.
+          if (chunk.inFlight) chunk.version++;
+        }
+      }
+    }
   }
 }

@@ -270,6 +270,72 @@ Status (decided/open), Who (Jo/Jewel).
 - **Status:** decided
 - **Who:** Jo
 
+## 2026-12-17T23:38+02:00 — Mega-scope implementation start + deferrals
+
+- **Question/Dilemma:** How to execute the approved mega-scope without fake
+  breadth, and what is explicitly deferred?
+- **Options considered:** Big-bang rewrite; milestone integration with green
+  gates per commit; parallel workstreams with disjoint file ownership.
+- **Decision:** Milestones M1-M8 in `docs/CHECKLIST.md`, integrated
+  sequentially on `feat/voxel-sandbox-complete` stacked on the toolchain
+  branch, commit per milestone, no push. Deferred with rationale:
+  multiplayer + infinite streaming (Jo-approved exclusion; export/import
+  codes instead); chests/furnace/doors/beds/farming (need per-block state +
+  containers + tick scheduler; re-enter after inventory/entities stabilize);
+  flowing fluids (static water first; flow needs ticking + non-solid liquid
+  semantics); torch light propagation (fake emissive first; real propagation
+  is the future Rust-kernel candidate). Generic ports/adapters prioritized
+  over bundle size per Jo's 23:30 update.
+- **Rationale:** Playable, verified increments beat unverifiable breadth.
+- **Status:** decided
+- **Who:** Jewel (coordinator), Jo (scope)
+
+## 2026-12-17T23:46+02:00 — Time tracking + live kanban
+
+- **Question/Dilemma:** How to estimate/track task durations and status?
+- **Options considered:** Ad-hoc estimates; pre-registered predictions with
+  Bayesian updating + live kanban.
+- **Decision:** Jo: pre-register hypothesis + predicted median/p10/p90 before
+  each task; record actual wall/active; explain variance + improvement;
+  log(actual/predicted) ~ Normal(mu,sigma), prior mu0=0 kappa0=2, posterior
+  multiplier exp(mu) per task class; retroactive estimates flagged weight
+  0.5. Live kanban space `mc-mobile-kanban` updated on every status/field
+  change; `docs/TIME-TRACKING.md` append-only sync source until kanban
+  actions are confirmed. Tracking batches at milestones, never blocks work.
+- **Rationale:** Scientific-method estimation improves with data.
+- **Status:** decided
+- **Who:** Jo
+
+## 2026-12-18 ~00:05 IST — Integration landed; WebGPU headless limitation
+
+- All seven workstreams merged into `feat/voxel-sandbox-complete`
+  (input, audio, mobs, worldgen/save, render, shell, deploy), then the real
+  `Game` composition root wired behind `GamePort` (`130c07c`), React shell
+  entry (`src/main.tsx`, Redact plugin), lazy game chunk, PWA manifest/icons
+  - service-worker registration, legacy `main.ts`/HUD and renderer-factory
+    shim removed (no bare `three` imports remain).
+- Runtime errors: de-duplicated dismissible toasts only; fatal overlay
+  reserved for startup failure (audit P1). Repeated GPU errors collapse.
+- Dilemma: headless WebGPU (SwiftShader) selects the WebGPU backend but
+  fails chunk buffer uploads (`createBuffer ... too large ...
+  mappedAtCreation`, 30-43 kB buffers) leaving a black canvas. Options:
+  (a) accept as VM limitation, WebGL2 verified, real-device WebGPU to be
+  confirmed by Jo; (b) runtime fallback to WebGL on GPU error (restart
+  renderer); (c) smaller chunk buffers. Prior: (a) now, (b) is the right
+  robustness seam if real devices show similar limits — device-loss
+  watchdog already surfaces the failure. Not silently claiming WebGPU
+  works: it is unverified on real hardware.
+- Service worker behind the Basic-auth demo caches the authed shell;
+  flagged by deploy workstream, accepted for now, revisit if the demo
+  host becomes long-lived.
+- Confirmed deferrals (unchanged): multiplayer, infinite streaming,
+  chests/furnace/doors/beds/farming, flowing fluids, torch light
+  propagation. Each needs per-block state / tick scheduler / liquid
+  semantics; re-enter after this integration stabilizes on device.
+- Deploy: compose image tags pinned exact, digests still TODO (needs
+  registry access to resolve, commands in compose comments); Docker stack
+  not run end-to-end in this VM.
+
 ## 2026-12-17T23:42+02:00 — CI/CD shape, react-doctor advisory (open choices)
 
 - **Question/Dilemma:** How should GitHub Actions CI, releases, CD and
@@ -442,3 +508,35 @@ Status (decided/open), Who (Jo/Jewel).
   step: Settings, Pages, Source: GitHub Actions, before the first Pages
   deploy on merge to main.
 - **Who:** Jo (token update), Jewel (push and PR)
+
+## 2026-12-18T00:20+02:00 — Generated logo exception (Jo-approved)
+
+- **Decision:** Jo approved wiring the generated Voxel Sandbox logo
+  (grass cube + sapling + pickaxe, deep teal) into the game: title
+  screen, favicon, PWA manifest icons (192/512 + maskable), and
+  apple-touch-icon. This is the single exception to the procedural-art
+  rule; all in-game art/audio remains procedural.
+- **Name:** game stays "Voxel Sandbox" (a menus mockup said "Voxel
+  Vale" — explicitly not adopted).
+- **Who:** Jo (approval), Jewel (integration during M3/M8).
+
+## 2026-12-18T00:29+02:00 — M2 verification outcome
+
+- **Decision:** translucent (glass/water) faces remain unsorted
+  (depthWrite off); sorting per-face is deferred — accepted artefact
+  at some viewpoints, documented here rather than silently dropped.
+  Leaves (cutout) same-id faces now draw so alpha holes cannot see
+  through the canopy. Sync meshing is count+time budgeted; rebuild()
+  drains over successive update() frames.
+- **Actual:** commit 887ebf5, check 218/218, predicted median 43.5m,
+  actual ~28m (ratio 0.64, reuse).
+
+## 2026-12-18T00:36+02:00 — Auto-merge approval (Jo)
+
+- **Decision:** Jo: "Merge automatically when M8 is done and CI is 100%
+  green". Supersedes do-not-merge. Conditions: M5-M8 complete, final
+  build refreshed, kanban/docs updated, PR #3 final head CI + React
+  Doctor success, mergeable. Merge commit (preserve history), then
+  watch main CI/React Doctor/Pages and verify the Pages URL.
+- **Next wave (00:37 IST):** React Native Android app after merge;
+  plan first + grill Jo (Expo vs bare, APK vs Play, WebView vs native).

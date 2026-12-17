@@ -1,3 +1,5 @@
+# CI for Voxel Sandbox. Actions SHA-pinned (Dependabot keeps them fresh).
+# Bundle size is reported, never gated (per project decision 2026-12-17).
 name: CI
 
 on:
@@ -11,42 +13,15 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # Cancel superseded PR runs, but never cancel a main run: every main
-  # commit should get a verdict.
+  # Cancel superseded PR runs, but never cancel a main run.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   FORCE_COLOR: '1'
 
 jobs:
-  check:
-    name: check + build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          # Declared engines floor, so CI catches compat breaks. Do not use
-          # node-version-file: package.json, ">=22" would float to newest.
-          node-version: '22'
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          # Reads packageManager: bun@1.4.4, single source of truth.
-          bun-version-file: package.json
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-      - run: bun install --frozen-lockfile
-      - run: bun run check
-      - run: bun run build
-
-  browser:
-    name: e2e + puppeteer smoke
+  quality:
+    name: typecheck + lint + format
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -65,23 +40,157 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      # Chromium only: playwright.config.ts has no firefox/webkit projects.
-      # No browser cache; Playwright docs advise against it and the OS deps
-      # installed by --with-deps are not cacheable anyway.
-      - run: bunx playwright install --with-deps chromium
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run format:check
+      # Icons are generated deterministically; committed PNGs must match.
+      - run: bun scripts/gen-icons.ts
+
+  unit:
+    name: unit tests (vitest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/puppeteer
-          key: puppeteer-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-      # Bun blocks dependency postinstall scripts, so Puppeteer's Chrome
-      # must be fetched explicitly. Idempotent when the cache restored it.
-      - run: bunx puppeteer browsers install
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+
+  build:
+    name: production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: bundle size report (report-only, not a gate)
+        run: |
+          {
+            echo '## Bundle sizes (raw / gzip)'
+            echo '```'
+            for f in dist/index.html dist/assets/*; do
+              printf '%s  %s  %s\n' "$f" "$(stat -c%s "$f")" "$(gzip -c "$f" | wc -c)"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  e2e:
+    name: playwright e2e + puppeteer smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+      - run: bunx playwright install --with-deps chromium
+      # Desktop + mobile portrait/landscape, WebGL-forced (SwiftShader).
+      # Headless WebGPU is opt-in only (E2E_WEBGPU=1, see
+      # playwright.config.ts): runner Vulkan/SwiftShader support is not
+      # reliable enough to gate on, and a silent WebGL fallback would
+      # make a "webgpu" job meaningless.
       - run: bun run e2e
-      - run: bun run smoke:puppeteer
+        env:
+          E2E_SKIP_BUILD: '1'
+      - name: puppeteer smoke
+        run: |
+          bunx puppeteer browsers install chrome
+          bun scripts/puppeteer-smoke.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: browser-test-results
-          path: test-results/
+          name: e2e-failures
+          path: |
+            test-results
+            playwright-report
           retention-days: 7
-          if-no-files-found: ignore
+
+  deploy-check:
+    name: deploy stack (shellcheck, compose, nginx)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash -n deploy/scripts/serve-secure.sh
+      - run: shellcheck deploy/scripts/serve-secure.sh
+      - name: compose config + nginx -t + live curl matrix (no ngrok in CI)
+        env:
+          DIST_DIR: ${{ github.workspace }}/dist
+        run: |
+          mkdir -p dist/assets
+          printf '<!doctype html><title>ci</title>' > dist/index.html
+          printf 'console.log(1)' > dist/assets/index-ci.js
+          cp -r public/* dist/
+          hash="$(printf '%s' 'ci-pass' | openssl passwd -6 -stdin)"
+          printf 'ci:%s\n' "$hash" > deploy/.htpasswd
+          docker compose -f deploy/docker-compose.yml config -q
+          docker run --rm \
+            -v "$PWD/deploy/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            -v "$PWD/deploy/.htpasswd:/etc/nginx/.htpasswd:ro" \
+            -v "$PWD/dist:/usr/share/nginx/html:ro" \
+            nginx:1.30.9-alpine nginx -t
+          docker compose -f deploy/docker-compose.yml up -d web
+          for i in $(seq 1 40); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:8081/ || true)"
+            [ "$code" = 401 ] && break
+            sleep 0.25
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u ci:ci-pass http://127.0.0.1:8081/)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u ci:ci-pass http://127.0.0.1:8081/assets/__missing__.js)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u ci:ci-pass http://127.0.0.1:8081/manifest.webmanifest)" = 200
+          curl -s -I -u ci:ci-pass http://127.0.0.1:8081/ | grep -qi '^content-security-policy:'
+          curl -s -I -u ci:ci-pass http://127.0.0.1:8081/ | grep -qi "worker-src 'self' blob:"
+      - name: compose down
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml down --remove-orphans || true

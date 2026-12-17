@@ -15,7 +15,7 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings .",
-    "lint:fix": "oxlint --fix .",
+    "lint:fix": "oxlint --fix --deny-warnings .",
     "preview": "vite preview",
     "setup:browsers": "playwright install chromium && puppeteer browsers install chrome",
     "smoke:puppeteer": "bun run build && bun scripts/puppeteer-smoke.ts",
@@ -24,12 +24,21 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-store": "0.11.4",
+    "@tanstack/redact": "0.3.1",
+    "@tanstack/store": "0.11.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "three": "0.187.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "5.2.0",
     "oxfmt": "0.83.0",
     "oxlint": "^1.98.0",
     "puppeteer": "^26.3.0",
@@ -40,7 +49,7 @@
   },
   "engines": {
     "bun": ">=1.4.4",
-    "node": ">=22"
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
   "packageManager": "bun@1.4.4"
 }

@@ -18,3 +18,8 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+  # Keeps deploy image tags fresh.
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly

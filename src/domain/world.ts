@@ -1,5 +1,5 @@
-import { AIR } from '../config/blocks';
-import type { IBlockSink, IBlockSource, IWorldDimensions } from './contracts';
+import { AIR, isKnownBlockId } from '../config/blocks';
+import type { BlockChange, IBlockSink, IBlockSource, IWorldDimensions } from './contracts';
 
 export interface WorldDimensions {
   readonly sizeX: number;
@@ -7,21 +7,26 @@ export interface WorldDimensions {
   readonly sizeZ: number;
 }
 
+type Listener = (changes: readonly BlockChange[]) => void;
+
 /**
- * Pure voxel storage: a flat Uint8Array plus change notification.
- *
- * Single Responsibility: it stores block ids and nothing else - no rendering,
- * no gameplay rules, no physics. It satisfies both IBlockSource (read) and
- * IBlockSink (write) so consumers can depend on only the side they need.
+ * Pure voxel storage: flat Uint8Array plus change notification with payloads.
+ * Validates coordinates/ids so invalid writes can never create invisible
+ * solid blocks. Listener errors are isolated: one throwing subscriber must
+ * not corrupt a mutation or starve later subscribers.
  */
 export class World implements IBlockSource, IBlockSink, IWorldDimensions {
   readonly sx: number;
   readonly sy: number;
   readonly sz: number;
   readonly data: Uint8Array;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Set<Listener>();
+  #batch: BlockChange[] | null = null;
 
   constructor({ sizeX, sizeY, sizeZ }: WorldDimensions) {
+    if (![sizeX, sizeY, sizeZ].every((n) => Number.isInteger(n) && n > 0)) {
+      throw new Error(`Invalid world dimensions ${sizeX}x${sizeY}x${sizeZ}`);
+    }
     this.sx = sizeX;
     this.sy = sizeY;
     this.sz = sizeZ;
@@ -29,35 +34,89 @@ export class World implements IBlockSource, IBlockSink, IWorldDimensions {
   }
 
   inBounds(x: number, y: number, z: number): boolean {
-    return x >= 0 && x < this.sx && y >= 0 && y < this.sy && z >= 0 && z < this.sz;
+    return (
+      Number.isInteger(x) &&
+      Number.isInteger(y) &&
+      Number.isInteger(z) &&
+      x >= 0 &&
+      x < this.sx &&
+      y >= 0 &&
+      y < this.sy &&
+      z >= 0 &&
+      z < this.sz
+    );
   }
 
-  /** Block id, AIR outside bounds. */
   get(x: number, y: number, z: number): number {
     if (!this.inBounds(x, y, z)) return AIR;
     return this.data[(y * this.sz + z) * this.sx + x] ?? AIR;
   }
 
-  set(x: number, y: number, z: number, id: number): void {
-    if (!this.inBounds(x, y, z)) return;
+  /** Returns true when the voxel actually changed. Invalid input is a no-op. */
+  set(x: number, y: number, z: number, id: number): boolean {
+    if (!this.inBounds(x, y, z) || !isKnownBlockId(id)) return false;
     const i = (y * this.sz + z) * this.sx + x;
-    if (this.data[i] === id) return;
+    const prev = this.data[i] ?? AIR;
+    if (prev === id) return false;
     this.data[i] = id;
-    this.#notify();
+    const change: BlockChange = Object.freeze({ x, y, z, prev, next: id });
+    if (this.#batch) this.#batch.push(change);
+    else this.#notify([change]);
+    return true;
   }
 
-  /**
-   * Subscribe to mutations. Returns an unsubscribe function (observer
-   * pattern; the renderer marks itself dirty without knowing who wrote).
-   */
-  onChange(fn: () => void): () => void {
+  /** Run many mutations, notifying once with all changes (worldgen/load). */
+  transact(fn: () => void): void {
+    if (this.#batch) {
+      fn();
+      return;
+    }
+    this.#batch = [];
+    try {
+      fn();
+    } finally {
+      const changes = this.#batch;
+      this.#batch = null;
+      if (changes.length > 0) this.#notify(changes);
+    }
+  }
+
+  clear(): void {
+    this.transact(() => {
+      for (let y = 0; y < this.sy; y++)
+        for (let z = 0; z < this.sz; z++) for (let x = 0; x < this.sx; x++) this.set(x, y, z, AIR);
+    });
+  }
+
+  /** Replace all voxels from a snapshot of identical dimensions. */
+  loadData(data: Uint8Array): boolean {
+    if (data.length !== this.data.length) return false;
+    this.transact(() => {
+      for (let y = 0; y < this.sy; y++)
+        for (let z = 0; z < this.sz; z++)
+          for (let x = 0; x < this.sx; x++) {
+            const id = data[(y * this.sz + z) * this.sx + x] ?? AIR;
+            this.set(x, y, z, isKnownBlockId(id) ? id : AIR);
+          }
+    });
+    return true;
+  }
+
+  onChange(fn: Listener): () => void {
     this.#listeners.add(fn);
     return () => {
       this.#listeners.delete(fn);
     };
   }
 
-  #notify(): void {
-    for (const fn of this.#listeners) fn();
+  #notify(changes: readonly BlockChange[]): void {
+    const frozen = Object.freeze([...changes]);
+    for (const fn of Array.from(this.#listeners)) {
+      try {
+        fn(frozen);
+      } catch {
+        // Isolated by design; see class doc.
+      }
+    }
   }
 }

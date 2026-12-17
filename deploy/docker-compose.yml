@@ -3,11 +3,22 @@
 #   tunnel -> ngrok TLS edge that is the ONLY public entry point
 #
 # Brought up/down by deploy/scripts/serve-secure.sh (auto-shutdown + Ctrl+C).
+#
+# Images are pinned to exact version tags (resolved 2026-12-17:
+# nginx stable-alpine = 1.30.9, ngrok agent = 3.39.13).
+# TODO(pin-digest): pin by digest on a Docker-capable machine - digests
+# must be resolved, never invented:
+#   docker buildx imagetools inspect nginx:1.30.9-alpine \
+#     --format '{{.Manifest.Digest}}'
+#   docker buildx imagetools inspect ngrok/ngrok:3.39.13-alpine \
+#     --format '{{.Manifest.Digest}}'
+# then write image: <tag>@sha256:<digest> and record date + resolver in
+# docs/DECISIONS.md. Dependabot (docker ecosystem, /deploy) proposes bumps.
 name: voxel-sandbox
 
 services:
   web:
-    image: nginx:stable-alpine
+    image: nginx:1.30.9-alpine
     container_name: voxel-web
     read_only: true
     tmpfs:
@@ -19,25 +30,72 @@ services:
       - './.htpasswd:/etc/nginx/.htpasswd:ro'
     ports:
       - '127.0.0.1:8081:8081' # loopback only - not reachable from the LAN
+    # Drop everything, then re-add only what the root master process needs
+    # to chown cache dirs and setuid/setgid down to the worker user.
+    # No NET_BIND_SERVICE: 8081 is unprivileged.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
     security_opt:
       - no-new-privileges:true
-    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 64
+    cpus: 0.5
+    # The script owns the lifecycle (5-minute auto-shutdown); a restart
+    # policy could resurrect the stack past its intended lifetime.
+    restart: 'no'
+    healthcheck:
+      # Anonymous request must be 401 (auth enforced). BusyBox wget exits
+      # non-zero on 401, so match the status line instead of the exit code.
+      test: ['CMD-SHELL', "wget -S -O /dev/null http://127.0.0.1:8081/ 2>&1 | grep -q '401'"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: '3'
     networks: [edge]
 
   tunnel:
-    image: ngrok/ngrok:latest
+    image: ngrok/ngrok:3.39.13-alpine
     container_name: voxel-tunnel
     depends_on: [web]
+    read_only: true
+    tmpfs:
+      - /tmp
     environment:
+      # Visible via `docker inspect` - accepted for a 5-minute demo; the
+      # token never reaches the public side of the tunnel.
       NGROK_AUTHTOKEN: '${NGROK_AUTHTOKEN:-}'
     command: ['http', 'web:8081', '--log', 'stdout']
     ports:
-      - '127.0.0.1:4040:4040' # ngrok dashboard / API, loopback only
+      # ngrok dashboard/API: loopback only, but it has NO authentication
+      # of its own and can inspect/replay requests (including the Basic
+      # Authorization header). serve-secure.sh needs it to discover the
+      # public URL; never publish it beyond 127.0.0.1.
+      - '127.0.0.1:4040:4040'
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 64
+    cpus: 0.5
+    restart: 'no'
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: '3'
     networks: [edge]
 
 networks:
   edge:
     driver: bridge
+    # Pinned subnet so nginx.conf can trust X-Forwarded-For from exactly
+    # this range (realip) instead of all of RFC1918. Keep in sync with
+    # set_real_ip_from in nginx.conf.
+    ipam:
+      config:
+        - subnet: 172.30.7.0/24
