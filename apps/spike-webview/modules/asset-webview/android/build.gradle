@@ -1,0 +1,26 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.assetwebview'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.assetwebview"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // WebViewAssetLoader + WebViewClientCompat: serves APK assets under
+  // https://appassets.androidplatform.net/assets/... so the web build gets a
+  // real https origin (IndexedDB, module workers, service workers) instead
+  // of file://, where all three break.
+  implementation 'androidx.webkit:webkit:1.14.0'
+}

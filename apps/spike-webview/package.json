@@ -1,0 +1,34 @@
+{
+  "name": "voxel-spike-webview",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spike A: Voxel Sandbox web build in an Expo + WebViewAssetLoader Android shell (throwaway spike, not the production app)",
+  "license": "MIT",
+  "main": "index.ts",
+  "scripts": {
+    "android": "expo run:android",
+    "prebuild:android": "expo prebuild --clean --platform android",
+    "start": "expo start",
+    "sync-web": "node scripts/sync-web-dist.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "expo": "58.1.4",
+    "expo-build-properties": "58.0.12",
+    "expo-modules-core": "58.2.3",
+    "expo-status-bar": "58.0.6",
+    "react": "19.3.0",
+    "react-native": "0.88.2"
+  },
+  "devDependencies": {
+    "@expo/config-plugins": "58.0.14",
+    "@types/react": "19.3.4",
+    "babel-preset-expo": "58.0.31",
+    "typescript": "7.1.2"
+  },
+  "engines": {
+    "bun": ">=1.4.4",
+    "node": ">=22.13.0"
+  },
+  "packageManager": "bun@1.4.4"
+}

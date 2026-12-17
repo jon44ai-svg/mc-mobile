@@ -1,0 +1,110 @@
+# Spike A APK: Expo + WebViewAssetLoader shell around the web build.
+# Branch + path filtered so main CI is unaffected. The APK is signed with
+# the Expo template debug keystore (spike only — no secrets/keystore in the
+# repo) and published to the rolling `spike-webview-v1` GitHub Release for
+# sideloading onto Jo's phone.
+name: Spike WebView APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/rn-webview]
+    paths:
+      - 'apps/spike-webview/**'
+      - '.github/workflows/spike-webview-apk.yml'
+      # The bundled web game: rebuild the APK when the game itself changes.
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'bun.lock'
+      - 'vite.config.ts'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spike-webview-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_COLOR: '1'
+
+jobs:
+  apk:
+    name: build spike APK (arm64-v8a)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: build web game (repo root)
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: sync web dist into spike app
+        working-directory: apps/spike-webview
+        run: node scripts/sync-web-dist.mjs
+
+      - name: install spike app deps
+        working-directory: apps/spike-webview
+        run: bun install --frozen-lockfile
+
+      - name: typecheck spike app
+        working-directory: apps/spike-webview
+        run: bun run typecheck
+
+      - name: expo prebuild (CNG, clean)
+        working-directory: apps/spike-webview
+        run: bun x expo prebuild --clean --platform android
+        env:
+          CI: '1'
+
+      - name: verify web assets landed in android project
+        run: |
+          test -f apps/spike-webview/android/app/src/main/assets/web/index.html
+          find apps/spike-webview/android/app/src/main/assets/web -type f | sort
+
+      - name: gradle assembleRelease (arm64-v8a only, template debug signing)
+        working-directory: apps/spike-webview/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: collect APK
+        id: apk
+        run: |
+          apk="$(find apps/spike-webview/android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          test -n "$apk"
+          cp "$apk" voxel-spike-webview.apk
+          ls -lh voxel-spike-webview.apk
+          echo "path=voxel-spike-webview.apk" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voxel-spike-webview-apk
+          path: voxel-spike-webview.apk
+          retention-days: 30
+
+      - name: publish to rolling spike release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes="Spike A (Expo + WebViewAssetLoader) build from ${GITHUB_SHA} on ${GITHUB_REF_NAME}. Debug-keystore signed, arm64-v8a, sideload only. Test checklist: apps/spike-webview/README.md"
+          if gh release view spike-webview-v1 >/dev/null 2>&1; then
+            gh release upload spike-webview-v1 voxel-spike-webview.apk --clobber
+            gh release edit spike-webview-v1 --notes "$notes"
+          else
+            gh release create spike-webview-v1 voxel-spike-webview.apk \
+              --title 'Voxel Spike WebView (Spike A)' \
+              --notes "$notes"
+          fi

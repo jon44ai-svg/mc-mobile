@@ -17,3 +17,8 @@ test-results/
 playwright-report/
 blob-report/
 *.tsbuildinfo
+
+# Spike A Expo app (apps/spike-webview): generated web bundle + CNG android/
+apps/spike-webview/web-dist/
+apps/spike-webview/android/
+apps/spike-webview/.expo/

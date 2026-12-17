@@ -1,0 +1,4 @@
+# Metro + Expo autolinking expect a flat node_modules; bun's isolated
+# linker breaks both. Keep hoisted for this app.
+[install]
+linker = "hoisted"
