@@ -540,3 +540,30 @@ Status (decided/open), Who (Jo/Jewel).
   watch main CI/React Doctor/Pages and verify the Pages URL.
 - **Next wave (00:37 IST):** React Native Android app after merge;
   plan first + grill Jo (Expo vs bare, APK vs Play, WebView vs native).
+
+## 2026-12-18T01:23+02:00 — Diagnostic logging: local-by-default, export opt-in (Jo)
+
+- **Requirement (Jo):** "record and consume logs from users so we can
+  figure out what fails or doesn't trigger."
+- **Decision:** privacy-first, client-only, no server. A bounded
+  in-memory ring buffer (2,000 events, schema v1) records session/device
+  buckets (never raw UA), backend, world seed/preset/size/mode (never
+  world name), action attempts WITH outcomes (place/break/eat/craft/…
+  success vs no-target/occupied/empty-hand/cooldown/paused/…), errors
+  (window/unhandledrejection/GPU), 5s fps samples, save/load outcomes.
+  Free text is redacted on record. Nothing is persisted or transmitted.
+- **Consent default (decided, rationale):** recording ON by default
+  locally, export strictly opt-in per report (explicit Download logs /
+  Copy bug-report code click; pause menu + Settings → Diagnostics).
+  Default-off recording would lose exactly the first, unreproducible bug
+  report; local-only memory with no exfiltration path keeps the privacy
+  cost near zero, and the viewer shows precisely what an export contains.
+  Opt-out toggle stops recording AND clears the buffer.
+- **Consume side:** `bun run logs:analyze <file|-> [--json|--sample]`
+  accepts the JSON download or a pasted `VSLOG1G:` gzip code; flags
+  attempted-but-never-triggered actions, clusters errors, prints
+  device/backend/fps/save-load/timeline. Guide: `docs/LOGGING.md`.
+- **Trade-off accepted:** memory-only means crash/reload loses the log
+  (export before reloading). Persisting a capped tail behind the same
+  `DiagnosticLogPort` is the seam if crash reports become a need.
+- **Who:** Jo (requirement), Jewel wave-2 `feat/w2-logging`.
