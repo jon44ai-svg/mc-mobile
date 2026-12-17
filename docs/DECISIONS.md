@@ -403,3 +403,22 @@ Status (decided/open), Who (Jo/Jewel).
   Prediction once unblocked stands: median 5 minutes, p10 3, p90 15.
 - **Status:** `push-pr` remains blocked on Jo updating token permissions.
 - **Who:** Jo (asked "Does push work?"), Jewel (retest)
+
+## 2026-12-17T23:52+02:00 — Push progress: Contents works, Workflows missing
+
+- **Hypothesis:** push plus PR in about 10 minutes after Jo updated the
+  PAT.
+- **Actual:** about 4 active minutes so far. Contents write now works.
+  Two `push_branch.py` bugs were found and fixed: deleted-file tree
+  entries must use the old mode (mode `000000` is rejected), and the
+  commit message must keep its exact trailing newline for SHA identity.
+  The first six toolchain commits were recreated on GitHub with exact SHA
+  matches, then tree creation for `cbfa6e4` (adds
+  `.github/workflows/ci.yml`) returned 403: the token still lacks
+  Workflows read and write. Branch ref not yet created, no PR yet.
+- **Variance:** categories tooling bug and external permission.
+- **Improvement:** preflight token scopes against the file types in the
+  branch (workflow files need Workflows permission) before pushing.
+- **Status:** `push-pr` blocked on Workflows permission only; Jo asked to
+  add Workflows: Read and write to the token.
+- **Who:** Jo (token update), Jewel (push attempt)
