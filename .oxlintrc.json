@@ -1,0 +1,54 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error",
+    "perf": "warn",
+    "suspicious": "warn"
+  },
+  "env": {
+    "browser": true,
+    "builtin": true
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    "coverage/**",
+    "playwright-report/**",
+    "test-results/**",
+    "blob-report/**"
+  ],
+  "overrides": [
+    {
+      "files": ["src/main.ts", "scripts/**"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "env": {
+        "node": true
+      },
+      "files": ["tests/**", "e2e/**", "scripts/**", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+    },
+    {
+      "files": ["scripts/**"],
+      "rules": {
+        "no-await-in-loop": "off"
+      }
+    }
+  ],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest"],
+  "rules": {
+    "eqeqeq": "error",
+    "no-console": "warn",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "no-underscore-dangle": [
+      "warn",
+      {
+        "allow": ["__voxel"]
+      }
+    ]
+  }
+}
