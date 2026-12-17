@@ -29,7 +29,7 @@
  *
  * Usage:
  *   bun run media:capture [-- --version 0.2.0] [--seed 12345]
- *                         [--only shots|videos] [--skip-build]
+ *                         [--only shots|videos] [--skip-build] [--resume]
  *                         [--out <dir>] [--copy-to <dir>|--no-copy]
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -94,6 +94,7 @@ interface Options {
   seed: number;
   only: 'all' | 'shots' | 'videos';
   skipBuild: boolean;
+  resume: boolean;
   outDir: string;
   copyDir: string | null;
 }
@@ -116,6 +117,7 @@ async function parseOptions(): Promise<Options> {
     seed,
     only: onlyRaw,
     skipBuild: argv.includes('--skip-build'),
+    resume: argv.includes('--resume'),
     outDir: flag('--out') ?? join(ROOT, 'release-assets', version),
     copyDir: argv.includes('--no-copy')
       ? null
@@ -434,9 +436,16 @@ interface ShotSpec {
   viewport: string;
 }
 
+/** --resume: keep existing shot/clip files instead of recapturing. */
+let resumeExisting = false;
+
 async function takeShot(page: Page, shotsDir: string, spec: ShotSpec, records: ShotRecord[]): Promise<void> {
   const path = join(shotsDir, spec.file);
-  await page.screenshot({ path, type: 'png' });
+  const exists = await stat(path).then(
+    () => true,
+    () => false,
+  );
+  if (!(resumeExisting && exists)) await page.screenshot({ path, type: 'png' });
   const { width, height, bytes } = await pngSize(path);
   const range = await lumaRange(path);
   if (bytes < 20_000 || range < 40)
@@ -636,15 +645,18 @@ async function captureScreenshots(
     await ctx.close();
   }
 
-  // Survival session: inventory + crafting with real gathered items, and
-  // a hostile-mob night shot with vitals HUD.
+  // Creative crafting session: chop logs, inventory + crafting shots.
+  // (Survival crafting from a fresh world is currently soft-locked —
+  // logs only drop with an axe, which itself needs planks — so crafting
+  // footage uses creative, the default mode, and is labelled as such.
+  // Survival is featured in the night shot below and the mobs video.)
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await ctx.newPage();
     await seedStorage(page, seed, 'balanced');
-    await enterWorld(page, baseUrl, 'survival');
+    await enterWorld(page, baseUrl, 'creative');
     await setTime(page, 0.42);
-    await gatherLogs(page, 2);
+    await chopLogs(page, 2);
     await unlockPointer(page);
     await page.getByRole('button', { name: 'Inventory and crafting' }).click();
     await page.getByRole('heading', { name: 'Inventory', exact: true }).waitFor({ timeout: 30_000 });
@@ -654,7 +666,7 @@ async function captureScreenshots(
       shotsDir,
       {
         file: '10-inventory.png',
-        description: 'Survival inventory after gathering logs (apples, wooden pickaxe, logs)',
+        description: 'Inventory after chopping logs and crafting (creative)',
         viewport: '1280x720 desktop',
       },
       records,
@@ -664,16 +676,25 @@ async function captureScreenshots(
     await takeShot(
       page,
       shotsDir,
-      { file: '11-crafting.png', description: 'Crafting recipe list (survival)', viewport: '1280x720 desktop' },
+      { file: '11-crafting.png', description: 'Crafting recipe list (creative)', viewport: '1280x720 desktop' },
       records,
     );
-    // Craft planks for real, then close.
+    // Craft for real, then close.
     await page.getByRole('button', { name: 'Craft Planks' }).click();
+    await sleep(600);
+    await page.getByRole('button', { name: 'Craft Stick' }).click();
     await sleep(600);
     await page.getByRole('button', { name: 'Done' }).click();
     await waitFrames(page, 8);
+    await ctx.close();
+  }
 
-    // Hostiles at night with hearts/hunger visible.
+  // Survival night: hostiles with hearts/hunger HUD.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    await seedStorage(page, seed, 'balanced');
+    await enterWorld(page, baseUrl, 'survival');
     const spawnPos = await playerPos(page);
     await pose(page, { ...spawnPos, yaw: 0.7, pitch: -0.12, fly: false });
     await setTime(page, 0.92);
@@ -718,11 +739,12 @@ async function captureScreenshots(
 }
 
 /**
- * Survival gathering through real input: stand in front of the nearest
- * tree trunk, aim at a log, hold break (pointer-lock mouse) until the
- * inventory holds `want` logs. Used by shots and the crafting video.
+ * Chop tree-trunk logs through real input: stand in front of the
+ * nearest trunk, aim at a log, click break (instant in creative).
+ * Used by the inventory/crafting shots and the crafting video.
+ * (In survival, logs only drop with an axe — see captureScreenshots.)
  */
-async function gatherLogs(page: Page, want: number): Promise<void> {
+async function chopLogs(page: Page, want: number): Promise<void> {
   const tree = await page.evaluate(() => {
     const game = window.__voxel;
     if (!game?.player || !game.world) throw new Error('game missing');
@@ -743,10 +765,9 @@ async function gatherLogs(page: Page, want: number): Promise<void> {
     }
     return best;
   });
-  if (tree === null) throw new Error('no tree trunk found for gathering');
+  if (tree === null) throw new Error('no tree trunk found for chopping');
   const stand = { x: tree.x + 0.5, y: tree.y, z: tree.z + 3.2 };
-  const groundY = await surfaceY(page, Math.floor(stand.x), Math.floor(stand.z));
-  stand.y = groundY;
+  stand.y = await surfaceY(page, Math.floor(stand.x), Math.floor(stand.z));
   const eye = { x: stand.x, y: stand.y + 1.62, z: stand.z };
   await pose(page, {
     ...stand,
@@ -755,34 +776,30 @@ async function gatherLogs(page: Page, want: number): Promise<void> {
     fly: false,
   });
   await lockPointer(page);
-  const logsHeld = async (): Promise<number> =>
-    (await hud(page)).inventory.reduce((sum, s) => sum + (s?.itemId === 'block:log' ? s.count : 0), 0);
-  const deadline = Date.now() + 240_000;
-  while ((await logsHeld()) < want) {
-    if (Date.now() > deadline) throw new Error(`gathering ${want} logs timed out (held ${await logsHeld()})`);
-    const before = await logsHeld();
-    await page.mouse.down();
-    // Crack progress resets on release, so hold until the log drops.
-    // Software rendering dilates game time; this can take ~10s real.
-    await page
-      .waitForFunction(
-        (count: number) =>
-          (window.__voxel?.hud.inventory.reduce((sum, s) => sum + (s?.itemId === 'block:log' ? s.count : 0), 0) ?? 0) >
-          count,
-        before,
-        { timeout: 45_000 },
-      )
-      .catch(() => log('break hold did not drop a log; re-aiming'));
-    await page.mouse.up();
-    await sleep(400);
-    // Re-aim slightly higher for the next log up the trunk.
+  const logAt = async (dy: number): Promise<number> =>
+    page.evaluate(
+      (args: { x: number; y: number; z: number }) => window.__voxel?.world?.get(args.x, args.y, args.z) ?? -1,
+      { x: tree.x, y: tree.y + dy, z: tree.z },
+    );
+  let chopped = 0;
+  for (let i = 0; i < want; i++) {
+    const deadline = Date.now() + 60_000;
+    while ((await logAt(i)) === 6) {
+      if (Date.now() > deadline) throw new Error(`chopping log ${i} timed out`);
+      await page.mouse.down();
+      await sleep(800);
+      await page.mouse.up();
+      await sleep(500);
+    }
+    chopped++;
+    // Re-aim at the next log up the trunk.
     await page.evaluate(() => {
       const game = window.__voxel;
-      if (game?.player) game.player.pitch += 0.18;
+      if (game?.player) game.player.pitch += 0.3;
     });
     await waitFrames(page, 4);
   }
-  log(`gathered ${await logsHeld()} logs`);
+  log(`chopped ${chopped} logs`);
 }
 
 /** Click the canvas to take pointer lock (first click only captures). */
@@ -844,6 +861,30 @@ async function captureClip(
   tmpDir: string,
   spec: ClipSpec,
 ): Promise<ClipRecord> {
+  const existingMp4 = join(videosDir, `${spec.name}.mp4`);
+  if (resumeExisting) {
+    const exists = await stat(existingMp4).then(
+      () => true,
+      () => false,
+    );
+    if (exists) {
+      const probe = await probeVideo(existingMp4);
+      log(`clip ${spec.name}: resuming existing ${probe.durationSeconds.toFixed(1)}s mp4`);
+      return {
+        file: `videos/${spec.name}.mp4`,
+        webm: `videos/${spec.name}.webm`,
+        gif: `videos/${spec.name}.gif`,
+        description: spec.description,
+        durationSeconds: Math.round(probe.durationSeconds * 10) / 10,
+        width: probe.width,
+        height: probe.height,
+        codec: probe.codec,
+        bytes: (await stat(existingMp4)).size,
+        captureFps: 0,
+        speedup: 1,
+      };
+    }
+  }
   const ctx: BrowserContext = await browser.newContext({
     viewport: { width: 1280, height: 720 },
     recordVideo: { dir: tmpDir, size: { width: 1280, height: 720 } },
@@ -1002,14 +1043,14 @@ function clipSpecs(): ClipSpec[] {
     },
     {
       name: '02-crafting',
-      description: 'Survival: chop logs, open inventory, craft planks and sticks, place a plank',
-      mode: 'survival',
+      description: 'Creative: chop logs, open inventory, craft planks/sticks/torch, place a plank',
+      mode: 'creative',
       speedup: 'auto',
       setup: async (page) => {
         await setTime(page, 0.42);
       },
       act: async (page) => {
-        await gatherLogs(page, 2);
+        await chopLogs(page, 2);
         await unlockPointer(page);
         await page.getByRole('button', { name: 'Inventory and crafting' }).click();
         await page.getByRole('heading', { name: 'Inventory', exact: true }).waitFor({ timeout: 30_000 });
@@ -1017,6 +1058,8 @@ function clipSpecs(): ClipSpec[] {
         await page.getByRole('button', { name: 'Craft Planks' }).click();
         await sleep(1500);
         await page.getByRole('button', { name: 'Craft Stick' }).click();
+        await sleep(1500);
+        await page.getByRole('button', { name: 'Craft Torch' }).click();
         await sleep(1500);
         const inventory = (await hud(page)).inventory;
         const sticks = inventory.reduce((sum, s) => sum + (s?.itemId === 'stick' ? s.count : 0), 0);
@@ -1196,6 +1239,7 @@ async function copyTree(from: string, to: string): Promise<void> {
 
 async function main(): Promise<void> {
   const options = await parseOptions();
+  resumeExisting = options.resume;
   const shotsDir = join(options.outDir, 'screenshots');
   const videosDir = join(options.outDir, 'videos');
   const tmpDir = join(options.outDir, '.raw-video');
