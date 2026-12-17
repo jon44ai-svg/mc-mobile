@@ -41,3 +41,13 @@ coordinator predictions remain far too pessimistic across classes, not just
 parallel work. Future predictions should use the kanban `predict` action.
 Kanban `mc-mobile-kanban` actions confirmed available; statuses synced at
 this milestone (workstreams done, integration done).
+
+Update 2026-12-18 01:07 IST: Spike A (Expo WebView APK, branch
+`spike/rn-webview`) pre-registered before building: predicted median ~60m
+to installable APK (basis: research estimate 2026-12-18 00:39 IST, ~1-1.5h
+for the WebView-wrapper route; kanban multiplier suggests coordinator
+estimates run ~3x high for parallel-agent work, but the Kotlin module's
+first compile happening in CI is a fat-tail risk the multiplier does not
+capture). Criteria pre-registered in `docs/DECISIONS.md` 01:07 entry +
+`apps/spike-webview/README.md` checklist. Actual recorded at APK-in-hand /
+CI-green milestone, not at code-complete.

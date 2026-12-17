@@ -540,3 +540,46 @@ Status (decided/open), Who (Jo/Jewel).
   watch main CI/React Doctor/Pages and verify the Pages URL.
 - **Next wave (00:37 IST):** React Native Android app after merge;
   plan first + grill Jo (Expo vs bare, APK vs Play, WebView vs native).
+
+## 2026-12-18T01:07+02:00 — Spike A pre-registered: Expo WebView APK (Jo: "spike both")
+
+- **Decision:** Jo chose to spike both Android routes on their phone before
+  committing. Spike A (this branch, `spike/rn-webview`): Expo shell +
+  WebView wrapping the unmodified web build, bundled offline. Spike B
+  (separate): native Expo + react-native-webgpu one-chunk. Both throwaway;
+  Jo picks with data. Predicted ~60m for Spike A to an installable APK.
+- **Criteria (pre-registered 2026-12-18 01:07 IST, before building):**
+  installs/launches offline (airplane mode); render backend shown in HUD
+  (WebGPU vs WebGL2 noted); title -> create world -> play; touch feel;
+  audio unlock after first tap; save survives restart (force-stop +
+  relaunch); worker meshing active (no long main-thread hitches);
+  fps/smoothness note with device + WebView version. Checklist lives in
+  `apps/spike-webview/README.md`.
+- **Origin decision:** `file://` breaks ES-module workers + IndexedDB, so
+  the dist is served by a local Expo module (`modules/asset-webview`,
+  Kotlin) via AndroidX `WebViewAssetLoader` at the stable https origin
+  `https://appassets.androidplatform.net/assets/web/index.html`. Stable
+  origin = IndexedDB saves survive updates; uninstall/clear-data still
+  wipes them and WebView storage is evictable (production needs native
+  save backup). Alternatives rejected for the spike:
+  `react-native-webview` 14.0.1 + `file://` (broken origin) and loopback
+  static server (fixed port, cleartext, Expo unsupported). Trade-off
+  accepted: ~200 lines of Kotlin whose first compile is CI (no Android
+  SDK/Java in the dev VM) — compile risk is the spike's main unknown.
+- **Pins (verified against npm registry / SDK 58 bundledNativeModules,
+  2026-12-18):** expo 58.1.4, react-native 0.88.2, react 19.3.0,
+  expo-modules-core 58.2.3, expo-build-properties 58.0.12,
+  expo-status-bar 58.0.6, babel-preset-expo 58.0.31,
+  @expo/config-plugins 58.0.14, androidx.webkit:webkit 1.14.0. Bun with
+  hoisted linker (`bunfig.toml`); isolated linker breaks Metro/autolinking.
+- **Spike-only choices:** package `com.jon44ai.voxelsandbox.spikewebview`
+  (production id + signing key remain separate irreversible picks),
+  template debug-keystore signing, arm64-v8a only, R8/resource shrinking
+  disabled via expo-build-properties (SDK 58 defaults R8 on; minification
+  is not what this spike measures), WebView debugging enabled for
+  chrome://inspect. None of these carry into a production build as-is.
+- **Delivery:** `.github/workflows/spike-webview-apk.yml` (branch + path
+  filtered, ubuntu-24.04, Node 24, JDK 17 temurin, CNG prebuild --clean)
+  publishes the APK to the rolling `spike-webview-v1` GitHub Release for
+  sideloading. No secrets/keystore in repo.
+- **Who:** Jo (spike-both decision + criteria), Jewel (implementation).
