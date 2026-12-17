@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { BLOCK, isSolidBlock } from '../src/config/blocks';
 import { MobSystem } from '../src/domain/entities';
 import { Rng } from '../src/domain/rng';
+import { TerrainGenerator, minimumDiamondOre } from '../src/domain/terrain/terrain-generator';
 import { World } from '../src/domain/world';
 
 /**
@@ -85,5 +86,45 @@ describe('ambient mob spawn against a real World (float-coord defect)', () => {
     };
     for (let t = 0; t < 30; t += 0.05) system.update(0.05, context);
     expect(system.countTemperament('hostile')).toBeGreaterThan(0);
+  });
+});
+
+describe('diamond availability + flat progression (worldgen)', () => {
+  test('every seed/size/preset meets the diamond floor, in the depth band', () => {
+    const presets = ['normal', 'flat', 'island', 'mountains'] as const;
+    const cases: { seed: number; preset: (typeof presets)[number]; size: number }[] = [];
+    for (let seed = 0; seed < 32; seed++) cases.push({ seed: seed * 7919 + 13, preset: 'normal', size: 48 });
+    for (const preset of presets) {
+      for (let seed = 0; seed < 8; seed++) cases.push({ seed: seed * 104729 + 7, preset, size: 48 });
+      cases.push({ seed: 4242, preset, size: 72 }, { seed: 4242, preset, size: 96 });
+    }
+    for (const { seed, preset, size } of cases) {
+      const world = new World({ sizeX: size, sizeY: 40, sizeZ: size });
+      new TerrainGenerator({ seed, preset, waterLevel: 11, size }).generate(world);
+      let diamond = 0;
+      let aboveBand = 0;
+      const layer = size * size;
+      for (let i = 0; i < world.data.length; i++) {
+        if (world.data[i] === BLOCK.diamondOre) {
+          diamond++;
+          if (Math.floor(i / layer) > 6) aboveBand++;
+        }
+      }
+      expect(diamond, `${preset} seed=${seed} size=${size}`).toBeGreaterThanOrEqual(minimumDiamondOre(size, size));
+      expect(aboveBand).toBe(0);
+    }
+  }, 60_000);
+
+  test('flat survival can progress: wood, food leaves, coal, iron, diamond', () => {
+    for (const seed of [1, 42, 1337, 2024, 555]) {
+      const world = new World({ sizeX: 48, sizeY: 40, sizeZ: 48 });
+      new TerrainGenerator({ seed, preset: 'flat', waterLevel: 11, size: 48 }).generate(world);
+      const count = (id: number) => world.data.reduce((n, v) => n + (v === id ? 1 : 0), 0);
+      expect(count(BLOCK.log)).toBeGreaterThanOrEqual(20);
+      expect(count(BLOCK.leaves)).toBeGreaterThan(50);
+      expect(count(BLOCK.coalOre)).toBeGreaterThan(0);
+      expect(count(BLOCK.ironOre)).toBeGreaterThan(0);
+      expect(count(BLOCK.diamondOre)).toBeGreaterThanOrEqual(6);
+    }
   });
 });

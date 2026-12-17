@@ -145,22 +145,31 @@ describe('TerrainGenerator v2', () => {
     expect(caveFraction).toBeLessThan(0.12);
   });
 
-  test('flat preset is a clean creative plot', () => {
+  test('flat preset is a clean plot with starter resources (no survival soft-lock)', () => {
     const { world, gen } = generate(42, 'flat', 48);
     const h = gen.heightAt(10, 10, 40, 48, 48);
     expect(h).toBe(WL + 1);
-    for (let x = 0; x < 48; x += 7) {
-      for (let z = 0; z < 48; z += 7) {
+    // Surface stays uniformly flat grass over dirt (grove/flowers sit on top).
+    for (let x = 0; x < 48; x++) {
+      for (let z = 0; z < 48; z++) {
         expect(world.get(x, h, z)).toBe(BLOCK.grass);
         expect(world.get(x, h - 1, z)).toBe(BLOCK.dirt);
-        expect(world.get(x, 2, z)).toBe(BLOCK.stone);
-        expect(world.get(x, h + 1, z)).toBe(AIR);
       }
     }
     expect(count(world, BLOCK.water)).toBe(0);
-    expect(count(world, BLOCK.log)).toBe(0);
     expect(count(world, BLOCK.torch)).toBe(0);
+    // Starter grove: wood + leaves (apples) so survival progression can start.
+    expect(count(world, BLOCK.log)).toBeGreaterThanOrEqual(20);
+    expect(count(world, BLOCK.leaves)).toBeGreaterThan(50);
+    expect(count(world, BLOCK.flower)).toBeGreaterThan(0);
+    // Underground progression: coal/iron/diamond all present in flat.
+    expect(count(world, BLOCK.coalOre)).toBeGreaterThan(0);
+    expect(count(world, BLOCK.ironOre)).toBeGreaterThan(0);
+    expect(count(world, BLOCK.diamondOre)).toBeGreaterThanOrEqual(6);
     expect(gen.biomeAt(5, 5, 40, 48, 48)).toBe('plains');
+    // Spawn column itself stays clear of the grove.
+    const spawn = gen.spawnPoint(world);
+    expect(world.get(Math.floor(spawn.x), spawn.y, Math.floor(spawn.z))).toBe(AIR);
   });
 
   test('island preset has an ocean border and dry centre', () => {
