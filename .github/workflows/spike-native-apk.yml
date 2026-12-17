@@ -1,0 +1,94 @@
+# Spike B: build the native WebGPU spike APK (Expo prebuild + Gradle).
+# Debug-signed release build, no secrets: installable by sideload only,
+# never store-distributable. Publishes to the spike-native-v1 release.
+name: Spike Native APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/rn-webgpu]
+    paths:
+      - 'apps/spike-native/**'
+      - '.github/workflows/spike-native-apk.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spike-native-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Expo prebuild + assembleRelease (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/spike-native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install JS dependencies (exact pins, hoisted linker)
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck + pure-logic tests
+        run: |
+          ./node_modules/.bin/tsc --noEmit
+          bun test test/
+
+      - name: Expo prebuild (Android)
+        env:
+          CI: '1'
+        run: ./node_modules/.bin/expo prebuild --platform android --no-install
+
+      - name: Spike build tweaks (arm64 only, R8 off)
+        run: |
+          {
+            echo ''
+            echo '# Spike B: single-arch, no minify — faster CI, clearer crashes.'
+            echo 'reactNativeArchitectures=arm64-v8a'
+            echo 'android.enableMinifyInReleaseBuilds=false'
+          } >> android/gradle.properties
+
+      - name: Gradle assembleRelease (debug signing from Expo template)
+        working-directory: apps/spike-native/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Stage APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/voxel-spike-native.apk
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voxel-spike-native-apk
+          path: apps/spike-native/dist/voxel-spike-native.apk
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release spike-native-v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view spike-native-v1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create spike-native-v1 \
+              --repo "$GITHUB_REPOSITORY" \
+              --title 'Voxel Spike Native (Spike B)' \
+              --notes 'Throwaway Spike B APK: Expo + react-native-webgpu (Dawn) + three WebGPURenderer, 3x3 voxel chunks. Debug-signed, sideload only. See apps/spike-native/README.md for the install/test checklist.'
+          fi
+          gh release upload spike-native-v1 dist/voxel-spike-native.apk \
+            --repo "$GITHUB_REPOSITORY" --clobber
