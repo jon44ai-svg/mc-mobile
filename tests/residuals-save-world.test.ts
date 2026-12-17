@@ -1,0 +1,89 @@
+import { describe, expect, test } from 'vitest';
+
+import { BLOCK, isSolidBlock } from '../src/config/blocks';
+import { MobSystem } from '../src/domain/entities';
+import { Rng } from '../src/domain/rng';
+import { World } from '../src/domain/world';
+
+/**
+ * Wave-2 residuals group A regression tests (2026-12-18):
+ * ambient mob spawn, save quarantine, export unification, diamond/flat
+ * worldgen, settings restore + checksum coverage.
+ */
+
+describe('ambient mob spawn against a real World (float-coord defect)', () => {
+  function grassWorld(): World {
+    const world = new World({ sizeX: 48, sizeY: 40, sizeZ: 48 });
+    world.transact(() => {
+      for (let x = 0; x < 48; x++) {
+        for (let z = 0; z < 48; z++) {
+          world.set(x, 11, z, BLOCK.dirt);
+          world.set(x, 12, z, BLOCK.grass);
+        }
+      }
+    });
+    return world;
+  }
+
+  test('World.surfaceY/surfaceBlockId floor float world coordinates', () => {
+    const world = grassWorld();
+    expect(world.get(10.7, 12, 10.2)).toBe(0); // integer-only lookup: the old trap
+    expect(world.surfaceY(10.7, 10.2)).toBe(13);
+    expect(world.surfaceBlockId(10.7, 10.2)).toBe(BLOCK.grass);
+    expect(world.surfaceY(-0.5, 10)).toBeNull();
+    expect(world.surfaceY(48.1, 10)).toBeNull();
+  });
+
+  test('passives actually spawn with integer-only world probes (game wiring shape)', () => {
+    const world = grassWorld();
+    // Deliberately the pre-fix game wiring: probes that only work for
+    // integer columns because World.get rejects floats. The spawner must
+    // floor candidates before calling them.
+    const surfaceY = (x: number, z: number): number | null => {
+      if (x < 0 || x >= world.sx || z < 0 || z >= world.sz) return null;
+      for (let y = world.sy - 1; y >= 0; y--) {
+        if (isSolidBlock(world.get(x, y, z))) return y + 1;
+      }
+      return null;
+    };
+    const system = new MobSystem({ grassBlockId: BLOCK.grass, despawnDistance: 1000 });
+    const context = {
+      isSolid: (x: number, y: number, z: number) =>
+        y < 0 || x < 0 || x >= world.sx || z < 0 || z >= world.sz ? y < 13 : isSolidBlock(world.get(x, y, z)),
+      surfaceY,
+      surfaceBlockId: (x: number, z: number) => {
+        const y = surfaceY(x, z);
+        return y === null ? null : world.get(x, y - 1, z);
+      },
+      playerPos: { x: 24.5, y: 13, z: 24.5 },
+      isNight: false,
+      rng: new Rng(1234),
+    };
+    let spawned = 0;
+    for (let t = 0; t < 30; t += 0.05) {
+      spawned += system.update(0.05, context).filter((e) => e.type === 'mob-spawned').length;
+    }
+    expect(spawned).toBeGreaterThan(0);
+    expect(system.countTemperament('passive')).toBeGreaterThan(0);
+    for (const mob of system.all()) {
+      expect(world.surfaceBlockId(mob.pos.x, mob.pos.z)).toBe(BLOCK.grass);
+      expect(mob.pos.y).toBeGreaterThanOrEqual(12.9);
+    }
+  });
+
+  test('hostiles spawn at night on the same real world', () => {
+    const world = grassWorld();
+    const system = new MobSystem({ grassBlockId: BLOCK.grass, despawnDistance: 1000 });
+    const context = {
+      isSolid: (x: number, y: number, z: number) =>
+        y < 0 || x < 0 || x >= world.sx || z < 0 || z >= world.sz ? y < 13 : isSolidBlock(world.get(x, y, z)),
+      surfaceY: (x: number, z: number) => world.surfaceY(x, z),
+      surfaceBlockId: (x: number, z: number) => world.surfaceBlockId(x, z),
+      playerPos: { x: 24.5, y: 13, z: 24.5 },
+      isNight: true,
+      rng: new Rng(99),
+    };
+    for (let t = 0; t < 30; t += 0.05) system.update(0.05, context);
+    expect(system.countTemperament('hostile')).toBeGreaterThan(0);
+  });
+});

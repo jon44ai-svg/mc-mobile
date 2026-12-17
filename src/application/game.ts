@@ -795,12 +795,9 @@ export class Game implements GamePort {
   }
 
   #surfaceY(x: number, z: number): number | null {
-    const world = this.#world;
-    if (!world || x < 0 || x >= world.sx || z < 0 || z >= world.sz) return null;
-    for (let y = world.sy - 1; y >= 0; y--) {
-      if (isSolidBlock(world.get(x, y, z))) return y + 1;
-    }
-    return null;
+    // World.surfaceY floors float world coords to the voxel column;
+    // feeding floats to world.get() directly always reads AIR.
+    return this.#world?.surfaceY(x, z) ?? null;
   }
 
   #loop(t: number): void {
@@ -893,10 +890,7 @@ export class Game implements GamePort {
         const events = this.#mobs.update(dt, {
           isSolid: (x, y, z) => this.#isSolid(x, y, z),
           surfaceY: (x, z) => this.#surfaceY(x, z),
-          surfaceBlockId: (x, z) => {
-            const y = this.#surfaceY(x, z);
-            return y === null ? null : (this.#world?.get(x, y - 1, z) ?? null);
-          },
+          surfaceBlockId: (x, z) => this.#world?.surfaceBlockId(x, z) ?? null,
           playerPos: player.pos,
           isNight: this.#clock.isNight,
           rng: this.#mobRng,

@@ -1,4 +1,4 @@
-import { AIR, isKnownBlockId } from '../config/blocks';
+import { AIR, isKnownBlockId, isSolidBlock } from '../config/blocks';
 import type { BlockChange, IBlockSink, IBlockSource, IWorldDimensions } from './contracts';
 
 export interface WorldDimensions {
@@ -50,6 +50,30 @@ export class World implements IBlockSource, IBlockSink, IWorldDimensions {
   get(x: number, y: number, z: number): number {
     if (!this.inBounds(x, y, z)) return AIR;
     return this.data[(y * this.sz + z) * this.sx + x] ?? AIR;
+  }
+
+  /**
+   * Feet Y of the surface at a world-space column (top of the highest
+   * solid block), or null when the column has no surface. Accepts float
+   * world coordinates and floors to the containing voxel column — unlike
+   * get(), which is integer-voxel-only and returns AIR for floats. This
+   * distinction was the ambient mob-spawn defect: float spawn candidates
+   * fed straight into get() always looked like void.
+   */
+  surfaceY(x: number, z: number): number | null {
+    const bx = Math.floor(x);
+    const bz = Math.floor(z);
+    if (bx < 0 || bx >= this.sx || bz < 0 || bz >= this.sz) return null;
+    for (let y = this.sy - 1; y >= 0; y--) {
+      if (isSolidBlock(this.get(bx, y, bz))) return y + 1;
+    }
+    return null;
+  }
+
+  /** Block id of the surface block at a float world column, or null. */
+  surfaceBlockId(x: number, z: number): number | null {
+    const y = this.surfaceY(x, z);
+    return y === null ? null : this.get(Math.floor(x), y - 1, Math.floor(z));
   }
 
   /** Returns true when the voxel actually changed. Invalid input is a no-op. */
