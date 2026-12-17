@@ -7,11 +7,11 @@ import android.os.Build
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.webkit.WebResourceErrorCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import expo.modules.kotlin.AppContext
@@ -123,7 +123,13 @@ class AssetWebView(context: Context, appContext: AppContext) : ExpoView(context,
         emitNavigationState(view, url, loading = false)
       }
 
-      override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+      // WebViewClientCompat.onReceivedError is final; the compat hook is
+      // onReceivedErrorCompat (CI compile error, run 50182752145).
+      override fun onReceivedErrorCompat(
+        view: WebView,
+        request: WebResourceRequest,
+        error: WebResourceErrorCompat
+      ) {
         if (request.isForMainFrame) {
           onError(
             mapOf(
