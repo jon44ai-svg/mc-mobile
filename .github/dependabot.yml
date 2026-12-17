@@ -1,0 +1,13 @@
+# Keeps pinned GitHub Actions and deploy image tags fresh once pushed.
+# (No npm/bun ecosystem entry: bun.lock is not read by Dependabot's npm
+# updater, and a wrong ecosystem would just error weekly.)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly

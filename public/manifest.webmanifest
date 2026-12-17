@@ -1,0 +1,21 @@
+{
+  "background_color": "#8fc4e8",
+  "categories": ["games", "entertainment"],
+  "description": "Mobile-first voxel sandbox - break and place blocks in a procedural world.",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "icons": [
+    { "purpose": "any", "sizes": "any", "src": "icons/icon.svg", "type": "image/svg+xml" },
+    { "purpose": "any", "sizes": "192x192", "src": "icons/icon-192.png", "type": "image/png" },
+    { "purpose": "any", "sizes": "512x512", "src": "icons/icon-512.png", "type": "image/png" },
+    { "purpose": "maskable", "sizes": "any", "src": "icons/maskable.svg", "type": "image/svg+xml" },
+    { "purpose": "maskable", "sizes": "512x512", "src": "icons/maskable-512.png", "type": "image/png" }
+  ],
+  "id": "./",
+  "name": "Voxel Sandbox",
+  "orientation": "landscape",
+  "scope": "./",
+  "short_name": "Voxel Sandbox",
+  "start_url": "./",
+  "theme_color": "#8fc4e8"
+}
