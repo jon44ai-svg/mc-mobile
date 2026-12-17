@@ -386,3 +386,20 @@ Status (decided/open), Who (Jo/Jewel).
   apply a smaller lognormal multiplier to parallel research tasks.
 - **Status:** decided; gating flip pending the Redact shell landing.
 - **Who:** Jo (question), Jewel (research + decision)
+
+## 2026-12-17T23:48+02:00 — Push retest still blocked (estimation log)
+
+- **Hypothesis:** push would work after the token permission fix.
+- **Actual:** about 2 minutes for the retest; `whoami` authenticates as
+  `jon44ai-svg`, repo reachable with account push permission, branch clean
+  at 14 commits ahead, but `POST git/blobs` still returns 403 Resource not
+  accessible by personal access token. Remote branch does not exist and
+  there are no open PRs; nothing was pushed.
+- **Variance:** category external permission; token Contents, Pull
+  requests and Workflows write still not granted (or repository not
+  selected on the fine grained token).
+- **Improvement:** next attempt starts with a single-blob write probe and
+  stops immediately on 403 instead of running the full push script.
+  Prediction once unblocked stands: median 5 minutes, p10 3, p90 15.
+- **Status:** `push-pr` remains blocked on Jo updating token permissions.
+- **Who:** Jo (asked "Does push work?"), Jewel (retest)
