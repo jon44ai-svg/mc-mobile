@@ -14,6 +14,16 @@
     <link rel="icon" href="data:," />
     <title>Voxel Sandbox</title>
     <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      /* React shell mount point; shell.css positions it once main.tsx loads.
+         Empty (legacy main.ts entry) it must not block the touch layer. */
+      #root:empty {
+        display: none;
+      }
       html,
       body {
         margin: 0;
@@ -196,6 +206,12 @@
     </style>
   </head>
   <body>
+    <!-- React shell mount point (src/main.tsx). The legacy canvas/HUD below
+         stays until the integrator switches the entry script to main.tsx,
+         at which point GameScreen renders its own #c/#touchLayer and this
+         legacy DOM (canvas through #fps) should be deleted, keeping only
+         #root, #boot and #fatal. -->
+    <div id="root"></div>
     <canvas id="c"></canvas>
     <div id="touchLayer"></div>
     <div id="crosshair" class="ui"></div>
