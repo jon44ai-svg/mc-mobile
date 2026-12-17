@@ -67,3 +67,14 @@ requirement changes, append a new entry that supersedes the old one.
   durations. Maintain a live kanban (space slug `mc-mobile-kanban`) with
   all requirements and their data, updated whenever status, fields or
   tasks change.
+- `2026-12-18T01:23+02:00` — Wave-2 residuals group A (M8 follow-ups):
+  fix ambient mob-spawn float-coordinate defect with real-World
+  regression test; corrupt/incompatible/newer-version/size-mismatched
+  saves are quarantined with a user-visible recovery path (export /
+  delete / fresh only on choice), never conflated with absent or
+  overwritten; one canonical export format (`VOXEL1.`) with import
+  accepting both legacy formats, round-trip + corrupt-rejection + size
+  caps tested; guarantee minimum diamond availability across seeds/sizes
+  and fix flat-preset survival soft-lock; restore settings from the save
+  snapshot and widen save checksum coverage. Verify `bun run check`,
+  logical commits per item, no push.
