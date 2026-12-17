@@ -5,7 +5,7 @@ import { CONFIG } from '../config/config';
 import { RECIPES, itemDef } from '../config/items';
 import { WorldClock } from '../domain/clock';
 import type { ActionHooks, GameEvent, IWorldStore } from '../domain/contracts';
-import { MobSystem, type Mob } from '../domain/entities';
+import { MobSystem, type Mob, type MobKind } from '../domain/entities';
 import { Inventory } from '../domain/inventory';
 import { ObjectiveTracker } from '../domain/objectives';
 import { Player } from '../domain/player';
@@ -434,6 +434,29 @@ export class Game implements GamePort {
     if (this.#player) this.#player.vel.y = 0;
     this.#emit({ type: 'ui-click' });
     this.#emitHud(true);
+  }
+
+  /**
+   * Capture/debug staging hooks (additive; not part of GamePort and never
+   * called by the shell). Release-media capture (scripts/capture-media.ts)
+   * uses them via window.__voxel to stage deterministic scenes — time of
+   * day and mob placement — while the footage itself is real gameplay
+   * driven through the normal input paths.
+   */
+  setTimeOfDay(time: number): void {
+    this.#clock.setTime(time);
+    this.#pausedRendered = false;
+    this.#emitHud(true);
+  }
+
+  spawnMob(kind: MobKind, pos: { x: number; y: number; z: number }): boolean {
+    if (!this.#mobs) return false;
+    this.#mobs.spawn(kind, pos, this.#mobRng);
+    return true;
+  }
+
+  get mobCount(): number {
+    return this.#mobs?.count() ?? 0;
   }
 
   applySettings(settings: Settings): void {
