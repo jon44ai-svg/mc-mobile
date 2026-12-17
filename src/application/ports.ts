@@ -66,6 +66,8 @@ export interface HudState {
   readonly flying: boolean;
   readonly paused: boolean;
   readonly dead: boolean;
+  /** Last save attempt failed; progress may not persist until one succeeds. */
+  readonly saveFailed: boolean;
   readonly objectives: readonly { readonly id: string; readonly text: string; readonly done: boolean }[];
 }
 
@@ -90,6 +92,7 @@ export interface GamePort {
   respawn(): void;
   toggleFly(): void;
   applySettings(settings: Settings): void;
-  saveNow(): Promise<void>;
+  /** Resolves true when persisted (or nothing to persist yet), false on failure. */
+  saveNow(): Promise<boolean>;
   readonly hud: HudState;
 }

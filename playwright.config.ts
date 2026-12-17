@@ -37,6 +37,9 @@ const webglLaunch = {
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
+  // SwiftShader boot + terrain gen can exceed the 5s default on loaded
+  // runners; assertions still fail fast on real breakage via polling.
+  expect: { timeout: 15_000 },
   forbidOnly: isCi,
   retries: isCi ? 1 : 0,
   ...(isCi ? { workers: 2 } : {}),

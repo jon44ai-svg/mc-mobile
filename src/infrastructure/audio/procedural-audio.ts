@@ -370,6 +370,9 @@ export class ProceduralAudio implements IAudioPort {
       case 'saved':
         parts.push(...this.#noteSequence(graph.sfxBus, at, [1046.5, 1568], 0.08, 0.06, 0.28));
         break;
+      case 'save-failed':
+        parts.push(...this.#noteSequence(graph.sfxBus, at, [392, 311, 233], 0.12, 0.12, 0.4, 'square'));
+        break;
       case 'ui-click':
         parts.push(this.#tone(graph.sfxBus, at, 'triangle', 1000, 820, 0.07, 0.045));
         break;

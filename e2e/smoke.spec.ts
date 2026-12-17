@@ -188,6 +188,34 @@ test('overlay opened during lazy game loading pauses the simulation', async ({ p
   await expect.poll(async () => page.evaluate(() => window.__voxel?.hud.paused)).toBe(false);
 });
 
+test('save failure is surfaced and quit warns before discarding progress', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  await gotoTitle(page, queryFor(testInfo));
+  await createAndEnterWorld(page);
+  // Break both persistence layers (IndexedDB primary + localStorage
+  // fallback) after the initial save has landed.
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new Error('quota exceeded (test)');
+    };
+    Storage.prototype.setItem = () => {
+      throw new Error('quota exceeded (test)');
+    };
+  });
+  await page.getByRole('button', { name: 'Pause game' }).click();
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+  // Visible error: HUD banner + pause-overlay notice + toast.
+  await expect(page.locator('.hud__save-error')).toBeVisible();
+  await expect(page.getByText(/Saving failed\. Quitting now may lose progress/)).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => window.__voxel?.hud.saveFailed)).toBe(true);
+  // First quit attempt warns and stays; second is the explicit discard.
+  await page.getByRole('button', { name: 'Save & quit to title' }).click();
+  await expect(page.getByRole('button', { name: 'Quit without saving' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+  await page.getByRole('button', { name: 'Quit without saving' }).click();
+  await expect(page.getByRole('heading', { name: 'Voxel Sandbox' })).toBeVisible();
+});
+
 test('missing hashed asset returns 404, not the SPA shell', async ({ request }) => {
   test.skip(process.env['E2E_NGINX'] !== '1', 'nginx-only assertion; set E2E_NGINX=1 against the deploy stack');
   const res = await request.get('/assets/__definitely-missing__.js');

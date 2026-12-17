@@ -329,7 +329,7 @@ describe('stub game factory', () => {
     game.resume();
     game.toggleFly();
     expect(game.hud.flying).toBe(true);
-    await game.saveNow();
+    expect(await game.saveNow()).toBe(true);
     game.dispose();
     game.dispose(); // idempotent
   });

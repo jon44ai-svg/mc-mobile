@@ -102,6 +102,7 @@ export function defaultHud(mode: GameMode = 'creative'): HudState {
     flying: false,
     paused: false,
     dead: false,
+    saveFailed: false,
     objectives: [],
   };
 }

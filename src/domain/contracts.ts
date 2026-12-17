@@ -108,7 +108,8 @@ export type GameEvent =
   | { readonly type: 'day-phase'; readonly phase: 'dawn' | 'day' | 'dusk' | 'night' }
   | { readonly type: 'objective'; readonly id: string; readonly text: string }
   | { readonly type: 'ui-click' }
-  | { readonly type: 'saved' };
+  | { readonly type: 'saved' }
+  | { readonly type: 'save-failed'; readonly message: string };
 
 export interface IEventSink {
   emit(event: GameEvent): void;

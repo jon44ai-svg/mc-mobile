@@ -191,9 +191,9 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
     applySettings(next: Settings): void {
       settings = next;
     },
-    saveNow(): Promise<void> {
+    saveNow(): Promise<boolean> {
       callbacks.onEvent({ type: 'saved' });
-      return Promise.resolve();
+      return Promise.resolve(true);
     },
   };
 

@@ -293,6 +293,7 @@ export const RATE_LIMIT_MS: Readonly<Record<string, number>> = Object.freeze({
   objective: 300,
   'ui-click': 40,
   saved: 300,
+  'save-failed': 1000,
 });
 
 export const DEFAULT_RATE_LIMIT_MS = 60;
