@@ -677,8 +677,7 @@ async function captureScreenshots(
     await enterWorld(page, baseUrl, 'creative');
     await setTime(page, 0.42);
     await chopLogs(page, 2);
-    await unlockPointer(page);
-    await page.getByRole('button', { name: 'Inventory and crafting' }).click();
+    await openInventory(page);
     await page.getByRole('heading', { name: 'Inventory', exact: true }).waitFor({ timeout: 30_000 });
     await sleep(600);
     await takeShot(
@@ -831,10 +830,15 @@ async function lockPointer(page: Page): Promise<void> {
   if (!locked) log('pointer lock not held; mouse actions may need the drag-look fallback');
 }
 
-/** Exit pointer lock so HUD/overlay buttons receive real clicks. */
-async function unlockPointer(page: Page): Promise<void> {
-  await page.evaluate(() => document.exitPointerLock());
-  await sleep(500);
+/**
+ * Open inventory via the E key. Clicking Bag would need exiting
+ * pointer lock first, and losing pointer lock opens the pause menu.
+ * Opening the overlay pauses the game and releases the lock, so
+ * subsequent overlay buttons receive real clicks.
+ */
+async function openInventory(page: Page): Promise<void> {
+  await page.keyboard.press('KeyE');
+  await sleep(800);
 }
 
 // ---------------------------------------------------------------------------
@@ -1071,8 +1075,7 @@ function clipSpecs(): ClipSpec[] {
       },
       act: async (page) => {
         await chopLogs(page, 2);
-        await unlockPointer(page);
-        await page.getByRole('button', { name: 'Inventory and crafting' }).click();
+        await openInventory(page);
         await page.getByRole('heading', { name: 'Inventory', exact: true }).waitFor({ timeout: 30_000 });
         await sleep(1500);
         await page.getByRole('button', { name: 'Craft Planks' }).click();
