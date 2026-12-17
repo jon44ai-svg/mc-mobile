@@ -540,3 +540,25 @@ Status (decided/open), Who (Jo/Jewel).
   watch main CI/React Doctor/Pages and verify the Pages URL.
 - **Next wave (00:37 IST):** React Native Android app after merge;
   plan first + grill Jo (Expo vs bare, APK vs Play, WebView vs native).
+
+## 2026-12-18T01:25+02:00 — Vanilla catalogue scope and wont-do calls (wave 2)
+
+- **Decision:** `docs/VANILLA-MINECRAFT.md` catalogues 175 vanilla
+  feature rows in 17 categories against main `ac6dc47`: 22 have,
+  37 partial, 111 missing, 5 wont-do. Parity is a planning map, not a
+  cloning goal: waves prioritise closing the survival loop (furnace,
+  chest, bed, doors, XP, farming, armour) over content volume
+  (vanilla Java 26.4: 1,166 blocks, 92 mobs, 2,065 recipes vs our
+  22 blocks, 6 mobs, 17 recipes).
+- **Wont-do rationale:** 3x3 crafting grid (tap-to-craft is the
+  mobile-first design), Realms and Marketplace/data packs (paid
+  ecosystem tied to Mojang accounts; our data-driven registries are
+  the modding seam), Vibrant Visuals/RTX (WebGPU TSL is the renderer
+  bet), the Sift dimension (announced for 2027, not shipped).
+- **Deferred, not wont-do:** multiplayer and infinite streaming stay
+  `missing` at W5, superseding wave 1's exclusion only as catalogue
+  entries; no implementation commitment without Jo's approval.
+- **Sources:** minecraft.net 26.4.1 notes, Minecraft Wiki game-drop
+  and dimension/redstone/settings pages, Java 26.4 game-file counts;
+  full URLs in the catalogue.
+- **Who:** Jewel (wave-2 workstream agent, branch `feat/w2-vanilla`)

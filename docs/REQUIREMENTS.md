@@ -67,3 +67,13 @@ requirement changes, append a new entry that supersedes the old one.
   durations. Maintain a live kanban (space slug `mc-mobile-kanban`) with
   all requirements and their data, updated whenever status, fields or
   tasks change.
+- `2026-12-18T01:25+02:00` — Wave 2 vanilla catalogue: maintain
+  `docs/VANILLA-MINECRAFT.md` as the parity map against current vanilla
+  Minecraft (Java 26.4.1 "Deep Freeze" at time of writing; year-based
+  numbering since 26.1). Every feature row carries status
+  (have/partial/missing/wont-do judged against this codebase), priority
+  (P1-P3) and a proposed wave; the top-20 gaps are listed
+  machine-readably at the end of the doc for kanban seeding by the
+  coordinator. Update the catalogue when a gap lands or vanilla ships a
+  new game drop; do not seed the kanban from it without coordinator
+  review.
