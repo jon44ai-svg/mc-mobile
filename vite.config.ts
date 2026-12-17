@@ -19,7 +19,9 @@ export default defineConfig({
   plugins: [react(), redact()],
   build: {
     target: 'es2022',
-    chunkSizeWarningLimit: 700,
+    // Bundle size is reported, never gated (2026-12-17); limit sits above
+    // the lazy game chunk so builds stay warning-free.
+    chunkSizeWarningLimit: 1024,
   },
   server: { host: true, port: 5173 },
   preview: { host: true, port: 4173 },

@@ -26,7 +26,7 @@ public demos.
 ## Quick start
 
 Prerequisites: [bun](https://bun.sh) >= 1.4.4 (package manager + script
-runner; `bun.lock` is committed) and Node >= 22 (Playwright/Vite tooling).
+runner; `bun.lock` is committed) and Node ^22.12 || ^24 || >=26 (Playwright/Vite tooling).
 
 ```bash
 bun install
