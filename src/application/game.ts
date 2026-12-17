@@ -74,6 +74,8 @@ export class Game implements GamePort {
   #objectives = new ObjectiveTracker();
   #mobs: MobSystem | null = null;
   #rng = new Rng(1337);
+  #combatRng: Rng = new Rng(1337).stream('combat');
+  #mobRng: Rng = new Rng(1337).stream('mobs');
 
   #handle: RendererHandle | null = null;
   #scene: THREE.Scene | null = null;
@@ -135,6 +137,8 @@ export class Game implements GamePort {
     this.#started = true;
     const { canvas, layer, meta, callbacks, store } = this.#args;
     this.#rng = new Rng(meta.seed);
+    this.#combatRng = this.#rng.stream('combat');
+    this.#mobRng = this.#rng.stream('mobs');
 
     // --- world: generate baseline, then apply save if present -------------
     const world = new World({ sizeX: meta.size, sizeY: CONFIG.world.sizeY, sizeZ: meta.size });
@@ -507,7 +511,7 @@ export class Game implements GamePort {
       this.#attackCooldown = 0.35;
       const tool = this.#selectedItem();
       const damage = tool?.tool === 'sword' ? 3 + tool.tier * 2 : 2;
-      const result = this.#mobs.hurt(mob.id, damage, this.#player.pos, this.#rng.stream('combat'));
+      const result = this.#mobs.hurt(mob.id, damage, this.#player.pos, this.#combatRng);
       if (result) {
         for (const event of result.events) this.#emit(event);
         if (result.died) {
@@ -818,7 +822,7 @@ export class Game implements GamePort {
           },
           playerPos: player.pos,
           isNight: this.#clock.isNight,
-          rng: this.#rng.stream('mobs'),
+          rng: this.#mobRng,
           damagePlayer: (amount, _from, mob) => {
             if (this.#args.meta.mode === 'survival') this.#hurt(amount, mob.kind);
           },

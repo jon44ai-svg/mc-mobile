@@ -37,7 +37,7 @@ export class Inventory {
   /** Add items; returns how many did not fit. */
   add(itemId: string, count = 1): number {
     const def = itemDef(itemId);
-    if (!def || count <= 0) return count;
+    if (!def || !Number.isInteger(count) || count <= 0) return count;
     let remaining = count;
     for (const slot of this.slots) {
       if (remaining <= 0) break;
@@ -59,6 +59,7 @@ export class Inventory {
 
   /** Remove items; false (and no mutation) when insufficient. */
   remove(itemId: string, count = 1): boolean {
+    if (!Number.isInteger(count) || count <= 0) return false;
     if (!this.has(itemId, count)) return false;
     let remaining = count;
     for (let i = this.slots.length - 1; i >= 0 && remaining > 0; i--) {
@@ -73,14 +74,21 @@ export class Inventory {
   }
 
   canCraft(inputs: Readonly<Record<string, number>>): boolean {
-    return Object.entries(inputs).every(([id, n]) => this.has(id, n));
+    return Object.entries(inputs).every(
+      ([id, n]) => Number.isInteger(n) && n > 0 && itemDef(id) !== undefined && this.has(id, n),
+    );
   }
 
-  /** Atomic craft transaction. */
+  /** Atomic craft transaction: inputs are only consumed if the full output fits. */
   craft(inputs: Readonly<Record<string, number>>, output: string, count: number): boolean {
+    if (!itemDef(output) || !Number.isInteger(count) || count <= 0) return false;
     if (!this.canCraft(inputs)) return false;
+    const snapshot = this.slots.map((s) => (s ? { ...s } : null));
     for (const [id, n] of Object.entries(inputs)) this.remove(id, n);
-    this.add(output, count);
+    if (this.add(output, count) > 0) {
+      for (let i = 0; i < this.slots.length; i++) this.slots[i] = snapshot[i] ?? null;
+      return false;
+    }
     return true;
   }
 
@@ -108,16 +116,18 @@ export class Inventory {
     data.slice(0, capacity).forEach((entry, i) => {
       if (entry && typeof entry === 'object') {
         const e = entry as Record<string, unknown>;
-        if (
-          typeof e['itemId'] === 'string' &&
-          itemDef(e['itemId']) &&
-          typeof e['count'] === 'number' &&
-          e['count'] > 0
-        ) {
+        const def = typeof e['itemId'] === 'string' ? itemDef(e['itemId']) : undefined;
+        if (def && typeof e['itemId'] === 'string' && typeof e['count'] === 'number' && Number.isFinite(e['count'])) {
+          const count = Math.min(def.stack, Math.floor(e['count']));
+          if (count <= 0) return;
+          const durability =
+            typeof e['durability'] === 'number' && Number.isFinite(e['durability']) && Number.isFinite(def.durability)
+              ? Math.min(def.durability, Math.max(1, Math.floor(e['durability'])))
+              : undefined;
           inv.slots[i] = {
             itemId: e['itemId'],
-            count: Math.floor(e['count']),
-            ...(typeof e['durability'] === 'number' ? { durability: e['durability'] } : {}),
+            count,
+            ...(durability !== undefined ? { durability } : {}),
           };
         }
       }

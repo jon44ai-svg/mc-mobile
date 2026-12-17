@@ -37,6 +37,7 @@ function item(partial: Partial<ItemDef> & Pick<ItemDef, 'id' | 'name' | 'ui'>): 
 
 const blockItems: Record<string, ItemDef> = {};
 for (const [idText, def] of Object.entries(BLOCKS)) {
+  if (!def.placeable) continue;
   const id = Number(idText);
   const key = `block:${def.name.toLowerCase().replace(/[^a-z]+/g, '-')}`;
   // Canonical short keys used by block drops/recipes.
@@ -185,7 +186,7 @@ export const ITEMS: Readonly<Record<string, ItemDef>> = Object.freeze({
 });
 
 export function itemDef(id: string): ItemDef | undefined {
-  return ITEMS[id];
+  return Object.hasOwn(ITEMS, id) ? ITEMS[id] : undefined;
 }
 
 export interface Recipe {
@@ -196,22 +197,26 @@ export interface Recipe {
 }
 
 /** Tap-to-craft recipes (mobile-first; no drag grid). */
-export const RECIPES: readonly Recipe[] = Object.freeze([
-  { id: 'planks', output: 'block:planks', count: 4, inputs: { 'block:log': 1 } },
-  { id: 'sticks', output: 'stick', count: 4, inputs: { 'block:planks': 2 } },
-  { id: 'torch', output: 'block:torch', count: 4, inputs: { coal: 1, stick: 1 } },
-  { id: 'glass', output: 'block:glass', count: 2, inputs: { 'block:sand': 2 } },
-  { id: 'brick', output: 'block:brick', count: 2, inputs: { 'block:clay': 2, 'block:stone': 1 } },
-  { id: 'sandstone', output: 'block:sandstone', count: 1, inputs: { 'block:sand': 4 } },
-  { id: 'wood-pickaxe', output: 'wood-pickaxe', count: 1, inputs: { 'block:planks': 3, stick: 2 } },
-  { id: 'stone-pickaxe', output: 'stone-pickaxe', count: 1, inputs: { 'block:cobble': 3, stick: 2 } },
-  { id: 'iron-pickaxe', output: 'iron-pickaxe', count: 1, inputs: { iron: 3, stick: 2 } },
-  { id: 'diamond-pickaxe', output: 'diamond-pickaxe', count: 1, inputs: { diamond: 3, stick: 2 } },
-  { id: 'wood-axe', output: 'wood-axe', count: 1, inputs: { 'block:planks': 3, stick: 2 } },
-  { id: 'stone-axe', output: 'stone-axe', count: 1, inputs: { 'block:cobble': 3, stick: 2 } },
-  { id: 'wood-shovel', output: 'wood-shovel', count: 1, inputs: { 'block:planks': 1, stick: 2 } },
-  { id: 'stone-shovel', output: 'stone-shovel', count: 1, inputs: { 'block:cobble': 1, stick: 2 } },
-  { id: 'wood-sword', output: 'wood-sword', count: 1, inputs: { 'block:planks': 2, stick: 1 } },
-  { id: 'stone-sword', output: 'stone-sword', count: 1, inputs: { 'block:cobble': 2, stick: 1 } },
-  { id: 'iron-sword', output: 'iron-sword', count: 1, inputs: { iron: 2, stick: 1 } },
-]);
+export const RECIPES: readonly Recipe[] = Object.freeze(
+  (
+    [
+      { id: 'planks', output: 'block:planks', count: 4, inputs: { 'block:log': 1 } },
+      { id: 'sticks', output: 'stick', count: 4, inputs: { 'block:planks': 2 } },
+      { id: 'torch', output: 'block:torch', count: 4, inputs: { coal: 1, stick: 1 } },
+      { id: 'glass', output: 'block:glass', count: 2, inputs: { 'block:sand': 2 } },
+      { id: 'brick', output: 'block:brick', count: 2, inputs: { 'block:clay': 2, 'block:stone': 1 } },
+      { id: 'sandstone', output: 'block:sandstone', count: 1, inputs: { 'block:sand': 4 } },
+      { id: 'wood-pickaxe', output: 'wood-pickaxe', count: 1, inputs: { 'block:planks': 3, stick: 2 } },
+      { id: 'stone-pickaxe', output: 'stone-pickaxe', count: 1, inputs: { 'block:cobble': 3, stick: 2 } },
+      { id: 'iron-pickaxe', output: 'iron-pickaxe', count: 1, inputs: { iron: 3, stick: 2 } },
+      { id: 'diamond-pickaxe', output: 'diamond-pickaxe', count: 1, inputs: { diamond: 3, stick: 2 } },
+      { id: 'wood-axe', output: 'wood-axe', count: 1, inputs: { 'block:planks': 3, stick: 2 } },
+      { id: 'stone-axe', output: 'stone-axe', count: 1, inputs: { 'block:cobble': 3, stick: 2 } },
+      { id: 'wood-shovel', output: 'wood-shovel', count: 1, inputs: { 'block:planks': 1, stick: 2 } },
+      { id: 'stone-shovel', output: 'stone-shovel', count: 1, inputs: { 'block:cobble': 1, stick: 2 } },
+      { id: 'wood-sword', output: 'wood-sword', count: 1, inputs: { 'block:planks': 2, stick: 1 } },
+      { id: 'stone-sword', output: 'stone-sword', count: 1, inputs: { 'block:cobble': 2, stick: 1 } },
+      { id: 'iron-sword', output: 'iron-sword', count: 1, inputs: { iron: 2, stick: 1 } },
+    ] as Recipe[]
+  ).map((r) => Object.freeze({ ...r, inputs: Object.freeze({ ...r.inputs }) })),
+);

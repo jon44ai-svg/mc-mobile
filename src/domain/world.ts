@@ -59,7 +59,7 @@ export class World implements IBlockSource, IBlockSink, IWorldDimensions {
     const prev = this.data[i] ?? AIR;
     if (prev === id) return false;
     this.data[i] = id;
-    const change: BlockChange = { x, y, z, prev, next: id };
+    const change: BlockChange = Object.freeze({ x, y, z, prev, next: id });
     if (this.#batch) this.#batch.push(change);
     else this.#notify([change]);
     return true;
@@ -110,9 +110,10 @@ export class World implements IBlockSource, IBlockSink, IWorldDimensions {
   }
 
   #notify(changes: readonly BlockChange[]): void {
+    const frozen = Object.freeze([...changes]);
     for (const fn of Array.from(this.#listeners)) {
       try {
-        fn(changes);
+        fn(frozen);
       } catch {
         // Isolated by design; see class doc.
       }

@@ -111,7 +111,18 @@ export class Player {
           }
         }
       }
-      this.pos[axis] = p;
+      // Contact snapping: binary-search the largest non-colliding fraction
+      // so landings/walls end flush instead of up to a sub-step short
+      // (which caused onGround flicker while gravity re-closed the gap).
+      let lo = 0;
+      let hi = 1;
+      for (let i = 0; i < 24; i++) {
+        const mid = (lo + hi) / 2;
+        this.pos[axis] = p + delta * mid;
+        if (this.collides(this.pos.x, this.pos.y, this.pos.z)) hi = mid;
+        else lo = mid;
+      }
+      this.pos[axis] = p + delta * lo;
       if (axis === 'y') {
         if (delta < 0) {
           this.onGround = true;
@@ -125,6 +136,7 @@ export class Player {
   }
 
   update(dtRaw: number, move: Vec2, jumpHeld: boolean, opts: MoveOptions = {}): void {
+    if (!Number.isFinite(dtRaw) || !Number.isFinite(move.x + move.z)) return;
     const dt = Math.max(0, Math.min(dtRaw, 0.05));
     if (dt === 0) return;
     this.lastLandingImpact = 0;
@@ -157,11 +169,15 @@ export class Player {
         this.vel.y = vertical;
         this.onGround = false;
         this.moveAxis('y', this.vel.y * sdt);
+        this.onGround = false;
+        this.lastLandingImpact = 0;
       } else if (opts.inLiquid) {
         const target = jumpHeld ? 3.4 : opts.downHeld ? -3.2 : -0.6;
         this.vel.y += (target - this.vel.y) * Math.min(1, sdt * 7);
         this.onGround = false;
         this.moveAxis('y', this.vel.y * sdt);
+        this.onGround = false;
+        this.lastLandingImpact = 0;
       } else {
         if (jumpHeld && this.onGround) {
           this.vel.y = this.#cfg.jump;

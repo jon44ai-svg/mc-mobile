@@ -26,7 +26,14 @@ export function raycastVoxel(
   selectable: (blockId: number) => boolean = (id) => isSolidBlock(id) || id === 18 || id === 19,
 ): RaycastHit | null {
   const dirLen = Math.hypot(dir.x, dir.y, dir.z);
-  if (dirLen === 0 || maxDist <= 0) return null;
+  if (
+    !Number.isFinite(dirLen) ||
+    dirLen === 0 ||
+    !Number.isFinite(maxDist) ||
+    maxDist <= 0 ||
+    !Number.isFinite(origin.x + origin.y + origin.z)
+  )
+    return null;
   const d = { x: dir.x / dirLen, y: dir.y / dirLen, z: dir.z / dirLen };
 
   let x = Math.floor(origin.x);

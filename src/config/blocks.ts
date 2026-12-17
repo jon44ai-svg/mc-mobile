@@ -372,11 +372,13 @@ export const BLOCKS: Readonly<Record<number, BlockDef>> = Object.freeze({
 });
 
 export function blockDef(id: number): BlockDef | undefined {
-  return BLOCKS[id];
+  // Integer + own-property checks: '1' / 'toString' style lookups via
+  // edited saves must never resolve through the prototype chain.
+  return Number.isInteger(id) && Object.hasOwn(BLOCKS, id) ? BLOCKS[id] : undefined;
 }
 
 export function isKnownBlockId(id: number): boolean {
-  return id === AIR || id in BLOCKS;
+  return Number.isInteger(id) && (id === AIR || Object.hasOwn(BLOCKS, id));
 }
 
 export function isSolidBlock(id: number): boolean {
