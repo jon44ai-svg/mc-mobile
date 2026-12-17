@@ -92,7 +92,7 @@ describe('Sky / Particles / ViewModel', () => {
     expect(sky.daylight).toBeLessThan(0.3);
     expect(sky.fogColor.getHex()).not.toBe(noonFog);
     expect(scene.fog).toBeInstanceOf(THREE.Fog);
-    if (scene.fog instanceof THREE.Fog) expect(scene.fog.color.getHex()).toBe(sky.fogColor.getHex());
+    expect((scene.fog as THREE.Fog).color.getHex()).toBe(sky.fogColor.getHex());
     sky.update(0.3, { x: 0, y: 20, z: 0 }, 1); // clouds drift, no throw
     sky.dispose();
     expect(scene.children).not.toContain(sky.group);

@@ -121,6 +121,31 @@ describe('mesher kernel: transparency rules', () => {
   });
 });
 
+// Brightness of the four vertices of the top face of block (8,8,8):
+// the quad whose vertices all sit at y=9 within x/z in [8,9].
+const topFace = (m: ChunkMesh): { x: number; z: number; b: number }[] => {
+  const out: { x: number; z: number; b: number }[] = [];
+  for (let q = 0; q < m.opaque.quadCount; q++) {
+    const verts = [0, 1, 2, 3].map((i) => q * 4 + i);
+    const isTop = verts.every((v) => {
+      const x = m.opaque.positions[v * 3] ?? 0;
+      const y = m.opaque.positions[v * 3 + 1] ?? 0;
+      const z = m.opaque.positions[v * 3 + 2] ?? 0;
+      return y === 9 && x >= 8 && x <= 9 && z >= 8 && z <= 9;
+    });
+    if (isTop) {
+      for (const v of verts) {
+        out.push({
+          x: m.opaque.positions[v * 3] ?? 0,
+          z: m.opaque.positions[v * 3 + 2] ?? 0,
+          b: brightnessAt(m.opaque, v),
+        });
+      }
+    }
+  }
+  return out;
+};
+
 describe('mesher kernel: AO, shade, emissive', () => {
   it('top face is brighter than bottom face', () => {
     const w = makeWorld();
@@ -130,31 +155,6 @@ describe('mesher kernel: AO, shade, emissive', () => {
     expect(Math.max(...values)).toBeCloseTo(1.0);
     expect(Math.min(...values)).toBeCloseTo(0.5);
   });
-
-  // Brightness of the four vertices of the top face of block (8,8,8):
-  // the quad whose vertices all sit at y=9 within x/z in [8,9].
-  const topFace = (m: ChunkMesh): { x: number; z: number; b: number }[] => {
-    const out: { x: number; z: number; b: number }[] = [];
-    for (let q = 0; q < m.opaque.quadCount; q++) {
-      const verts = [0, 1, 2, 3].map((i) => q * 4 + i);
-      const isTop = verts.every((v) => {
-        const x = m.opaque.positions[v * 3] ?? 0;
-        const y = m.opaque.positions[v * 3 + 1] ?? 0;
-        const z = m.opaque.positions[v * 3 + 2] ?? 0;
-        return y === 9 && x >= 8 && x <= 9 && z >= 8 && z <= 9;
-      });
-      if (isTop) {
-        for (const v of verts) {
-          out.push({
-            x: m.opaque.positions[v * 3] ?? 0,
-            z: m.opaque.positions[v * 3 + 2] ?? 0,
-            b: brightnessAt(m.opaque, v),
-          });
-        }
-      }
-    }
-    return out;
-  };
 
   it('a corner occluder darkens only the nearest top vertex', () => {
     const w = makeWorld();
