@@ -55,6 +55,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     reducedMotion: bool(src['reducedMotion'], d.reducedMotion),
     showFps: bool(src['showFps'], d.showFps),
     backend: oneOf(src['backend'], BACKENDS, d.backend),
+    diagnosticsEnabled: bool(src['diagnosticsEnabled'], d.diagnosticsEnabled),
   };
 }
 

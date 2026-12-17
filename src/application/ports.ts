@@ -16,6 +16,8 @@ export interface Settings {
   reducedMotion: boolean;
   showFps: boolean;
   backend: 'auto' | 'webgpu' | 'webgl';
+  /** Local diagnostic log (memory-only; export is explicit). See docs/LOGGING.md. */
+  diagnosticsEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
@@ -32,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   reducedMotion: false,
   showFps: false,
   backend: 'auto',
+  diagnosticsEnabled: true,
 });
 
 export type WorldPreset = 'normal' | 'flat' | 'island' | 'mountains';

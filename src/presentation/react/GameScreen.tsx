@@ -205,7 +205,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
 
     void (async (): Promise<void> => {
       try {
-        const game = await deps.gameFactory({ canvas, layer, meta, settings: deps.settings.get(), callbacks });
+        const game = await deps.gameFactory({
+          canvas,
+          layer,
+          meta,
+          settings: deps.settings.get(),
+          callbacks,
+          log: deps.log,
+        });
         if (cancelled) {
           game.dispose();
           return;

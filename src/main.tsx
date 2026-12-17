@@ -1,6 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 
+import { installGlobalErrorLogging, sessionStartEvent } from './infrastructure/logging/browser';
 import { createWorldStore } from './infrastructure/storage/world-store';
 import { createShellDeps, type ShellDeps } from './presentation/react/deps';
 import { createShellRouter } from './presentation/react/router';
@@ -50,6 +51,11 @@ export function mountShell(deps: ShellDeps = createShellDeps()): void {
   window.addEventListener('unhandledrejection', (event) => {
     reportRuntimeError(event.reason instanceof Error ? event.reason.message : String(event.reason));
   });
+
+  // Diagnostics: local ring buffer only; nothing leaves the device
+  // unless the user explicitly exports (Settings → Diagnostics).
+  deps.log.record(sessionStartEvent());
+  installGlobalErrorLogging(deps.log);
 
   applyReducedMotion(deps.settings.get().reducedMotion);
   deps.settings.subscribe((next) => applyReducedMotion(next.reducedMotion));
