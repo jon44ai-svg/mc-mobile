@@ -53,3 +53,11 @@ requirement changes, append a new entry that supersedes the old one.
   no-push instruction for that branch.
 - `2026-12-17T23:39+02:00` — Create GitHub Actions, releases and other
   CI/CD for mc-mobile, and add react-doctor.
+- `2026-12-17T23:46+02:00` — Estimation: track time per task with a
+  pre-registered hypothesis and predicted duration (median/p10/p90) vs
+  actual wall/active minutes, variance explanation and category, and an
+  improvement action. Use the scientific method and Bayesian updating
+  (per task-class lognormal multiplier posterior) to predict future task
+  durations. Maintain a live kanban (space slug `mc-mobile-kanban`) with
+  all requirements and their data, updated whenever status, fields or
+  tasks change.

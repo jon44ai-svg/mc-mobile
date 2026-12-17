@@ -318,3 +318,36 @@ Status (decided/open), Who (Jo/Jewel).
 - **Status:** decided (CD, releases, advisory); react-doctor gating pending
   research results.
 - **Who:** Jo (decision), Jewel (research)
+
+## 2026-12-17T23:47+02:00 — Estimation tracking for GitHub/CI work
+
+- **Requirement:** Jo (2026-12-17T23:46+02:00): per-task hypothesis +
+  predicted duration vs actual, variance explanation, improvement action,
+  Bayesian per-class lognormal updating, live kanban `mc-mobile-kanban`.
+- **Retrospective actuals** (predictions were not pre-registered for these,
+  so no fabricated priors; multipliers start from the next task):
+  - `github-pat`: 23:33 to 23:38 IST, about 5 wall minutes. Variance
+    driver: OAuth connector failed first, Secure Vault PAT path worked.
+    Category: external dependency. Improvement: offer the PAT path sooner
+    when OAuth stalls, with least-privilege permissions spelled out.
+  - `ci-cicd`: 23:39 to about 23:46 IST, about 6 active minutes for CI,
+    Dependabot, react-doctor, releases and Pages committed locally.
+    Variance driver: three parallel research subagents returned in about
+    a minute each. Category: parallelism. Improvement: keep 3+ research
+    subagents as the default for design questions.
+  - `push-pr`: blocked since 23:42 IST, PAT returns 403 on blob upload
+    (missing Contents/Pull requests/Workflows write). Category: external
+    permission. Pre-registered prediction once unblocked: median 5
+    minutes, p10 3, p90 15 (12 commits recreated via Git Data API, then
+    PR creation). Improvement: verify token write scope with a harmless
+    write probe before promising a push.
+  - `react-doctor-redact`: started 23:44 IST, two of three research
+    threads back by 23:46 IST. Seed prediction was 20 minutes remaining
+    (p10 10, p90 45); revised prediction for the remainder: median 5
+    minutes, p10 2, p90 15. Category: research parallelism underestimated.
+    Improvement: shrink research-class priors when subagents run in
+    parallel, and update the lognormal multiplier per class after each
+    completed task.
+- **Status:** decided; kanban updates start once its action schemas are
+  confirmed, until then data lives here and in chat reports.
+- **Who:** Jo (requirement), Jewel (tracking)
