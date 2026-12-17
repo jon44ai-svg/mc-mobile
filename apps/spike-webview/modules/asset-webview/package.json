@@ -1,0 +1,9 @@
+{
+  "name": "asset-webview",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Expo module: Android WebView serving bundled web assets via WebViewAssetLoader on a stable https origin",
+  "license": "MIT",
+  "main": "src/AssetWebView.tsx",
+  "types": "src/AssetWebView.tsx"
+}

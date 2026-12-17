@@ -15,7 +15,10 @@
     "coverage/**",
     "playwright-report/**",
     "test-results/**",
-    "blob-report/**"
+    "blob-report/**",
+    "apps/spike-webview/web-dist/**",
+    "apps/spike-webview/android/**",
+    "apps/spike-webview/.expo/**"
   ],
   "overrides": [
     {
@@ -35,6 +38,17 @@
       "rules": {
         "no-await-in-loop": "off"
       }
+    },
+    {
+      "env": {
+        "node": true
+      },
+      "files": [
+        "apps/spike-webview/scripts/**",
+        "apps/spike-webview/plugins/**",
+        "apps/spike-webview/babel.config.js",
+        "apps/spike-webview/metro.config.js"
+      ]
     }
   ],
   "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest"],

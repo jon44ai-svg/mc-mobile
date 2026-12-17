@@ -8,7 +8,10 @@
     "coverage/**",
     "playwright-report/**",
     "test-results/**",
-    "blob-report/**"
+    "blob-report/**",
+    "apps/spike-webview/web-dist/**",
+    "apps/spike-webview/android/**",
+    "apps/spike-webview/.expo/**"
   ],
   "printWidth": 120,
   "semi": true,
