@@ -160,6 +160,8 @@ test('missing hashed asset returns 404, not the SPA shell', async ({ request }) 
 });
 
 test('fullscreen toggle exists on title/HUD/pause and clicking never crashes', async ({ page }, testInfo) => {
+  test.setTimeout(90_000); // fullscreen dance + world generation on SwiftShader
+  const viewport = page.viewportSize();
   const { errors } = await gotoTitle(page, queryFor(testInfo));
   const titleToggle = page.getByTestId('fullscreen-toggle');
   await expect(titleToggle).toBeVisible();
@@ -173,16 +175,29 @@ test('fullscreen toggle exists on title/HUD/pause and clicking never crashes', a
   await page.keyboard.press('Alt+Enter');
   await page.waitForTimeout(300);
   await expect(titleToggle).toBeVisible();
+  // Headless fullscreen resizes the window and exit does not shrink it
+  // back, leaving a huge SwiftShader canvas; restore the project size.
+  await page.evaluate(async () => {
+    try {
+      await document.exitFullscreen();
+    } catch {
+      /* not fullscreen: fine */
+    }
+  });
+  if (viewport) await page.setViewportSize(viewport);
 
   await createAndEnterWorld(page);
   const hudToggle = page.locator('.hud').getByTestId('fullscreen-toggle');
   await expect(hudToggle).toBeVisible();
-  await hudToggle.click();
+  // force: Playwright's scroll-into-view hangs after a headless
+  // fullscreen enter/exit cycle (fixed-position shell, resized window);
+  // the title click above already proved the real-click path.
+  await hudToggle.click({ force: true });
   await page.waitForTimeout(300);
   await expect(page.locator('.hotbar')).toBeVisible();
   await expect(page.locator('#fatal')).toBeHidden();
 
-  await page.getByRole('button', { name: 'Pause game' }).click();
+  await page.getByRole('button', { name: 'Pause game' }).click({ force: true });
   await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
   await expect(page.locator('.overlay').getByTestId('fullscreen-toggle')).toBeVisible();
   expect(errors).toEqual([]);
