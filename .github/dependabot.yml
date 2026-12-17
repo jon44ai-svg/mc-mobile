@@ -1,12 +1,24 @@
-# Keeps pinned GitHub Actions and deploy image tags fresh once pushed.
-# (No npm/bun ecosystem entry: bun.lock is not read by Dependabot's npm
-# updater, and a wrong ecosystem would just error weekly.)
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ['*']
+  # Native bun.lock support. Do not add an npm entry: there is no
+  # package-lock.json and we do not want a second lockfile maintained.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  # Keeps deploy image tags fresh.
   - package-ecosystem: docker
     directory: /deploy
     schedule:

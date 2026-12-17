@@ -335,3 +335,176 @@ Status (decided/open), Who (Jo/Jewel).
 - Deploy: compose image tags pinned exact, digests still TODO (needs
   registry access to resolve, commands in compose comments); Docker stack
   not run end-to-end in this VM.
+
+## 2026-12-17T23:42+02:00 — CI/CD shape, react-doctor advisory (open choices)
+
+- **Question/Dilemma:** How should GitHub Actions CI, releases, CD and
+  react-doctor be shaped, and should react-doctor gate before React lands?
+- **Options considered:** GitHub Pages CD on main vs release artifacts only
+  (keeping nginx+ngrok private demos); manual `v*` tag releases vs
+  release-please vs changesets vs semantic-release; react-doctor as a CI
+  gate now vs advisory until the TanStack Redact shell lands.
+- **Decision:** Implemented now (research-backed, reversible): CI workflow
+  (check+build and Playwright/Puppeteer browser jobs, SHA-pinned actions,
+  bun version from `packageManager`, frozen lockfile, least-privilege
+  permissions), Dependabot for github-actions + bun, and react-doctor
+  0.9.23 pinned exact as a devDependency with `doctor`/`doctor:full`
+  scripts, `doctor.config.json` (`blocking: none`, supply-chain check off
+  because Dependabot covers it) and an advisory workflow
+  (`blocking: none`, `scope: changed`). Local full scan: 1 warning
+  (`eslint/no-console` in `src/main.ts`), exit 0. Jewel's revised priors
+  awaiting Jo: GitHub Pages CD on main, manual `v*` tag releases (dist zip
+  - checksums + generated notes; release-please rejected for now because a
+    tag it creates with the built-in token would not trigger the
+    asset-building workflow), react-doctor advisory now and a gate later.
+- **Rationale:** Solo-dev game, not a library: version is a human call.
+  React rules only activate when React/Preact is detected, so gating now
+  would gate on framework-agnostic rules only; verify detection on the
+  Redact feature branch before flipping `blocking` to `error`.
+- **Status:** partially decided; CD target, release automation and
+  react-doctor gating await Jo's answer.
+- **Who:** Jewel (research + implementation), Jo (direction, pending answers)
+
+## 2026-12-17T23:44+02:00 — CI/CD choices approved; react-doctor x Redact
+
+- **Question/Dilemma:** Open choices in the entry above, plus how
+  react-doctor connects to TanStack Redact.
+- **Decision:** Jo: "Y" to all priors. GitHub Pages CD on main, manual
+  `v*` tag releases with dist zip + checksums + generated notes, and
+  react-doctor advisory now with a gate later. For point 3 Jo asked to
+  research how react-doctor connects with Redact before gating.
+- **Research so far:** Jo's feature branch declares real `react` and
+  `react-dom` 19.3.1 alongside `@tanstack/redact` 0.3.1 (exact pinned, no
+  npm aliases or overrides); the swap to Redact happens only through the
+  Vite plugin aliasing, and app code imports canonical `react` /
+  `react-dom/client` specifiers. React-doctor detection should therefore
+  fire normally on that branch. Empirical verification (planted React rule
+  violation in a Redact project) and react-doctor detection-source review
+  are still running; gating stays off until they report.
+- **Status:** decided (CD, releases, advisory); react-doctor gating pending
+  research results.
+- **Who:** Jo (decision), Jewel (research)
+
+## 2026-12-17T23:47+02:00 — Estimation tracking for GitHub/CI work
+
+- **Requirement:** Jo (2026-12-17T23:46+02:00): per-task hypothesis +
+  predicted duration vs actual, variance explanation, improvement action,
+  Bayesian per-class lognormal updating, live kanban `mc-mobile-kanban`.
+- **Retrospective actuals** (predictions were not pre-registered for these,
+  so no fabricated priors; multipliers start from the next task):
+  - `github-pat`: 23:33 to 23:38 IST, about 5 wall minutes. Variance
+    driver: OAuth connector failed first, Secure Vault PAT path worked.
+    Category: external dependency. Improvement: offer the PAT path sooner
+    when OAuth stalls, with least-privilege permissions spelled out.
+  - `ci-cicd`: 23:39 to about 23:46 IST, about 6 active minutes for CI,
+    Dependabot, react-doctor, releases and Pages committed locally.
+    Variance driver: three parallel research subagents returned in about
+    a minute each. Category: parallelism. Improvement: keep 3+ research
+    subagents as the default for design questions.
+  - `push-pr`: blocked since 23:42 IST, PAT returns 403 on blob upload
+    (missing Contents/Pull requests/Workflows write). Category: external
+    permission. Pre-registered prediction once unblocked: median 5
+    minutes, p10 3, p90 15 (12 commits recreated via Git Data API, then
+    PR creation). Improvement: verify token write scope with a harmless
+    write probe before promising a push.
+  - `react-doctor-redact`: started 23:44 IST, two of three research
+    threads back by 23:46 IST. Seed prediction was 20 minutes remaining
+    (p10 10, p90 45); revised prediction for the remainder: median 5
+    minutes, p10 2, p90 15. Category: research parallelism underestimated.
+    Improvement: shrink research-class priors when subagents run in
+    parallel, and update the lognormal multiplier per class after each
+    completed task.
+- **Status:** decided; kanban updates start once its action schemas are
+  confirmed, until then data lives here and in chat reports.
+- **Who:** Jo (requirement), Jewel (tracking)
+
+## 2026-12-17T23:48+02:00 — react-doctor x Redact: connection verified
+
+- **Question/Dilemma:** How to connect react-doctor with TanStack Redact
+  so React rules actually fire (Jo, 2026-12-17T23:44+02:00).
+- **Findings (three parallel research threads, source + empirical):**
+  react-doctor 0.9.23 detection is purely dependency based. It reads a
+  `react` key from dependencies, peerDependencies or devDependencies (or
+  `node_modules/react`), plus a fixed framework map where only
+  `@tanstack/react-start` counts as React backed; plain Vite and
+  `@tanstack/react-router` do not, and there is no `@tanstack/redact`
+  handling and no config override. Source imports from `react` are
+  invisible to detection. Empirically, a Redact project with planted
+  violations (conditional hook, self-updating effect, missing key) was
+  caught with all four diagnostics when `react` was declared, and
+  silently reported zero with `reactDetected: false` when only
+  `@tanstack/redact` and `@types/react` were present. An npm alias
+  `react: npm:@tanstack/redact@...` detects but loses the React version
+  ladder, so it is inferior.
+- **Decision:** Keep `react` and `react-dom` 19.x declared alongside
+  `@tanstack/redact`, preferably in devDependencies when the shell lands
+  (Jo's feature branch currently has them in dependencies, which also
+  detects; Redact's Vite plugin aliases the runtime away either way, and
+  the empirical build output was byte identical). Never remove those
+  declarations while Redact is in. Stay advisory (`blocking: none`) until
+  the shell lands, then flip to `blocking: error` and assert
+  `reactDetected === true` and React major 19 in CI so a dependency
+  cleanup cannot silently turn the gate into a no-op. Upstream issue to
+  millionco for native Redact detection is the clean long term fix.
+- **Estimation:** `react-doctor-redact` actual about 4 wall minutes
+  (23:44 to 23:48 IST) vs seed prediction 20 minutes (p10 10, p90 45) and
+  revised median 5. Variance category: research parallelism. Improvement:
+  apply a smaller lognormal multiplier to parallel research tasks.
+- **Status:** decided; gating flip pending the Redact shell landing.
+- **Who:** Jo (question), Jewel (research + decision)
+
+## 2026-12-17T23:48+02:00 — Push retest still blocked (estimation log)
+
+- **Hypothesis:** push would work after the token permission fix.
+- **Actual:** about 2 minutes for the retest; `whoami` authenticates as
+  `jon44ai-svg`, repo reachable with account push permission, branch clean
+  at 14 commits ahead, but `POST git/blobs` still returns 403 Resource not
+  accessible by personal access token. Remote branch does not exist and
+  there are no open PRs; nothing was pushed.
+- **Variance:** category external permission; token Contents, Pull
+  requests and Workflows write still not granted (or repository not
+  selected on the fine grained token).
+- **Improvement:** next attempt starts with a single-blob write probe and
+  stops immediately on 403 instead of running the full push script.
+  Prediction once unblocked stands: median 5 minutes, p10 3, p90 15.
+- **Status:** `push-pr` remains blocked on Jo updating token permissions.
+- **Who:** Jo (asked "Does push work?"), Jewel (retest)
+
+## 2026-12-17T23:52+02:00 — Push progress: Contents works, Workflows missing
+
+- **Hypothesis:** push plus PR in about 10 minutes after Jo updated the
+  PAT.
+- **Actual:** about 4 active minutes so far. Contents write now works.
+  Two `push_branch.py` bugs were found and fixed: deleted-file tree
+  entries must use the old mode (mode `000000` is rejected), and the
+  commit message must keep its exact trailing newline for SHA identity.
+  The first six toolchain commits were recreated on GitHub with exact SHA
+  matches, then tree creation for `cbfa6e4` (adds
+  `.github/workflows/ci.yml`) returned 403: the token still lacks
+  Workflows read and write. Branch ref not yet created, no PR yet.
+- **Variance:** categories tooling bug and external permission.
+- **Improvement:** preflight token scopes against the file types in the
+  branch (workflow files need Workflows permission) before pushing.
+- **Status:** `push-pr` blocked on Workflows permission only; Jo asked to
+  add Workflows: Read and write to the token.
+- **Who:** Jo (token update), Jewel (push attempt)
+
+## 2026-12-17T23:54+02:00 — Push and PR done (estimation log)
+
+- **Hypothesis:** once Workflows permission was granted, push plus PR in
+  median 5 minutes (p10 3, p90 15).
+- **Actual:** Jo updated the PAT at 23:52 IST. All 16 commits recreated
+  on GitHub with exact SHA matches in about 80 seconds, branch ref
+  created, and PR #1 opened against main (16 commits, 60 files). CI and
+  React Doctor workflows triggered on the PR. Total active time about 2
+  minutes, inside the predicted interval.
+- **Variance:** category external permission resolved; the Git Data API
+  recreation was faster than the median because most blobs already
+  existed from earlier attempts.
+- **Improvement:** keep the preflight scope check; reuse of existing
+  blobs makes retries cheap, so retrying after a permission fix is the
+  right default.
+- **Status:** `push-pr` done; PR #1 open, CI running. Remaining manual
+  step: Settings, Pages, Source: GitHub Actions, before the first Pages
+  deploy on merge to main.
+- **Who:** Jo (token update), Jewel (push and PR)
