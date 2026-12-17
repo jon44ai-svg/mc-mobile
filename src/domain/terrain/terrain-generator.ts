@@ -87,10 +87,16 @@ export class TerrainGenerator implements IWorldGenerator {
   /** Accepts the v2 options object, or a bare seed (v1 call sites). */
   constructor(seedOrOptions: number | TerrainOptions) {
     const options: TerrainOptions = typeof seedOrOptions === 'number' ? { seed: seedOrOptions } : seedOrOptions;
-    this.seed = options.seed | 0;
-    this.preset = options.preset ?? 'normal';
-    this.waterLevel = options.waterLevel ?? DEFAULT_WATER_LEVEL;
-    this.#sizeHint = options.size ?? 48;
+    this.seed = Number.isFinite(options.seed) ? options.seed | 0 : 0;
+    this.preset =
+      options.preset === 'flat' || options.preset === 'island' || options.preset === 'mountains'
+        ? options.preset
+        : 'normal';
+    this.waterLevel = Number.isFinite(options.waterLevel)
+      ? clamp(Math.floor(options.waterLevel as number), 1, 32)
+      : DEFAULT_WATER_LEVEL;
+    this.#sizeHint =
+      Number.isFinite(options.size) && (options.size as number) > 0 ? Math.floor(options.size as number) : 48;
   }
 
   /** Bilinear value noise in [0, 1] (kept from v1 for callers/tests). */
