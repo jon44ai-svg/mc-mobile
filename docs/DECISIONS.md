@@ -422,3 +422,23 @@ Status (decided/open), Who (Jo/Jewel).
 - **Status:** `push-pr` blocked on Workflows permission only; Jo asked to
   add Workflows: Read and write to the token.
 - **Who:** Jo (token update), Jewel (push attempt)
+
+## 2026-12-17T23:54+02:00 — Push and PR done (estimation log)
+
+- **Hypothesis:** once Workflows permission was granted, push plus PR in
+  median 5 minutes (p10 3, p90 15).
+- **Actual:** Jo updated the PAT at 23:52 IST. All 16 commits recreated
+  on GitHub with exact SHA matches in about 80 seconds, branch ref
+  created, and PR #1 opened against main (16 commits, 60 files). CI and
+  React Doctor workflows triggered on the PR. Total active time about 2
+  minutes, inside the predicted interval.
+- **Variance:** category external permission resolved; the Git Data API
+  recreation was faster than the median because most blobs already
+  existed from earlier attempts.
+- **Improvement:** keep the preflight scope check; reuse of existing
+  blobs makes retries cheap, so retrying after a permission fix is the
+  right default.
+- **Status:** `push-pr` done; PR #1 open, CI running. Remaining manual
+  step: Settings, Pages, Source: GitHub Actions, before the first Pages
+  deploy on merge to main.
+- **Who:** Jo (token update), Jewel (push and PR)
