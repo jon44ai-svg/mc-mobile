@@ -8,6 +8,8 @@ import type { LookDelta, MoveIntent, Vec2 } from '../domain/contracts';
 export class InputState implements MoveIntent {
   move: Vec2 = { x: 0, z: 0 };
   jumpHeld = false;
+  downHeld = false;
+  sprintHeld = false;
   look: LookDelta = { dx: 0, dy: 0 };
 
   addLook(dx: number, dy: number): void {

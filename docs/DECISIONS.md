@@ -269,3 +269,23 @@ Status (decided/open), Who (Jo/Jewel).
 - **Rationale:** Reversibility beats premature size optimization.
 - **Status:** decided
 - **Who:** Jo
+
+## 2026-12-17T23:38+02:00 — Mega-scope implementation start + deferrals
+
+- **Question/Dilemma:** How to execute the approved mega-scope without fake
+  breadth, and what is explicitly deferred?
+- **Options considered:** Big-bang rewrite; milestone integration with green
+  gates per commit; parallel workstreams with disjoint file ownership.
+- **Decision:** Milestones M1-M8 in `docs/CHECKLIST.md`, integrated
+  sequentially on `feat/voxel-sandbox-complete` stacked on the toolchain
+  branch, commit per milestone, no push. Deferred with rationale:
+  multiplayer + infinite streaming (Jo-approved exclusion; export/import
+  codes instead); chests/furnace/doors/beds/farming (need per-block state +
+  containers + tick scheduler; re-enter after inventory/entities stabilize);
+  flowing fluids (static water first; flow needs ticking + non-solid liquid
+  semantics); torch light propagation (fake emissive first; real propagation
+  is the future Rust-kernel candidate). Generic ports/adapters prioritized
+  over bundle size per Jo's 23:30 update.
+- **Rationale:** Playable, verified increments beat unverifiable breadth.
+- **Status:** decided
+- **Who:** Jewel (coordinator), Jo (scope)

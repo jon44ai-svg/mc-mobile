@@ -7,20 +7,28 @@ export interface PlayerConfig {
   readonly speed: number;
   readonly jump: number;
   readonly gravity: number;
+  readonly sprintMultiplier?: number;
+  readonly flySpeed?: number;
+  readonly swimSpeed?: number;
+  readonly terminalVelocity?: number;
+  readonly stepHeight?: number;
+}
+
+export interface MoveOptions {
+  readonly sprint?: boolean;
+  readonly fly?: boolean;
+  readonly downHeld?: boolean;
+  readonly inLiquid?: boolean;
+  readonly headInLiquid?: boolean;
 }
 
 type Axis = 'x' | 'y' | 'z';
 
 /**
- * First-person player body: AABB collision with axis-separated resolution and
- * sub-stepping (never tunnels, never falls through).
- *
- * Dependency Inversion: the body does not know about World. It receives an
- * ISolidityProbe - any function (x,y,z)=>boolean - so physics can be unit
- * tested against a fake floor/wall and reused with other collision schemes.
- *
- * Vectors are plain {x,y,z} objects: the domain layer has zero rendering
- * dependencies.
+ * First-person body: AABB collision, axis-separated resolution, sub-stepping,
+ * 1-block auto-step, sprint/fly/swim modes, landing-impact reporting.
+ * Physics depends only on an injected solidity probe (DIP), so mobs reuse
+ * the same seam via EntityBody and tests use fake floors/walls.
  */
 export class Player {
   pos: Vec3 = { x: 0, y: 0, z: 0 };
@@ -28,6 +36,10 @@ export class Player {
   yaw = 0;
   pitch = -0.2;
   onGround = false;
+  /** Downward speed at the most recent landing (0 when none this frame). */
+  lastLandingImpact = 0;
+  /** Horizontal distance travelled since last read (footsteps). */
+  distanceTravelled = 0;
 
   readonly #cfg: PlayerConfig;
   readonly #isSolid: ISolidityProbe;
@@ -37,10 +49,6 @@ export class Player {
     this.#isSolid = isSolid;
   }
 
-  /**
-   * True when an AABB centred at (px, py, pz) - py is the feet - intersects a
-   * solid voxel.
-   */
   collides(px: number, py: number, pz: number): boolean {
     const w2 = this.#cfg.width / 2;
     const EPS = 1e-6;
@@ -55,10 +63,6 @@ export class Player {
     return false;
   }
 
-  /**
-   * True when voxel (bx,by,bz) overlaps the player body (used to forbid
-   * placing a block inside yourself).
-   */
   overlapsBlock(bx: number, by: number, bz: number): boolean {
     const w2 = this.#cfg.width / 2;
     return (
@@ -71,25 +75,59 @@ export class Player {
     );
   }
 
-  /** Move along one axis, reverting on contact. */
-  moveAxis(axis: Axis, delta: number): void {
-    if (delta === 0) return;
+  /** True when embedded in solid geometry (soft-lock guard). */
+  get embedded(): boolean {
+    return this.collides(this.pos.x, this.pos.y, this.pos.z);
+  }
+
+  /** Nudge upward until free (bounded); returns success. */
+  depenetrate(maxRise = 4): boolean {
+    if (!this.embedded) return true;
+    const startY = this.pos.y;
+    for (let dy = 0.1; dy <= maxRise; dy += 0.1) {
+      if (!this.collides(this.pos.x, startY + dy, this.pos.z)) {
+        this.pos.y = startY + dy;
+        this.vel.y = 0;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  moveAxis(axis: Axis, delta: number): boolean {
+    if (delta === 0) return true;
     const p = this.pos[axis];
     this.pos[axis] += delta;
     if (this.collides(this.pos.x, this.pos.y, this.pos.z)) {
+      // Auto-step: horizontal moves may climb up to stepHeight when grounded.
+      const step = this.#cfg.stepHeight ?? 0;
+      if (axis !== 'y' && step > 0 && this.onGround) {
+        for (const rise of [0.51, 1.01]) {
+          if (rise > step + 0.02) continue;
+          if (!this.collides(this.pos.x, this.pos.y + rise, this.pos.z)) {
+            // Must also be supported / not float into a ceiling pocket.
+            this.pos.y += rise;
+            return true;
+          }
+        }
+      }
       this.pos[axis] = p;
       if (axis === 'y') {
-        if (delta < 0) this.onGround = true;
+        if (delta < 0) {
+          this.onGround = true;
+          if (this.vel.y < -1) this.lastLandingImpact = Math.max(this.lastLandingImpact, -this.vel.y);
+        }
         this.vel.y = 0;
       }
+      return false;
     }
+    return true;
   }
 
-  /**
-   * Integrate one frame of movement.
-   * `dt` is seconds; the caller clamps it to ~0.05.
-   */
-  update(dt: number, move: Vec2, jumpHeld: boolean): void {
+  update(dtRaw: number, move: Vec2, jumpHeld: boolean, opts: MoveOptions = {}): void {
+    const dt = Math.max(0, Math.min(dtRaw, 0.05));
+    if (dt === 0) return;
+    this.lastLandingImpact = 0;
     const steps = Math.max(1, Math.ceil(dt / 0.0167));
     const sdt = dt / steps;
 
@@ -101,25 +139,44 @@ export class Player {
       r /= len;
     }
 
+    const baseSpeed = opts.fly
+      ? (this.#cfg.flySpeed ?? 10)
+      : opts.inLiquid
+        ? (this.#cfg.swimSpeed ?? 3.2)
+        : this.#cfg.speed * (opts.sprint ? (this.#cfg.sprintMultiplier ?? 1.65) : 1);
     const sy = Math.sin(this.yaw);
     const cy = Math.cos(this.yaw);
-    const dx = (f * -sy + r * cy) * this.#cfg.speed;
-    const dz = (f * -cy + r * -sy) * this.#cfg.speed;
+    const dx = (f * -sy + r * cy) * baseSpeed;
+    const dz = (f * -cy + r * -sy) * baseSpeed;
+    const beforeX = this.pos.x;
+    const beforeZ = this.pos.z;
 
     for (let i = 0; i < steps; i++) {
-      if (jumpHeld && this.onGround) {
-        this.vel.y = this.#cfg.jump;
+      if (opts.fly) {
+        const vertical = (jumpHeld ? baseSpeed * 0.85 : 0) - (opts.downHeld ? baseSpeed * 0.85 : 0);
+        this.vel.y = vertical;
         this.onGround = false;
+        this.moveAxis('y', this.vel.y * sdt);
+      } else if (opts.inLiquid) {
+        const target = jumpHeld ? 3.4 : opts.downHeld ? -3.2 : -0.6;
+        this.vel.y += (target - this.vel.y) * Math.min(1, sdt * 7);
+        this.onGround = false;
+        this.moveAxis('y', this.vel.y * sdt);
+      } else {
+        if (jumpHeld && this.onGround) {
+          this.vel.y = this.#cfg.jump;
+          this.onGround = false;
+        }
+        this.vel.y = Math.max(this.vel.y - this.#cfg.gravity * sdt, this.#cfg.terminalVelocity ?? -32);
+        this.onGround = false;
+        this.moveAxis('y', this.vel.y * sdt);
       }
-      this.vel.y = Math.max(this.vel.y - this.#cfg.gravity * sdt, -30);
-      this.onGround = false;
-      this.moveAxis('y', this.vel.y * sdt);
       this.moveAxis('x', dx * sdt);
       this.moveAxis('z', dz * sdt);
     }
+    this.distanceTravelled += Math.hypot(this.pos.x - beforeX, this.pos.z - beforeZ);
   }
 
-  /** Eye position for the camera. */
   get eyePosition(): Vec3 {
     return { x: this.pos.x, y: this.pos.y + this.#cfg.eye, z: this.pos.z };
   }

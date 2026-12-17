@@ -83,6 +83,13 @@ export class Game {
     const actions: ActionHooks = {
       breakBlock: () => this.breakBlock(),
       placeBlock: () => this.placeBlock(),
+      setBreakHeld: () => undefined,
+      setPlaceHeld: () => undefined,
+      selectSlot: (i) => {
+        this.selected = i;
+      },
+      cycleSlot: () => undefined,
+      attack: () => undefined,
     };
     this.actions = actions;
 
