@@ -129,6 +129,8 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const [assignSlot, setAssignSlot] = useState(0);
   const overlayRef = useRef<Overlay>('none');
   overlayRef.current = overlay;
+  const loadingRef = useRef(true);
+  loadingRef.current = loading;
   const deadRef = useRef(false);
   deadRef.current = hud.dead;
 
@@ -143,7 +145,8 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     setOverlay('none');
     if (resume) {
       gameRef.current?.resume();
-      setPhase(deps.session, 'playing', worldId);
+      // Still loading: start() completion decides the final phase.
+      setPhase(deps.session, loadingRef.current ? 'loading' : 'playing', worldId);
     }
   };
 
@@ -215,8 +218,16 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         await game.start();
         if (cancelled) return;
         setLoading(false);
-        // A restored death state must not be overwritten as 'playing'.
-        setPhase(deps.session, game.hud.dead ? 'dead' : 'playing', meta.id);
+        // An overlay opened while the lazy game chunk was still loading
+        // could not pause a game that did not exist yet; pause now so the
+        // simulation does not run behind the overlay. A restored death
+        // state likewise must not be overwritten as 'playing'.
+        if (overlayRef.current !== 'none') game.pause();
+        setPhase(
+          deps.session,
+          game.hud.dead ? 'dead' : overlayRef.current !== 'none' ? 'paused' : 'playing',
+          meta.id,
+        );
         const touched: WorldMeta = { ...meta, updatedAt: Date.now() };
         deps.worlds.upsert(touched);
         upsertWorld(deps.session, touched);
@@ -253,10 +264,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   // Pause when the tab/app is hidden (autosave is the game's job on pause).
   useEffect(() => {
     const onVisibility = (): void => {
-      if (document.hidden && overlayRef.current === 'none' && gameRef.current) {
+      // Even while the game chunk is still loading (no gameRef yet): the
+      // pause overlay is recorded now and applied when start() resolves.
+      if (document.hidden && overlayRef.current === 'none') {
         setOverlay('pause');
-        gameRef.current.pause();
-        void gameRef.current.saveNow();
+        gameRef.current?.pause();
+        void gameRef.current?.saveNow();
         setPhase(deps.session, 'paused', worldId);
       }
     };
