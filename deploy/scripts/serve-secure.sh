@@ -35,7 +35,7 @@ command -v openssl >/dev/null 2>&1 || fail "openssl is required (htpasswd hashin
 command -v curl >/dev/null 2>&1 || fail "curl is required (health checks)"
 
 [[ -d "$DIST_DIR" ]] && DIST_DIR="$(cd -- "$DIST_DIR" && pwd)" || fail "dist directory not found: $DIST_DIR"
-[[ -f "$DIST_DIR/index.html" ]] || fail "no index.html in $DIST_DIR - run 'npm run build' first"
+[[ -f "$DIST_DIR/index.html" ]] || fail "no index.html in $DIST_DIR - run 'bun run build' first"
 DIST_DIR="$(cd -- "$DIST_DIR" && pwd)"
 export DIST_DIR
 

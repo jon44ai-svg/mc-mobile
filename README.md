@@ -4,19 +4,30 @@ A mobile-first Minecraft-like voxel sandbox. Break and place blocks in a
 procedural world - floating joystick, look-drag, tap-to-place, hold-to-break on
 phones; WASD + pointer-lock mouse on desktop.
 
-Built with **Vite** and **Three.js**, organized around SOLID principles
-(see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)), and shipped with a
+Built with **TypeScript** (strictest typing), **Vite** and **Three.js**,
+organized around SOLID principles (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+Jo's standing requirements in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
+and the decision log in [docs/DECISIONS.md](docs/DECISIONS.md)),
+and shipped with a
 **hardened nginx + ngrok** hosting stack for short-lived, password-protected
 public demos.
 
 ## Quick start
 
+Prerequisites: [bun](https://bun.sh) >= 1.4.4 (package manager + script
+runner; `bun.lock` is committed) and Node >= 22 (Playwright/Vite tooling).
+
 ```bash
-npm install
-npm run dev        # http://localhost:5173 (also on your LAN, host binding on)
-npm run build      # -> dist/ (self-contained: index.html + assets/)
-npm test           # node:test suites for world, raycast, terrain, physics
-npm run preview    # serve the production build locally
+bun install
+bun run dev        # http://localhost:5173 (also on your LAN, host binding on)
+bun run build      # typecheck + vite build -> dist/ (index.html + assets/)
+bun run test       # Vitest suites for world, raycast, terrain, physics
+                   # (note: `bun run test`, not `bun test` - that is Bun's own runner)
+bun run preview    # serve the production build locally
+bun run check      # typecheck + oxlint + oxfmt --check + Vitest
+bun run setup:browsers  # one-time: Playwright Chromium + Puppeteer Chrome
+bun run e2e        # Playwright smoke (desktop + mobile viewports)
+bun run smoke:puppeteer # Puppeteer boot + screenshot smoke
 ```
 
 `dist/` is portable: `base: './'` means you can copy it anywhere (nginx root,
@@ -24,14 +35,14 @@ npm run preview    # serve the production build locally
 
 ## Controls
 
-| Action | Touch | Desktop |
-| --- | --- | --- |
-| Move | left-half floating joystick | `WASD` / arrows |
-| Look | drag on right half | mouse (click to lock pointer) |
-| Jump | JUMP button | `Space` |
-| Break | BREAK button / hold on the world | hold LMB |
-| Place | PLACE button / tap the world | RMB |
-| Select block | hotbar slots | hotbar slots |
+| Action       | Touch                            | Desktop                       |
+| ------------ | -------------------------------- | ----------------------------- |
+| Move         | left-half floating joystick      | `WASD` / arrows               |
+| Look         | drag on right half               | mouse (click to lock pointer) |
+| Jump         | JUMP button                      | `Space`                       |
+| Break        | BREAK button / hold on the world | hold LMB                      |
+| Place        | PLACE button / tap the world     | RMB                           |
+| Select block | hotbar slots                     | hotbar slots                  |
 
 Bedrock at `y = 0` is indestructible, and the world edges act as invisible
 walls so you can never fall out.
@@ -39,7 +50,7 @@ walls so you can never fall out.
 ## Secure public hosting (nginx + ngrok)
 
 ```bash
-npm run build
+bun run build
 cp deploy/.env.example deploy/.env     # put your ngrok token in NGROK_AUTHTOKEN
 
 deploy/scripts/serve-secure.sh                    # uses ./dist
@@ -55,12 +66,12 @@ internet --HTTPS--> ngrok TLS edge --> nginx :8081 --> dist/
                                        |-- per-IP rate limit, dotfiles denied
 ```
 
-* The password is generated per run if `MINECRAFT_AUTH_PASS` is empty, printed
+- The password is generated per run if `MINECRAFT_AUTH_PASS` is empty, printed
   in the console, and deleted when the stack stops.
-* Only `127.0.0.1` ports are published; nothing is reachable from your LAN.
-* The tunnel **auto-shuts down after 5 minutes** (`AUTO_SHUTDOWN_MINUTES`),
+- Only `127.0.0.1` ports are published; nothing is reachable from your LAN.
+- The tunnel **auto-shuts down after 5 minutes** (`AUTO_SHUTDOWN_MINUTES`),
   and `Ctrl+C` tears down nginx, ngrok and the credentials immediately.
-* `deploy/scripts/serve-secure.sh` self-checks the deployment before printing
+- `deploy/scripts/serve-secure.sh` self-checks the deployment before printing
   the URL: anonymous request must be `401`, authenticated must be `200`, and
   the JS bundle must return `200`.
 
@@ -70,11 +81,11 @@ Requires Docker with the compose plugin, plus `openssl` and `curl`. If
 
 ### Safety notes
 
-* ngrok terminates TLS, so Basic auth credentials never cross the wire in
+- ngrok terminates TLS, so Basic auth credentials never cross the wire in
   clear text.
-* The URL is public: treat it as a demo link, share only with people you
+- The URL is public: treat it as a demo link, share only with people you
   trust, and let the 5-minute timer do its job.
-* The stack publishes nothing but the tunnel; do not add other services to
+- The stack publishes nothing but the tunnel; do not add other services to
   `deploy/docker-compose.yml` without authentication.
 
 ## Layout
@@ -82,22 +93,26 @@ Requires Docker with the compose plugin, plus `openssl` and `curl`. If
 ```
 index.html                 UI shell (HUD markup + styles)
 src/
-  main.js                  entry: constructs Game, surfaces fatal errors
+  main.ts                  entry: constructs Game, surfaces fatal errors
   config/                  CONFIG tunables, block registry (extension point)
   domain/                  pure logic: world, raycast, terrain, player physics
   application/             Game orchestration + renderer factory
   infrastructure/render/   Three.js meshing adapter (WorldRenderer)
   presentation/            InputState, touch/desktop controls, DOM HUD
-tests/                     node:test suites (no browser needed)
+tests/                     Vitest suites (no browser needed)
+e2e/                       Playwright smoke specs (desktop + mobile)
+scripts/                   Puppeteer smoke check
 deploy/                    nginx.conf, docker-compose.yml, serve-secure.sh
 docs/ARCHITECTURE.md       layering + SOLID map + extension recipes
+docs/REQUIREMENTS.md       Jo's standing requirements (timestamped, append-only)
+docs/DECISIONS.md          Q&A, dilemmas and decisions (timestamped, append-only)
 ```
 
 ## Extending
 
-* **New block**: add an id to `src/config/blocks.js` and include it in
+- **New block**: add an id to `src/config/blocks.ts` and include it in
   `HOTBAR_IDS`. Terrain, mesher and HUD pick it up automatically.
-* **New terrain**: implement `IWorldGenerator.generate(world)` and pass it to
+- **New terrain**: implement `IWorldGenerator.generate(world)` and pass it to
   `Game` instead of `TerrainGenerator`.
-* **New graphics backend**: change `createRenderer()` in
-  `src/application/renderer-factory.js` (WebGPU notes are in the file).
+- **New graphics backend**: change `createRenderer()` in
+  `src/application/renderer-factory.ts` (WebGPU notes are in the file).
