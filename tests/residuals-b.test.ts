@@ -1,4 +1,10 @@
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, test } from 'vitest';
+
+import { collectPrecache } from '../vite.config';
 
 import type { WorldMeta } from '../src/application/ports';
 import { decodeSave, encodeSave, restoredDeadState, snapshotFromWorld } from '../src/domain/save';
@@ -7,6 +13,7 @@ import { World } from '../src/domain/world';
 /**
  * Wave-2 residuals group B (shell/PWA/HUD) regression tests.
  * Item 3: death-state reload consistency.
+ * Item 1: build-generated SW precache manifest.
  */
 
 const META: WorldMeta = {
@@ -75,5 +82,44 @@ describe('death-state persistence (item 3)', () => {
     expect(decodeSave(tampered)).toBeNull();
     const stripped = encoded.replace('"dead":true,', '');
     expect(decodeSave(stripped)).toBeNull();
+  });
+});
+
+describe('SW precache manifest (item 1)', () => {
+  function fakeDist(gameChunk: string): string {
+    const dir = mkdtempSync(join(tmpdir(), 'voxel-dist-'));
+    mkdirSync(join(dir, 'assets'));
+    mkdirSync(join(dir, 'icons'));
+    writeFileSync(join(dir, 'index.html'), '<html></html>');
+    writeFileSync(join(dir, 'manifest.webmanifest'), '{}');
+    writeFileSync(join(dir, 'sw.js'), '/* template */');
+    writeFileSync(join(dir, 'assets', 'index-abc.js'), 'shell');
+    writeFileSync(join(dir, 'assets', 'index-abc.css'), 'css');
+    writeFileSync(join(dir, 'assets', 'game-def.js'), gameChunk);
+    writeFileSync(join(dir, 'assets', 'mesher-worker-ghi.js'), 'worker');
+    writeFileSync(join(dir, 'icons', 'icon-192.png'), 'png');
+    return dir;
+  }
+
+  test('includes shell, lazy game chunk, worker, icons; excludes sw.js itself', () => {
+    const { version, entries } = collectPrecache(fakeDist('game-v1'));
+    expect(entries).toContain('./');
+    expect(entries).toContain('./index.html');
+    expect(entries).toContain('./manifest.webmanifest');
+    expect(entries).toContain('./assets/index-abc.js');
+    expect(entries).toContain('./assets/index-abc.css');
+    expect(entries).toContain('./assets/game-def.js');
+    expect(entries).toContain('./assets/mesher-worker-ghi.js');
+    expect(entries).toContain('./icons/icon-192.png');
+    expect(entries).not.toContain('./sw.js');
+    expect(version).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  test('version is content-addressed: same build same version, changed chunk new version', () => {
+    const a = collectPrecache(fakeDist('game-v1'));
+    const b = collectPrecache(fakeDist('game-v1'));
+    const c = collectPrecache(fakeDist('game-v2'));
+    expect(b.version).toBe(a.version);
+    expect(c.version).not.toBe(a.version);
   });
 });

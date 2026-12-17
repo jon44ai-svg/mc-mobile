@@ -128,7 +128,13 @@ test('PWA assets are served and service worker registers', async ({ page, reques
   expect((manifest.icons ?? []).length).toBeGreaterThanOrEqual(2);
   const swRes = await request.get('/sw.js');
   expect(swRes.status()).toBe(200);
-  expect(await swRes.text()).toContain('voxel-shell-');
+  const swText = await swRes.text();
+  expect(swText).toContain('voxel-shell-');
+  // Build-generated precache: placeholders replaced, lazy chunk listed.
+  expect(swText).not.toContain('__SW_VERSION__');
+  expect(swText).not.toContain('__PRECACHE_MANIFEST__');
+  expect(swText).toMatch(/\.\/assets\/game-[^"]+\.js/);
+  expect(swText).toMatch(/\.\/assets\/mesher-worker-[^"]+\.js/);
   const iconRes = await request.get('/icons/icon-192.png');
   expect(iconRes.status()).toBe(200);
   const iconPaths = [
@@ -214,6 +220,55 @@ test('save failure is surfaced and quit warns before discarding progress', async
   await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
   await page.getByRole('button', { name: 'Quit without saving' }).click();
   await expect(page.getByRole('heading', { name: 'Voxel Sandbox' })).toBeVisible();
+});
+
+test('offline after first visit: shell and lazy game chunk boot from precache', async ({ page, context }, testInfo) => {
+  test.setTimeout(120_000);
+  // Fresh profile (per-test context): first visit is online, title only —
+  // the game chunk is never fetched by the page itself before going
+  // offline, so booting proves install-time precache, not runtime cache.
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') console.log('[offline-test console]', msg.text());
+  });
+  page.on('pageerror', (err) => console.log('[offline-test pageerror]', err.message));
+  page.on('requestfailed', (req) =>
+    console.log('[offline-test requestfailed]', req.url(), req.failure()?.errorText),
+  );
+  await gotoTitle(page, queryFor(testInfo));
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(async () => {
+          if (!('serviceWorker' in navigator)) return false;
+          const reg = await navigator.serviceWorker.getRegistration();
+          // Controller too: going offline before clients.claim() lands
+          // would send the reload to the (dead) network, not the SW.
+          if (!reg?.active || !navigator.serviceWorker.controller) return false;
+          const names = await caches.keys();
+          const shell = names.find((n) => n.startsWith('voxel-shell-'));
+          if (!shell) return false;
+          const cache = await caches.open(shell);
+          const urls = (await cache.keys()).map((r) => new URL(r.url).pathname);
+          return (
+            urls.some((u) => /\/assets\/game-[^/]+\.js$/.test(u)) &&
+            urls.some((u) => /\/assets\/index-[^/]+\.js$/.test(u)) &&
+            urls.some((u) => /\/assets\/index-[^/]+\.css$/.test(u)) &&
+            urls.some((u) => u.endsWith('/index.html'))
+          );
+        }),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  await context.setOffline(true);
+  try {
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Voxel Sandbox' })).toBeVisible();
+    await createAndEnterWorld(page);
+    await expect(page.locator('.hotbar')).toBeVisible();
+    await expect(page.locator('#fatal')).toBeHidden();
+  } finally {
+    await context.setOffline(false);
+  }
 });
 
 test('missing hashed asset returns 404, not the SPA shell', async ({ request }) => {
