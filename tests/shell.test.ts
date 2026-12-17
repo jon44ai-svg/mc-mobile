@@ -171,13 +171,13 @@ describe('crafting helpers', () => {
     expect(countInInventory(inventory, 'diamond')).toBe(0);
   });
 
-  it('canCraft respects inputs in survival and bypasses in creative', () => {
+  it('canCraft respects inputs in survival; creative uses the palette, not crafting', () => {
     expect(planks).toBeDefined();
     expect(pickaxe).toBeDefined();
     if (!planks || !pickaxe) return;
     expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 1 }], 'survival')).toBe(true);
     expect(canCraftRecipe(planks, [], 'survival')).toBe(false);
-    expect(canCraftRecipe(planks, [], 'creative')).toBe(true);
+    expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 9 }], 'creative')).toBe(false);
     // Full inventory: output has nowhere to go -> disabled, not fail-on-click.
     expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 2 }], 'survival')).toBe(false);
     expect(

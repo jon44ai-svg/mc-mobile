@@ -84,8 +84,19 @@ export interface GamePort {
   resume(): void;
   dispose(): void;
   selectSlot(index: number): void;
+  /** Assign a shortcut; an already-assigned item swaps slots (no duplicates). */
   assignHotbar(slot: number, itemId: string): void;
+  swapHotbar(a: number, b: number): void;
+  clearHotbar(slot: number): void;
+  /** Move/split/merge/swap inventory stacks; false = refused, no mutation. */
+  moveInventory(from: number, to: number, count?: number): boolean;
+  /** Merge partial stacks and compact gaps. */
+  tidyInventory(): void;
+  /** Creative only: put a full stack in a slot (or first fit); false in survival. */
+  giveCreative(itemId: string, inventorySlot?: number): boolean;
   craft(recipeId: string): boolean;
+  /** Craft up to `times`; returns how many crafts actually happened. */
+  craftMany(recipeId: string, times: number): number;
   eatSelected(): boolean;
   respawn(): void;
   toggleFly(): void;
