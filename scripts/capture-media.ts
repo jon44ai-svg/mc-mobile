@@ -217,26 +217,46 @@ async function pngSize(path: string): Promise<{ width: number; height: number; b
 // ---------------------------------------------------------------------------
 
 async function startPreview(): Promise<{ server: ChildProcess; baseUrl: string }> {
-  const port = await freePort();
-  const viteBin = join(ROOT, 'node_modules', '.bin', 'vite');
-  const server = spawn(viteBin, ['preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], {
-    cwd: ROOT,
-    stdio: 'ignore',
-  });
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    if (server.exitCode !== null) throw new Error(`vite preview exited early (code ${server.exitCode})`);
-    try {
-      const res = await fetch(baseUrl);
-      if (res.ok && (await res.text()).includes('Voxel Sandbox')) return { server, baseUrl };
-    } catch {
-      // Not up yet.
+  // One retry: the free-port probe races other processes binding the same
+  // port before vite does (seen with parallel worktrees), which makes
+  // --strictPort exit immediately. Keep stderr so failures are diagnosable.
+  let lastError = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const port = await freePort();
+    const viteBin = join(ROOT, 'node_modules', '.bin', 'vite');
+    const server = spawn(
+      viteBin,
+      ['preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'],
+      {
+        cwd: ROOT,
+        stdio: ['ignore', 'ignore', 'pipe'],
+      },
+    );
+    let stderr = '';
+    server.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+      if (server.exitCode !== null) {
+        lastError = `vite preview exited early (code ${server.exitCode}): ${stderr.trim()}`;
+        break;
+      }
+      try {
+        const res = await fetch(baseUrl);
+        if (res.ok && (await res.text()).includes('Voxel Sandbox')) return { server, baseUrl };
+      } catch {
+        // Not up yet.
+      }
+      await sleep(250);
     }
-    await sleep(250);
+    if (server.exitCode === null) {
+      server.kill('SIGTERM');
+      lastError = `vite preview did not answer at ${baseUrl} within 60s: ${stderr.trim()}`;
+    }
   }
-  server.kill('SIGTERM');
-  throw new Error(`vite preview did not answer at ${baseUrl} within 60s`);
+  throw new Error(lastError);
 }
 
 async function launchBrowser(): Promise<Browser> {
