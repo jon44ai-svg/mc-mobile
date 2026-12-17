@@ -123,9 +123,9 @@ class AssetWebView(context: Context, appContext: AppContext) : ExpoView(context,
         emitNavigationState(view, url, loading = false)
       }
 
-      // WebViewClientCompat.onReceivedError is final; the compat hook is
-      // onReceivedErrorCompat (CI compile error, run 50182752145).
-      override fun onReceivedErrorCompat(
+      // WebViewClientCompat: the WebResourceError overload is final; the
+      // overridable hook takes WebResourceErrorCompat (CI runs 50182752145/50183678799).
+      override fun onReceivedError(
         view: WebView,
         request: WebResourceRequest,
         error: WebResourceErrorCompat
