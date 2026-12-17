@@ -33,6 +33,7 @@ class FakeDocument implements FullscreenDocumentLike {
         return this.requestResult.then(() => {
           this.fullscreenElement = this.documentElement;
           this.dispatch('fullscreenchange');
+          return undefined;
         });
       }
       this.fullscreenElement = this.documentElement;
@@ -47,6 +48,7 @@ class FakeDocument implements FullscreenDocumentLike {
       return this.exitResult.then(() => {
         this.fullscreenElement = null;
         this.dispatch('fullscreenchange');
+        return undefined;
       });
     }
     this.fullscreenElement = null;
@@ -244,12 +246,12 @@ describe('FullscreenController toggle/state', () => {
   });
 });
 
-describe('Alt+Enter shortcut', () => {
-  const ev = (partial: Partial<ShortcutEventLike>): ShortcutEventLike => ({
-    preventDefault: () => {},
-    ...partial,
-  });
+const ev = (partial: Partial<ShortcutEventLike>): ShortcutEventLike => ({
+  preventDefault: () => {},
+  ...partial,
+});
 
+describe('Alt+Enter shortcut', () => {
   test('predicate: Alt+Enter only, never while typing or repeating', () => {
     expect(isFullscreenShortcut(ev({ code: 'Enter', altKey: true }))).toBe(true);
     expect(isFullscreenShortcut(ev({ code: 'NumpadEnter', altKey: true }))).toBe(true);
@@ -276,7 +278,7 @@ describe('Alt+Enter shortcut', () => {
       },
     };
     const uninstall = installFullscreenShortcut(fs, target);
-    const preventDefault = vi.fn();
+    const preventDefault = vi.fn<() => void>();
     for (const fn of listeners) fn({ code: 'Enter', altKey: true, preventDefault });
     expect(preventDefault).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(fs.isFullscreen()).toBe(true));

@@ -158,3 +158,32 @@ test('missing hashed asset returns 404, not the SPA shell', async ({ request }) 
   const res = await request.get('/assets/__definitely-missing__.js');
   expect(res.status()).toBe(404);
 });
+
+test('fullscreen toggle exists on title/HUD/pause and clicking never crashes', async ({ page }, testInfo) => {
+  const { errors } = await gotoTitle(page, queryFor(testInfo));
+  const titleToggle = page.getByTestId('fullscreen-toggle');
+  await expect(titleToggle).toBeVisible();
+  await expect(titleToggle).toHaveAttribute('aria-pressed', /true|false/);
+  // Headless fullscreen may enter or reject; either is handled gracefully
+  // (rejection shows a toast, never an unhandled rejection/pageerror).
+  await titleToggle.click();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('heading', { name: 'Voxel Sandbox' })).toBeVisible();
+  // Alt+Enter shortcut path likewise must not crash.
+  await page.keyboard.press('Alt+Enter');
+  await page.waitForTimeout(300);
+  await expect(titleToggle).toBeVisible();
+
+  await createAndEnterWorld(page);
+  const hudToggle = page.locator('.hud').getByTestId('fullscreen-toggle');
+  await expect(hudToggle).toBeVisible();
+  await hudToggle.click();
+  await page.waitForTimeout(300);
+  await expect(page.locator('.hotbar')).toBeVisible();
+  await expect(page.locator('#fatal')).toBeHidden();
+
+  await page.getByRole('button', { name: 'Pause game' }).click();
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+  await expect(page.locator('.overlay').getByTestId('fullscreen-toggle')).toBeVisible();
+  expect(errors).toEqual([]);
+});

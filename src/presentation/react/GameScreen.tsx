@@ -7,6 +7,7 @@ import { RECIPES, itemDef } from '../../config/items';
 import type { GameEvent } from '../../domain/contracts';
 import { compassLabel, formatCoords, recipeStatus } from './crafting';
 import { useShell } from './deps';
+import { FullscreenButton } from './fullscreen-button';
 import { HelpPanel, SettingsPanel, useLoadWorlds } from './screens';
 import { pushToast, setBackend, setFatal, setHud, setPhase, upsertWorld } from './stores';
 import { ItemIcon, itemName } from './ui';
@@ -379,6 +380,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             >
               Fly
             </button>
+            <FullscreenButton
+              className="btn btn--hud"
+              compact
+              onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)}
+            />
             <button type="button" className="btn btn--hud" aria-label="Pause game" onClick={() => openOverlay('pause')}>
               ❚❚
             </button>
@@ -478,6 +484,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
               <button type="button" className="btn btn--primary btn--large" onClick={() => closeOverlay()}>
                 Resume
               </button>
+              <FullscreenButton onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)} />
               <button type="button" className="btn btn--large" onClick={() => setOverlay('settings')}>
                 Settings
               </button>
