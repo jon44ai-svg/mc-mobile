@@ -189,8 +189,8 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         setHud(deps.hud, state);
         if (state.dead) setPhase(deps.session, 'dead', meta.id);
       },
-      onSettingsRestored(settings): void {
-        updateSettings(deps.settings, settings);
+      onSettingsRestored(restored): void {
+        updateSettings(deps.settings, restored);
       },
       onSaveRecovery(info): void {
         pushToast(

@@ -41,6 +41,14 @@ function clampSetting(value: unknown, min: number, max: number, fallback: number
   return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
+function boolSetting(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function oneOfSetting<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
 /**
  * Validate/clamp an unknown value into a complete Settings object.
  * Single owner of settings validation: shell persistence, save-snapshot
@@ -50,23 +58,20 @@ function clampSetting(value: unknown, min: number, max: number, fallback: number
 export function sanitizeSettings(raw: unknown): Settings {
   const src: Record<string, unknown> = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const d = DEFAULT_SETTINGS;
-  const bool = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
-  const oneOf = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
-    typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
   return {
     sensitivity: clampSetting(src['sensitivity'], 0.2, 3, d.sensitivity),
     fov: clampSetting(src['fov'], 50, 110, d.fov),
-    invertY: bool(src['invertY'], d.invertY),
-    quality: oneOf(src['quality'], QUALITIES, d.quality),
+    invertY: boolSetting(src['invertY'], d.invertY),
+    quality: oneOfSetting(src['quality'], QUALITIES, d.quality),
     buttonScale: clampSetting(src['buttonScale'], 0.7, 1.5, d.buttonScale),
     buttonOpacity: clampSetting(src['buttonOpacity'], 0.3, 1, d.buttonOpacity),
-    leftHanded: bool(src['leftHanded'], d.leftHanded),
+    leftHanded: boolSetting(src['leftHanded'], d.leftHanded),
     sfxVolume: clampSetting(src['sfxVolume'], 0, 1, d.sfxVolume),
     musicVolume: clampSetting(src['musicVolume'], 0, 1, d.musicVolume),
-    muted: bool(src['muted'], d.muted),
-    reducedMotion: bool(src['reducedMotion'], d.reducedMotion),
-    showFps: bool(src['showFps'], d.showFps),
-    backend: oneOf(src['backend'], BACKENDS, d.backend),
+    muted: boolSetting(src['muted'], d.muted),
+    reducedMotion: boolSetting(src['reducedMotion'], d.reducedMotion),
+    showFps: boolSetting(src['showFps'], d.showFps),
+    backend: oneOfSetting(src['backend'], BACKENDS, d.backend),
   };
 }
 

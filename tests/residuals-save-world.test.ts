@@ -28,20 +28,20 @@ import {
  * worldgen, settings restore + checksum coverage.
  */
 
-describe('ambient mob spawn against a real World (float-coord defect)', () => {
-  function grassWorld(): World {
-    const world = new World({ sizeX: 48, sizeY: 40, sizeZ: 48 });
-    world.transact(() => {
-      for (let x = 0; x < 48; x++) {
-        for (let z = 0; z < 48; z++) {
-          world.set(x, 11, z, BLOCK.dirt);
-          world.set(x, 12, z, BLOCK.grass);
-        }
+function grassWorld(): World {
+  const world = new World({ sizeX: 48, sizeY: 40, sizeZ: 48 });
+  world.transact(() => {
+    for (let x = 0; x < 48; x++) {
+      for (let z = 0; z < 48; z++) {
+        world.set(x, 11, z, BLOCK.dirt);
+        world.set(x, 12, z, BLOCK.grass);
       }
-    });
-    return world;
-  }
+    }
+  });
+  return world;
+}
 
+describe('ambient mob spawn against a real World (float-coord defect)', () => {
   test('World.surfaceY/surfaceBlockId floor float world coordinates', () => {
     const world = grassWorld();
     expect(world.get(10.7, 12, 10.2)).toBe(0); // integer-only lookup: the old trap
@@ -145,43 +145,43 @@ describe('diamond availability + flat progression (worldgen)', () => {
   });
 });
 
-describe('settings restore + checksum coverage', () => {
-  function fixture() {
-    const world = new World({ sizeX: 48, sizeY: 40, sizeZ: 48 });
-    world.set(1, 12, 1, BLOCK.grass);
-    const settings = { ...DEFAULT_SETTINGS, fov: 90, muted: true, quality: 'low' as const };
-    const snapshot = snapshotFromWorld(world, {
-      meta: {
-        id: 'w-settings',
-        name: 'Settings',
-        seed: 1,
-        size: 48,
-        preset: 'normal',
-        mode: 'creative',
-        createdAt: 1,
-        updatedAt: 2,
-      },
-      player: { pos: { x: 1, y: 13, z: 1 }, yaw: 0, pitch: 0 },
-      selectedSlot: 0,
-      hotbar: [],
-      inventory: [],
-      health: 20,
-      hunger: 20,
-      timeOfDay: 0.3,
-      settings,
-      objectives: { done: ['break'] },
-      savedAt: 12345,
-    });
-    return { snapshot, settings };
-  }
+function settingsFixture() {
+  const world = new World({ sizeX: 48, sizeY: 40, sizeZ: 48 });
+  world.set(1, 12, 1, BLOCK.grass);
+  const settings = { ...DEFAULT_SETTINGS, fov: 90, muted: true, quality: 'low' as const };
+  const snapshot = snapshotFromWorld(world, {
+    meta: {
+      id: 'w-settings',
+      name: 'Settings',
+      seed: 1,
+      size: 48,
+      preset: 'normal',
+      mode: 'creative',
+      createdAt: 1,
+      updatedAt: 2,
+    },
+    player: { pos: { x: 1, y: 13, z: 1 }, yaw: 0, pitch: 0 },
+    selectedSlot: 0,
+    hotbar: [],
+    inventory: [],
+    health: 20,
+    hunger: 20,
+    timeOfDay: 0.3,
+    settings,
+    objectives: { done: ['break'] },
+    savedAt: 12345,
+  });
+  return { snapshot, settings };
+}
 
+describe('settings restore + checksum coverage', () => {
   test('snapshot settings round-trip (the restore source)', () => {
-    const { snapshot, settings } = fixture();
+    const { snapshot, settings } = settingsFixture();
     expect(decodeSave(encodeSave(snapshot))?.settings).toEqual(settings);
   });
 
   test('junk/partial settings in a save are sanitized, not cast', () => {
-    const { snapshot } = fixture();
+    const { snapshot } = settingsFixture();
     const parsed = JSON.parse(encodeSave(snapshot)) as Record<string, unknown>;
     const { checksum: _c, ...rest } = parsed;
     const decoded = decodeSave(
@@ -195,7 +195,7 @@ describe('settings restore + checksum coverage', () => {
   });
 
   test('checksum now covers settings, objectives and savedAt', () => {
-    const { snapshot } = fixture();
+    const { snapshot } = settingsFixture();
     const parsed = JSON.parse(encodeSave(snapshot)) as Record<string, unknown>;
     const tamperSettings = {
       ...parsed,
@@ -207,7 +207,7 @@ describe('settings restore + checksum coverage', () => {
   });
 
   test('legacy-checksum saves still load and upgrade on re-encode', () => {
-    const { snapshot } = fixture();
+    const { snapshot } = settingsFixture();
     const parsed = JSON.parse(encodeSave(snapshot)) as Record<string, unknown>;
     // Reproduce the pre-widening checksum (settings/objectives/savedAt excluded).
     const legacyText = JSON.stringify([
@@ -350,14 +350,16 @@ describe('export format unification (canonical VOXEL1., legacy import)', () => {
     expect(parsed?.snapshot?.health).toBe(18);
 
     // Legacy shell wrapper and raw stored-save JSON import to the same world.
-    for (const legacyCode of [encodeWorldExport(meta, playedText()), playedText()]) {
-      const fresh = new WorldsRepository(null, new MemoryWorldStore());
-      const imported = await fresh.importWorld(legacyCode, 99);
-      expect(imported?.id).toBe('wx');
-      const stored = decodeSave((await fresh.worldStore.load('wx')) ?? '');
-      expect(stored?.meta.id).toBe('wx');
-      expect(stored?.dataRle).toBe(parsed?.snapshot?.dataRle);
-    }
+    await Promise.all(
+      [encodeWorldExport(meta, playedText()), playedText()].map(async (legacyCode) => {
+        const fresh = new WorldsRepository(null, new MemoryWorldStore());
+        const imported = await fresh.importWorld(legacyCode, 99);
+        expect(imported?.id).toBe('wx');
+        const stored = decodeSave((await fresh.worldStore.load('wx')) ?? '');
+        expect(stored?.meta.id).toBe('wx');
+        expect(stored?.dataRle).toBe(parsed?.snapshot?.dataRle);
+      }),
+    );
     // Legacy meta-only wrapper (never played) imports without a save.
     const metaOnly = new WorldsRepository(null, new MemoryWorldStore());
     expect((await metaOnly.importWorld(encodeWorldExport(meta, null), 99))?.id).toBe('wx');
