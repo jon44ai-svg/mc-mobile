@@ -530,3 +530,13 @@ Status (decided/open), Who (Jo/Jewel).
   drains over successive update() frames.
 - **Actual:** commit 887ebf5, check 218/218, predicted median 43.5m,
   actual ~28m (ratio 0.64, reuse).
+
+## 2026-12-18T00:36+02:00 — Auto-merge approval (Jo)
+
+- **Decision:** Jo: "Merge automatically when M8 is done and CI is 100%
+  green". Supersedes do-not-merge. Conditions: M5-M8 complete, final
+  build refreshed, kanban/docs updated, PR #3 final head CI + React
+  Doctor success, mergeable. Merge commit (preserve history), then
+  watch main CI/React Doctor/Pages and verify the Pages URL.
+- **Next wave (00:37 IST):** React Native Android app after merge;
+  plan first + grill Jo (Expo vs bare, APK vs Play, WebView vs native).

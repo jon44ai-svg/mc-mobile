@@ -40,3 +40,24 @@ chests/furnace/doors/beds/farming, flowing fluids, torch light propagation.
   unverified; WebGL2 fallback path is fully verified. See DECISIONS.md.
 - Not verified: real phone (touch/audio/haptics), Docker/nginx/ngrok deploy
   stack end-to-end, image digests (TODO in compose), GitHub Pages.
+
+## Verification pass M0-M8 (2026-12-18)
+
+- M0 toolchain/CI hardening `7662d8e`; M1 domain+input `4769c39`,`db4a3b4`;
+  M2 renderer/worker/viewmodel `887ebf5`; M3 shell+logo `3cce4ca`;
+  M4 save/storage `aebbc7c`; M5 worldgen `e57bf8b`; M6 audio/PWA SW v2
+  `41542ba`; M7 mobs/survival `7b40648`; M8 integration (this entry).
+- `bun run check`: 220/220 Vitest, 20 files. Build: shell 186.36 kB
+  (64.33 gzip), game 927.51 kB (258.05 gzip), worker 10.62 kB, CSS
+  13.43 kB (3.61 gzip) — informational only.
+- Playwright WebGL desktop/mobile/landscape: 13 passed, 5 skipped.
+- Logo: Jo-approved generated logo on title, favicon, PWA 192/512/maskable,
+  apple-touch; name stays Voxel Sandbox. SW precache v2.
+- Final playable: voxel-sandbox-v3.html (single-file, sync meshing
+  fallback, no PWA) + mc-mobile-dist-v3.zip refreshed for Jo.
+- Deferred: multiplayer, infinite streaming, chests/furnace/doors/beds/
+  farming, flowing fluids, torch light propagation, translucent face
+  sorting, Rust/WASM (triggers unmet), real-device WebGPU/touch/audio
+  verification, Docker/nginx/ngrok end-to-end + image digests.
+- Jo approved 2026-12-18 00:36 IST: auto-merge PR #3 when M8 done and
+  CI + React Doctor 100% green on final head; then verify Pages.
