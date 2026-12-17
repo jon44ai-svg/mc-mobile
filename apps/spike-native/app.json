@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Voxel Spike Native",
+    "slug": "voxel-spike-native",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "scheme": "voxelspikenative",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.jon44ai.voxelsandbox.spikenative",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0b2e3d"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": ["react-native-webgpu"]
+  }
+}
