@@ -48,3 +48,8 @@ requirement changes, append a new entry that supersedes the old one.
   generic/reversible (ports/adapters/seams) so choices can change later.
   Gzip/bundle size is not a priority yet: no bundle budgets as gates, don't
   reject libraries/features solely for size, report sizes for info only.
+- `2026-12-17T23:39+02:00` — Push the toolchain branch
+  (`chore/toolchain-ts-bun-oxc`) and open a PR. This supersedes the earlier
+  no-push instruction for that branch.
+- `2026-12-17T23:39+02:00` — Create GitHub Actions, releases and other
+  CI/CD for mc-mobile, and add react-doctor.

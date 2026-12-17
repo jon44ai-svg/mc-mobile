@@ -269,3 +269,32 @@ Status (decided/open), Who (Jo/Jewel).
 - **Rationale:** Reversibility beats premature size optimization.
 - **Status:** decided
 - **Who:** Jo
+
+## 2026-12-17T23:42+02:00 — CI/CD shape, react-doctor advisory (open choices)
+
+- **Question/Dilemma:** How should GitHub Actions CI, releases, CD and
+  react-doctor be shaped, and should react-doctor gate before React lands?
+- **Options considered:** GitHub Pages CD on main vs release artifacts only
+  (keeping nginx+ngrok private demos); manual `v*` tag releases vs
+  release-please vs changesets vs semantic-release; react-doctor as a CI
+  gate now vs advisory until the TanStack Redact shell lands.
+- **Decision:** Implemented now (research-backed, reversible): CI workflow
+  (check+build and Playwright/Puppeteer browser jobs, SHA-pinned actions,
+  bun version from `packageManager`, frozen lockfile, least-privilege
+  permissions), Dependabot for github-actions + bun, and react-doctor
+  0.9.23 pinned exact as a devDependency with `doctor`/`doctor:full`
+  scripts, `doctor.config.json` (`blocking: none`, supply-chain check off
+  because Dependabot covers it) and an advisory workflow
+  (`blocking: none`, `scope: changed`). Local full scan: 1 warning
+  (`eslint/no-console` in `src/main.ts`), exit 0. Jewel's revised priors
+  awaiting Jo: GitHub Pages CD on main, manual `v*` tag releases (dist zip
+  + checksums + generated notes; release-please rejected for now because a
+  tag it creates with the built-in token would not trigger the
+  asset-building workflow), react-doctor advisory now and a gate later.
+- **Rationale:** Solo-dev game, not a library: version is a human call.
+  React rules only activate when React/Preact is detected, so gating now
+  would gate on framework-agnostic rules only; verify detection on the
+  Redact feature branch before flipping `blocking` to `error`.
+- **Status:** partially decided; CD target, release automation and
+  react-doctor gating await Jo's answer.
+- **Who:** Jewel (research + implementation), Jo (direction, pending answers)
