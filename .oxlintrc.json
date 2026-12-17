@@ -19,7 +19,7 @@
   ],
   "overrides": [
     {
-      "files": ["src/main.ts", "scripts/**"],
+      "files": ["src/main.tsx", "scripts/**"],
       "rules": {
         "no-console": "off"
       }

@@ -1,6 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 
+import { createWorldStore } from './infrastructure/storage/world-store';
 import { createShellDeps, type ShellDeps } from './presentation/react/deps';
 import { createShellRouter } from './presentation/react/router';
 import { pushToast, setFatal } from './presentation/react/stores';
@@ -9,13 +10,9 @@ import { pushToast, setFatal } from './presentation/react/stores';
 import './presentation/react/shell.css';
 
 /**
- * Shell entry point. The integrator switches index.html's script from
- * main.ts to this file and injects the real GameFactory/world store:
- *
- *   const deps = createShellDeps({ gameFactory: createRealGame, worldStore });
- *   mountShell(deps);
- *
- * Until then the default deps use the stub factory (labelled in the UI).
+ * Shell entry point: React shell on TanStack Redact/Router/Store with the
+ * real imperative Game injected behind GamePort and IndexedDB-backed
+ * world storage (localStorage/memory fallback).
  * No StrictMode: Redact renders synchronously and does not double-invoke
  * effects, so StrictMode would only diverge dev (real React) from prod.
  */
@@ -47,4 +44,22 @@ export function mountShell(deps: ShellDeps = createShellDeps()): void {
   createRoot(rootEl).render(<RouterProvider router={router} />);
 }
 
-mountShell();
+const worldStore = createWorldStore();
+mountShell(
+  createShellDeps({
+    // Lazy game chunk: shell/title load without Three.js; game loads on Play.
+    gameFactory: async (args) => {
+      const { createRealGame } = await import('./application/game');
+      return createRealGame(worldStore)(args);
+    },
+    worldStore,
+  }),
+);
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((err: unknown) => {
+      console.warn('service worker registration failed', err);
+    });
+  });
+}

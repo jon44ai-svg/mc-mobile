@@ -1,7 +1,3 @@
-// Type-only (erased at runtime, no second three copy): the legacy
-// synchronous overload below is typed as the old WebGLRenderer so the
-// pre-integration game.ts still compiles. Delete with the shim.
-import type { WebGLRenderer as LegacyWebGLRenderer } from 'three';
 import * as THREE from 'three/webgpu';
 
 /**
@@ -238,43 +234,12 @@ async function createRendererAsync(canvas: HTMLCanvasElement, options: CreateRen
 }
 
 /**
- * Create the renderer. With options: async, returns a RendererHandle
- * (the integrator path). Without options: legacy synchronous shim for
- * the pre-integration game.ts — returns the WebGPURenderer typed as
- * the old WebGLRenderer, with render() no-oped until init resolves.
- * Remove the shim when game.ts goes async.
+ * Create the renderer: async, WebGPU-first with automatic WebGL2
+ * fallback, returns a RendererHandle reporting the real backend.
  */
-export function createRenderer(canvas: HTMLCanvasElement, options: CreateRendererOptions): Promise<RendererHandle>;
-export function createRenderer(canvas: HTMLCanvasElement): LegacyWebGLRenderer;
 export function createRenderer(
   canvas: HTMLCanvasElement,
-  options?: CreateRendererOptions,
-): Promise<RendererHandle> | LegacyWebGLRenderer {
-  if (options !== undefined) return createRendererAsync(canvas, options);
-
-  const search = typeof location !== 'undefined' ? location.search : '';
-  const renderer = new THREE.WebGPURenderer({
-    canvas,
-    antialias: true,
-    powerPreference: 'high-performance',
-    forceWebGL: parseBackendPreference(search) === 'webgl',
-  });
-  renderer.setPixelRatio(initialPixelRatio('auto'));
-  let ready = false;
-  const originalRender = renderer.render.bind(renderer);
-  renderer.render = (scene: THREE.Object3D, camera: THREE.Camera): void => {
-    if (ready) originalRender(scene, camera);
-  };
-  renderer
-    .init()
-    .then(() => {
-      ready = true;
-      return null;
-    })
-    .catch(() => {
-      // Legacy path has no fatal surface; async path reports properly.
-      ready = false;
-      return null;
-    });
-  return renderer as unknown as LegacyWebGLRenderer;
+  options: CreateRendererOptions = {},
+): Promise<RendererHandle> {
+  return createRendererAsync(canvas, options);
 }

@@ -50,6 +50,8 @@ export interface SaveSnapshot {
   readonly timeOfDay: number;
   /** Optional device/world settings captured with the save. */
   readonly settings?: Settings;
+  /** Objective tracker state (opaque to the codec, validated by its owner). */
+  readonly objectives?: unknown;
   /** Diff-style voxel edits: [flat index, block id]. */
   readonly edits?: readonly (readonly [number, number])[];
   /** Full-world RLE+base64url voxel data (see module doc). */
@@ -70,6 +72,7 @@ export interface SnapshotInput {
   readonly hunger: number;
   readonly timeOfDay: number;
   readonly settings?: Settings;
+  readonly objectives?: unknown;
   readonly savedAt?: number;
 }
 
@@ -223,6 +226,7 @@ export function snapshotFromWorld(world: World, input: SnapshotInput): SaveSnaps
     hunger: input.hunger,
     timeOfDay: input.timeOfDay,
     ...(input.settings ? { settings: input.settings } : {}),
+    ...(input.objectives !== undefined ? { objectives: input.objectives } : {}),
     ...(input.savedAt !== undefined ? { savedAt: input.savedAt } : {}),
     dataRle: encodeRle(world.data),
   });
@@ -404,6 +408,7 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
     hunger,
     timeOfDay,
     ...(settings ? { settings } : {}),
+    ...(value['objectives'] !== undefined ? { objectives: value['objectives'] } : {}),
     ...(edits ? { edits } : {}),
     ...(dataRle !== undefined ? { dataRle } : {}),
     ...(savedAt !== undefined ? { savedAt } : {}),
