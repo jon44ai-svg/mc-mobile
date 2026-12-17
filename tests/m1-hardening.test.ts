@@ -108,3 +108,16 @@ test('fly touchdown is not a landing impact', () => {
   expect(player.lastLandingImpact).toBe(0);
   expect(player.onGround).toBe(false);
 });
+
+test('deserialize merges overflow stacks instead of truncating', () => {
+  const inv = Inventory.deserialize(
+    [
+      { itemId: 'block:dirt', count: 10 },
+      { itemId: 'block:stone', count: 5 },
+      { itemId: 'block:dirt', count: 20 },
+    ],
+    2,
+  );
+  expect(inv.count('block:dirt')).toBe(30);
+  expect(inv.count('block:stone')).toBe(5);
+});

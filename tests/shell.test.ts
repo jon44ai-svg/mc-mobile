@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_SETTINGS } from '../src/application/ports';
 import { RECIPES } from '../src/config/items';
+import { encodeSave, snapshotFromWorld } from '../src/domain/save';
+import { World } from '../src/domain/world';
 import { canCraftRecipe, compassLabel, countInInventory, recipeStatus } from '../src/presentation/react/crafting';
 import { createShellDeps } from '../src/presentation/react/deps';
 import { ROUTE_PATHS, createShellRouter } from '../src/presentation/react/router';
@@ -228,7 +230,19 @@ describe('worlds repository + export/import', () => {
     const repo = new WorldsRepository(storage, worldStore);
     const meta = createWorldMeta({ name: 'Gamma', seed: 3, size: 48, preset: 'flat', mode: 'survival' }, 10, 'w3');
     repo.upsert(meta);
-    await worldStore.save('w3', 'blocks!');
+    const saveData = encodeSave(
+      snapshotFromWorld(new World({ sizeX: 48, sizeY: 40, sizeZ: 48 }), {
+        meta,
+        player: { pos: { x: 1, y: 2, z: 3 }, yaw: 0, pitch: 0 },
+        selectedSlot: 0,
+        hotbar: [],
+        inventory: [],
+        health: 20,
+        hunger: 20,
+        timeOfDay: 0.3,
+      }),
+    );
+    await worldStore.save('w3', saveData);
 
     // A fresh repository over the same storage sees the index.
     const repo2 = new WorldsRepository(storage, worldStore);
@@ -238,7 +252,9 @@ describe('worlds repository + export/import', () => {
     const imported = await repo2.importWorld(code, 20);
     expect(imported?.id).not.toBe('w3');
     expect(imported?.name).toContain('imported');
-    expect(await worldStore.load(imported?.id ?? '')).toBe('blocks!');
+    expect(await worldStore.load(imported?.id ?? '')).toBe(saveData);
+    // Corrupt save payload inside an otherwise valid export is rejected.
+    expect(await repo2.importWorld(encodeWorldExport(meta, 'blocks!'))).toBeNull();
 
     await repo2.deleteWorld('w3');
     expect(await worldStore.load('w3')).toBeNull();

@@ -112,6 +112,7 @@ export class Game implements GamePort {
   #hudTimer = 0;
   #autosaveTimer = 0;
   #dirtySave = false;
+  #saveChain: Promise<void> = Promise.resolve();
   readonly #breakSources = new Set<string>();
   readonly #placeSources = new Set<string>();
 
@@ -177,7 +178,11 @@ export class Game implements GamePort {
       const snapshot = text ? decodeSave(text) : null;
       if (snapshot && applySaveToWorld(world, snapshot)) {
         loaded = true;
-        player.pos = { ...snapshot.player.pos };
+        player.pos = {
+          x: Math.min(world.sx - 0.5, Math.max(0.5, snapshot.player.pos.x)),
+          y: Math.min(world.sy + 8, Math.max(1, snapshot.player.pos.y)),
+          z: Math.min(world.sz - 0.5, Math.max(0.5, snapshot.player.pos.z)),
+        };
         player.yaw = snapshot.player.yaw;
         player.pitch = snapshot.player.pitch;
         this.#selectedSlot = snapshot.selectedSlot;
@@ -443,7 +448,14 @@ export class Game implements GamePort {
     this.#resize();
   }
 
-  async saveNow(): Promise<void> {
+  saveNow(): Promise<void> {
+    // Serialize saves: concurrent autosave/pause/quit writes must not
+    // land out of order and resurrect an older snapshot.
+    this.#saveChain = this.#saveChain.then(() => this.#saveOnce());
+    return this.#saveChain;
+  }
+
+  async #saveOnce(): Promise<void> {
     const world = this.#world;
     const player = this.#player;
     if (!world || !player || !this.#started) return;

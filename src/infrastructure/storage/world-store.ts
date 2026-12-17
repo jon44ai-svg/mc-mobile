@@ -130,6 +130,7 @@ export class IndexedDbWorldStore implements IWorldStore {
       request.addEventListener('success', () => resolve(request.result));
       request.addEventListener('error', () => reject(request.error ?? new Error('IndexedDB request failed')));
       tx.addEventListener('error', () => reject(tx.error ?? new Error('IndexedDB transaction failed')));
+      tx.addEventListener('abort', () => reject(tx.error ?? new Error('IndexedDB transaction aborted')));
     });
   }
 
@@ -177,10 +178,11 @@ export class FallbackWorldStore implements IWorldStore {
   }
 
   async save(id: string, data: string): Promise<void> {
-    try {
-      await this.#primary.save(id, data);
-    } catch {
-      await this.#fallback.save(id, data);
+    // Write through to both layers so a later primary outage cannot
+    // resurrect a stale fallback copy. Fail only if both fail.
+    const results = await Promise.allSettled([this.#primary.save(id, data), this.#fallback.save(id, data)]);
+    if (results.every((r) => r.status === 'rejected')) {
+      throw new Error('world store save failed on primary and fallback');
     }
   }
 
@@ -248,7 +250,16 @@ export async function loadMeta(store: IWorldStore, id: string): Promise<WorldMet
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return null;
     const meta = parsed as Partial<WorldMeta>;
-    if (typeof meta.id !== 'string' || typeof meta.name !== 'string' || typeof meta.seed !== 'number') return null;
+    if (
+      typeof meta.id !== 'string' ||
+      typeof meta.name !== 'string' ||
+      typeof meta.seed !== 'number' ||
+      !Number.isFinite(meta.seed) ||
+      typeof meta.size !== 'number' ||
+      typeof meta.updatedAt !== 'number' ||
+      !Number.isFinite(meta.updatedAt)
+    )
+      return null;
     return meta as WorldMeta;
   } catch {
     return null;

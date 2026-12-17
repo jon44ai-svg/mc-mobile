@@ -114,7 +114,7 @@ export class Inventory {
   static deserialize(data: unknown, capacity = 36): Inventory {
     const inv = new Inventory(capacity);
     if (!Array.isArray(data)) return inv;
-    data.slice(0, capacity).forEach((entry, i) => {
+    data.forEach((entry, i) => {
       if (entry && typeof entry === 'object') {
         const e = entry as Record<string, unknown>;
         const def = typeof e['itemId'] === 'string' ? itemDef(e['itemId']) : undefined;
@@ -125,11 +125,17 @@ export class Inventory {
             typeof e['durability'] === 'number' && Number.isFinite(e['durability']) && Number.isFinite(def.durability)
               ? Math.min(def.durability, Math.max(1, Math.floor(e['durability'])))
               : undefined;
-          inv.slots[i] = {
-            itemId: e['itemId'],
-            count,
-            ...(durability !== undefined ? { durability } : {}),
-          };
+          if (i < capacity) {
+            inv.slots[i] = {
+              itemId: e['itemId'],
+              count,
+              ...(durability !== undefined ? { durability } : {}),
+            };
+          } else if (durability === undefined) {
+            // Overflow stacks from larger/older saves merge into free
+            // space instead of being silently truncated.
+            inv.add(e['itemId'], count);
+          }
         }
       }
     });

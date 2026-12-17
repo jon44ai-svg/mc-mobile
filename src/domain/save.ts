@@ -360,7 +360,7 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
 
   const inventoryRaw = value['inventory'];
   const inventoryLength = Array.isArray(inventoryRaw) && inventoryRaw.length > 0 ? inventoryRaw.length : 36;
-  const inventory = Inventory.deserialize(inventoryRaw, Math.min(inventoryLength, 256)).serialize();
+  const inventory = Inventory.deserialize(inventoryRaw, Math.min(inventoryLength, 36)).serialize();
 
   const health = clamp(finiteNumber(value['health']) ?? 20, 0, 20);
   const hunger = clamp(finiteNumber(value['hunger']) ?? 20, 0, 20);

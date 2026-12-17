@@ -1,5 +1,6 @@
 import type { WorldMeta, WorldPreset } from '../../application/ports';
 import type { GameMode, IWorldStore } from '../../domain/contracts';
+import { decodeSave } from '../../domain/save';
 import type { KeyValueStorage } from '../settings-store';
 
 /**
@@ -249,7 +250,10 @@ export class WorldsRepository {
     const meta: WorldMeta = existing.has(decoded.meta.id)
       ? { ...decoded.meta, id: newWorldId(now), name: `${decoded.meta.name} (imported)`, updatedAt: now }
       : { ...decoded.meta, updatedAt: now };
-    if (decoded.data !== null) await this.#worldStore.save(meta.id, decoded.data);
+    if (decoded.data !== null) {
+      if (!decodeSave(decoded.data)) return null; // corrupt payload: reject import
+      await this.#worldStore.save(meta.id, decoded.data);
+    }
     this.upsert(meta);
     return meta;
   }
