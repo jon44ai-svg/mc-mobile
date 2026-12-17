@@ -191,6 +191,13 @@ export class Game implements GamePort {
         this.#vitals = new Vitals(snapshot.health, snapshot.hunger);
         this.#clock.setTime(snapshot.timeOfDay);
         if (snapshot.objectives !== undefined) this.#objectives.restore(snapshot.objectives);
+        // Restore settings captured with the save (already sanitized by the
+        // codec) before renderer/audio are built from them, and let the
+        // shell adopt them so its settings UI/store agree with the game.
+        if (snapshot.settings) {
+          this.#settings = snapshot.settings;
+          callbacks.onSettingsRestored?.(snapshot.settings);
+        }
         if (player.embedded && !player.depenetrate()) this.#respawn(false);
       }
     } catch {

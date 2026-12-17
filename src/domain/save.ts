@@ -1,4 +1,4 @@
-import type { Settings, WorldMeta, WorldPreset } from '../application/ports';
+import { sanitizeSettings, type Settings, type WorldMeta, type WorldPreset } from '../application/ports';
 import { isKnownBlockId } from '../config/blocks';
 import { itemDef } from '../config/items';
 import type { GameMode } from './contracts';
@@ -179,8 +179,20 @@ export function decodeRle(text: string, expectedLength?: number): Uint8Array | n
 
 // --- snapshot build / apply --------------------------------------------------
 
-function checksumOf(snapshot: Omit<SaveSnapshot, 'checksum'>): string {
-  const text = JSON.stringify([
+function fnv1a(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Checksum over every payload field, settings/objectives/savedAt included
+ * (they used to be tamper-invisible). `legacy` reproduces the pre-2026-12-18
+ * field list so saves written before the widening still verify; they are
+ * re-encoded with the full checksum on next save.
+ */
+function checksumOf(snapshot: Omit<SaveSnapshot, 'checksum'>, legacy = false): string {
+  const fields: unknown[] = [
     snapshot.version,
     snapshot.meta,
     snapshot.player,
@@ -192,10 +204,15 @@ function checksumOf(snapshot: Omit<SaveSnapshot, 'checksum'>): string {
     snapshot.timeOfDay,
     snapshot.edits ?? null,
     snapshot.dataRle ?? null,
-  ]);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, '0');
+  ];
+  if (!legacy) fields.push(snapshot.settings ?? null, snapshot.objectives ?? null, snapshot.savedAt ?? null);
+  let text: string;
+  try {
+    text = JSON.stringify(fields);
+  } catch {
+    text = 'unserializable-payload';
+  }
+  return fnv1a(text);
 }
 
 function withChecksum(snapshot: Omit<SaveSnapshot, 'checksum'>): SaveSnapshot {
@@ -390,7 +407,7 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
   }
   if (dataRle === undefined && edits === undefined) return null;
 
-  const settings = isRecord(value['settings']) ? (value['settings'] as unknown as Settings) : undefined;
+  const settings = isRecord(value['settings']) ? sanitizeSettings(value['settings']) : undefined;
   const savedAt = finiteNumber(value['savedAt']) ?? undefined;
 
   const snapshot: Omit<SaveSnapshot, 'checksum'> = {
@@ -416,7 +433,8 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
 
   const checksum = value['checksum'];
   if (checksum !== undefined) {
-    if (typeof checksum !== 'string' || checksum !== checksumOf(snapshot)) return null;
+    if (typeof checksum !== 'string') return null;
+    if (checksum !== checksumOf(snapshot) && checksum !== checksumOf(snapshot, true)) return null;
     return { ...snapshot, checksum };
   }
   return snapshot;

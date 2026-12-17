@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 
+import { DEFAULT_SETTINGS } from '../src/application/ports';
 import { BLOCK, isSolidBlock } from '../src/config/blocks';
 import { MobSystem } from '../src/domain/entities';
 import { Rng } from '../src/domain/rng';
+import { decodeSave, encodeSave, snapshotFromWorld } from '../src/domain/save';
 import { TerrainGenerator, minimumDiamondOre } from '../src/domain/terrain/terrain-generator';
 import { World } from '../src/domain/world';
 
@@ -126,5 +128,96 @@ describe('diamond availability + flat progression (worldgen)', () => {
       expect(count(BLOCK.ironOre)).toBeGreaterThan(0);
       expect(count(BLOCK.diamondOre)).toBeGreaterThanOrEqual(6);
     }
+  });
+});
+
+describe('settings restore + checksum coverage', () => {
+  function fixture() {
+    const world = new World({ sizeX: 48, sizeY: 40, sizeZ: 48 });
+    world.set(1, 12, 1, BLOCK.grass);
+    const settings = { ...DEFAULT_SETTINGS, fov: 90, muted: true, quality: 'low' as const };
+    const snapshot = snapshotFromWorld(world, {
+      meta: {
+        id: 'w-settings',
+        name: 'Settings',
+        seed: 1,
+        size: 48,
+        preset: 'normal',
+        mode: 'creative',
+        createdAt: 1,
+        updatedAt: 2,
+      },
+      player: { pos: { x: 1, y: 13, z: 1 }, yaw: 0, pitch: 0 },
+      selectedSlot: 0,
+      hotbar: [],
+      inventory: [],
+      health: 20,
+      hunger: 20,
+      timeOfDay: 0.3,
+      settings,
+      objectives: { done: ['break'] },
+      savedAt: 12345,
+    });
+    return { snapshot, settings };
+  }
+
+  test('snapshot settings round-trip (the restore source)', () => {
+    const { snapshot, settings } = fixture();
+    expect(decodeSave(encodeSave(snapshot))?.settings).toEqual(settings);
+  });
+
+  test('junk/partial settings in a save are sanitized, not cast', () => {
+    const { snapshot } = fixture();
+    const parsed = JSON.parse(encodeSave(snapshot)) as Record<string, unknown>;
+    const { checksum: _c, ...rest } = parsed;
+    const decoded = decodeSave(
+      JSON.stringify({ ...rest, settings: { fov: 9999, muted: 'yes', quality: 'ultra', backend: 'webgl' } }),
+    );
+    expect(decoded?.settings?.fov).toBe(110);
+    expect(decoded?.settings?.muted).toBe(DEFAULT_SETTINGS.muted);
+    expect(decoded?.settings?.quality).toBe(DEFAULT_SETTINGS.quality);
+    expect(decoded?.settings?.backend).toBe('webgl');
+    expect(decoded?.settings?.sensitivity).toBe(DEFAULT_SETTINGS.sensitivity);
+  });
+
+  test('checksum now covers settings, objectives and savedAt', () => {
+    const { snapshot } = fixture();
+    const parsed = JSON.parse(encodeSave(snapshot)) as Record<string, unknown>;
+    const tamperSettings = {
+      ...parsed,
+      settings: { ...(parsed['settings'] as object), fov: 51 },
+    };
+    expect(decodeSave(JSON.stringify(tamperSettings))).toBeNull();
+    expect(decodeSave(JSON.stringify({ ...parsed, objectives: { done: [] } }))).toBeNull();
+    expect(decodeSave(JSON.stringify({ ...parsed, savedAt: 999 }))).toBeNull();
+  });
+
+  test('legacy-checksum saves still load and upgrade on re-encode', () => {
+    const { snapshot } = fixture();
+    const parsed = JSON.parse(encodeSave(snapshot)) as Record<string, unknown>;
+    // Reproduce the pre-widening checksum (settings/objectives/savedAt excluded).
+    const legacyText = JSON.stringify([
+      parsed['version'],
+      parsed['meta'],
+      parsed['player'],
+      parsed['selectedSlot'],
+      parsed['hotbar'],
+      parsed['inventory'],
+      parsed['health'],
+      parsed['hunger'],
+      parsed['timeOfDay'],
+      parsed['edits'] ?? null,
+      parsed['dataRle'] ?? null,
+    ]);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < legacyText.length; i++) h = Math.imul(h ^ legacyText.charCodeAt(i), 0x01000193);
+    const legacy = { ...parsed, checksum: (h >>> 0).toString(16).padStart(8, '0') };
+    const decoded = decodeSave(JSON.stringify(legacy));
+    expect(decoded?.settings?.fov).toBe(90);
+    // Re-encoding upgrades: now settings tampering is caught.
+    const upgraded = JSON.parse(encodeSave(decoded as NonNullable<typeof decoded>)) as Record<string, unknown>;
+    expect(
+      decodeSave(JSON.stringify({ ...upgraded, settings: { ...(upgraded['settings'] as object), fov: 51 } })),
+    ).toBeNull();
   });
 });
