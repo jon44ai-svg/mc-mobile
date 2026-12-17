@@ -11,7 +11,7 @@ import { ObjectiveTracker } from '../domain/objectives';
 import { Player } from '../domain/player';
 import { raycastVoxel, type RaycastHit } from '../domain/raycast';
 import { Rng } from '../domain/rng';
-import { applySaveToWorld, decodeSave, encodeSave, snapshotFromWorld } from '../domain/save';
+import { applySaveToWorld, decodeSave, encodeSave, restoredDeadState, snapshotFromWorld } from '../domain/save';
 import { TerrainGenerator } from '../domain/terrain/terrain-generator';
 import { Vitals } from '../domain/vitals';
 import { World } from '../domain/world';
@@ -189,9 +189,12 @@ export class Game implements GamePort {
         this.#hotbar = [...snapshot.hotbar];
         this.#inventory = Inventory.deserialize(snapshot.inventory, 36);
         this.#vitals = new Vitals(snapshot.health, snapshot.hunger);
+        // Death survives quit/reload: restore the death screen (Respawn /
+        // Save & quit) instead of a zero-health player who can walk around.
+        this.#dead = restoredDeadState(snapshot, meta.mode);
         this.#clock.setTime(snapshot.timeOfDay);
         if (snapshot.objectives !== undefined) this.#objectives.restore(snapshot.objectives);
-        if (player.embedded && !player.depenetrate()) this.#respawn(false);
+        if (!this.#dead && player.embedded && !player.depenetrate()) this.#respawn(false);
       }
     } catch {
       loaded = false; // corrupt/unavailable save: fresh generated world
@@ -467,6 +470,7 @@ export class Game implements GamePort {
       inventory: this.#inventory.serialize(),
       health: this.#vitals.health,
       hunger: this.#vitals.hunger,
+      dead: this.#dead,
       timeOfDay: this.#clock.time,
       settings: this.#settings,
       objectives: this.#objectives.serialize(),
@@ -505,6 +509,7 @@ export class Game implements GamePort {
     player.pitch = -0.15;
     this.#vitals.reset();
     this.#dead = false;
+    this.#dirtySave = true; // persist the resurrection, not just the death
     if (announce) this.#emit({ type: 'respawned' });
     this.#emitHud(true);
   }

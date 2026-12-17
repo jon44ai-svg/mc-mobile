@@ -215,7 +215,8 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         await game.start();
         if (cancelled) return;
         setLoading(false);
-        setPhase(deps.session, 'playing', meta.id);
+        // A restored death state must not be overwritten as 'playing'.
+        setPhase(deps.session, game.hud.dead ? 'dead' : 'playing', meta.id);
         const touched: WorldMeta = { ...meta, updatedAt: Date.now() };
         deps.worlds.upsert(touched);
         upsertWorld(deps.session, touched);
