@@ -288,9 +288,9 @@ Status (decided/open), Who (Jo/Jewel).
   (`blocking: none`, `scope: changed`). Local full scan: 1 warning
   (`eslint/no-console` in `src/main.ts`), exit 0. Jewel's revised priors
   awaiting Jo: GitHub Pages CD on main, manual `v*` tag releases (dist zip
-  + checksums + generated notes; release-please rejected for now because a
-  tag it creates with the built-in token would not trigger the
-  asset-building workflow), react-doctor advisory now and a gate later.
+  - checksums + generated notes; release-please rejected for now because a
+    tag it creates with the built-in token would not trigger the
+    asset-building workflow), react-doctor advisory now and a gate later.
 - **Rationale:** Solo-dev game, not a library: version is a human call.
   React rules only activate when React/Preact is detected, so gating now
   would gate on framework-agnostic rules only; verify detection on the
@@ -298,3 +298,23 @@ Status (decided/open), Who (Jo/Jewel).
 - **Status:** partially decided; CD target, release automation and
   react-doctor gating await Jo's answer.
 - **Who:** Jewel (research + implementation), Jo (direction, pending answers)
+
+## 2026-12-17T23:44+02:00 — CI/CD choices approved; react-doctor x Redact
+
+- **Question/Dilemma:** Open choices in the entry above, plus how
+  react-doctor connects to TanStack Redact.
+- **Decision:** Jo: "Y" to all priors. GitHub Pages CD on main, manual
+  `v*` tag releases with dist zip + checksums + generated notes, and
+  react-doctor advisory now with a gate later. For point 3 Jo asked to
+  research how react-doctor connects with Redact before gating.
+- **Research so far:** Jo's feature branch declares real `react` and
+  `react-dom` 19.3.1 alongside `@tanstack/redact` 0.3.1 (exact pinned, no
+  npm aliases or overrides); the swap to Redact happens only through the
+  Vite plugin aliasing, and app code imports canonical `react` /
+  `react-dom/client` specifiers. React-doctor detection should therefore
+  fire normally on that branch. Empirical verification (planted React rule
+  violation in a Redact project) and react-doctor detection-source review
+  are still running; gating stays off until they report.
+- **Status:** decided (CD, releases, advisory); react-doctor gating pending
+  research results.
+- **Who:** Jo (decision), Jewel (research)
