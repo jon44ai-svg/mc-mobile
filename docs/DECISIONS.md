@@ -289,3 +289,19 @@ Status (decided/open), Who (Jo/Jewel).
 - **Rationale:** Playable, verified increments beat unverifiable breadth.
 - **Status:** decided
 - **Who:** Jewel (coordinator), Jo (scope)
+
+## 2026-12-17T23:46+02:00 — Time tracking + live kanban
+
+- **Question/Dilemma:** How to estimate/track task durations and status?
+- **Options considered:** Ad-hoc estimates; pre-registered predictions with
+  Bayesian updating + live kanban.
+- **Decision:** Jo: pre-register hypothesis + predicted median/p10/p90 before
+  each task; record actual wall/active; explain variance + improvement;
+  log(actual/predicted) ~ Normal(mu,sigma), prior mu0=0 kappa0=2, posterior
+  multiplier exp(mu) per task class; retroactive estimates flagged weight
+  0.5. Live kanban space `mc-mobile-kanban` updated on every status/field
+  change; `docs/TIME-TRACKING.md` append-only sync source until kanban
+  actions are confirmed. Tracking batches at milestones, never blocks work.
+- **Rationale:** Scientific-method estimation improves with data.
+- **Status:** decided
+- **Who:** Jo
