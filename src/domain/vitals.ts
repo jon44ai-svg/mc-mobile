@@ -8,8 +8,8 @@ export class Vitals {
   #regenTimer = 0;
 
   constructor(health = 20, hunger = 20) {
-    this.health = Math.max(0, Math.min(this.maxHealth, health));
-    this.hunger = Math.max(0, Math.min(this.maxHunger, hunger));
+    this.health = Number.isFinite(health) ? Math.max(0, Math.min(this.maxHealth, health)) : this.maxHealth;
+    this.hunger = Number.isFinite(hunger) ? Math.max(0, Math.min(this.maxHunger, hunger)) : this.maxHunger;
   }
 
   get dead(): boolean {
@@ -17,25 +17,26 @@ export class Vitals {
   }
 
   damage(amount: number): number {
-    if (amount <= 0 || this.dead) return 0;
+    if (!Number.isFinite(amount) || amount <= 0 || this.dead) return 0;
     const dealt = Math.min(this.health, amount);
     this.health -= dealt;
     return dealt;
   }
 
   heal(amount: number): void {
-    if (!this.dead) this.health = Math.min(this.maxHealth, this.health + amount);
+    if (!this.dead && Number.isFinite(amount) && amount > 0)
+      this.health = Math.min(this.maxHealth, this.health + amount);
   }
 
   eat(food: number): boolean {
-    if (food <= 0 || this.hunger >= this.maxHunger) return false;
+    if (!Number.isFinite(food) || food <= 0 || this.hunger >= this.maxHunger) return false;
     this.hunger = Math.min(this.maxHunger, this.hunger + food);
     return true;
   }
 
   /** Fall damage from landing impact speed (blocks/sec downward). */
   static fallDamage(impactSpeed: number): number {
-    if (impactSpeed <= 12) return 0;
+    if (!Number.isFinite(impactSpeed) || impactSpeed <= 12) return 0;
     return Math.floor((impactSpeed - 12) * 0.9);
   }
 
@@ -44,7 +45,8 @@ export class Vitals {
    * Returns damage dealt this tick by starvation.
    */
   tick(dt: number, exertion: number): number {
-    if (this.dead || dt <= 0) return 0;
+    if (this.dead || !Number.isFinite(dt) || dt <= 0) return 0;
+    exertion = Number.isFinite(exertion) ? Math.max(0, Math.min(1, exertion)) : 0;
     this.#hungerTimer += dt * (0.35 + exertion);
     if (this.#hungerTimer >= 45) {
       this.#hungerTimer = 0;
