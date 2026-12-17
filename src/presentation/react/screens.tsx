@@ -141,8 +141,13 @@ export function WorldsScreen(): ReactNode {
   };
 
   const exportWorld = async (meta: WorldMeta): Promise<void> => {
-    setTransferCode(await deps.worlds.exportWorld(meta));
-    pushToast(deps.toasts, `Export code for ${meta.name} is in the box below — copy it somewhere safe.`);
+    try {
+      setTransferCode(await deps.worlds.exportWorld(meta));
+      pushToast(deps.toasts, `Export code for ${meta.name} is in the box below — copy it somewhere safe.`);
+    } catch (error) {
+      pushToast(deps.toasts, error instanceof Error ? error.message : 'Export failed.', 'error', 8000);
+      await refreshRecoveries(worlds);
+    }
   };
 
   const importWorld = async (): Promise<void> => {

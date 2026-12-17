@@ -14,7 +14,13 @@ import {
 } from '../src/domain/save';
 import { TerrainGenerator, minimumDiamondOre } from '../src/domain/terrain/terrain-generator';
 import { World } from '../src/domain/world';
-import { MemoryWorldStore, WorldsRepository, createWorldMeta } from '../src/presentation/react/worlds';
+import {
+  MemoryWorldStore,
+  WorldsRepository,
+  createWorldMeta,
+  encodeWorldExport,
+  parseWorldImport,
+} from '../src/presentation/react/worlds';
 
 /**
  * Wave-2 residuals group A regression tests (2026-12-18):
@@ -309,5 +315,86 @@ describe('save classification + quarantine (never conflate invalid with absent)'
     const inspected = await repo.inspectWorldSave(meta);
     expect(inspected.classification.status).toBe('ok');
     expect(inspected.hasQuarantine).toBe(false);
+  });
+});
+
+describe('export format unification (canonical VOXEL1., legacy import)', () => {
+  const meta = createWorldMeta({ name: 'X', seed: 9, size: 48, preset: 'normal', mode: 'survival' }, 10, 'wx');
+  const playedText = () => {
+    const world = new World({ sizeX: 48, sizeY: 40, sizeZ: 48 });
+    world.set(3, 12, 3, BLOCK.brick);
+    return encodeSave(
+      snapshotFromWorld(world, {
+        meta,
+        player: { pos: { x: 3.5, y: 13, z: 3.5 }, yaw: 1, pitch: 0 },
+        selectedSlot: 1,
+        hotbar: [],
+        inventory: [{ itemId: 'apple', count: 2 }],
+        health: 18,
+        hunger: 15,
+        timeOfDay: 0.4,
+      }),
+    );
+  };
+
+  test('export is always VOXEL1. and round-trips voxels/meta; legacy shapes still import', async () => {
+    const store = new MemoryWorldStore();
+    const repo = new WorldsRepository(null, store);
+    repo.upsert(meta);
+    await store.save(meta.id, playedText());
+
+    const code = await repo.exportWorld(meta);
+    expect(code.startsWith('VOXEL1.')).toBe(true);
+    const parsed = parseWorldImport(code);
+    expect(parsed?.meta).toEqual(meta);
+    expect(parsed?.snapshot?.health).toBe(18);
+
+    // Legacy shell wrapper and raw stored-save JSON import to the same world.
+    for (const legacyCode of [encodeWorldExport(meta, playedText()), playedText()]) {
+      const fresh = new WorldsRepository(null, new MemoryWorldStore());
+      const imported = await fresh.importWorld(legacyCode, 99);
+      expect(imported?.id).toBe('wx');
+      const stored = decodeSave((await fresh.worldStore.load('wx')) ?? '');
+      expect(stored?.meta.id).toBe('wx');
+      expect(stored?.dataRle).toBe(parsed?.snapshot?.dataRle);
+    }
+    // Legacy meta-only wrapper (never played) imports without a save.
+    const metaOnly = new WorldsRepository(null, new MemoryWorldStore());
+    expect((await metaOnly.importWorld(encodeWorldExport(meta, null), 99))?.id).toBe('wx');
+    expect(await metaOnly.worldStore.load('wx')).toBeNull();
+  });
+
+  test('never-played world exports canonical edits-only code that imports', async () => {
+    const repo = new WorldsRepository(null, new MemoryWorldStore());
+    repo.upsert(meta);
+    const code = await repo.exportWorld(meta);
+    expect(code.startsWith('VOXEL1.')).toBe(true);
+    const fresh = new WorldsRepository(null, new MemoryWorldStore());
+    expect((await fresh.importWorld(code, 99))?.name).toBe('X');
+    expect(decodeSave((await fresh.worldStore.load('wx')) ?? '')?.edits).toEqual([]);
+  });
+
+  test('corrupt / oversized / size-mismatched imports are rejected whole', async () => {
+    const repo = new WorldsRepository(null, new MemoryWorldStore());
+    expect(await repo.importWorld('VOXEL1.!!!')).toBeNull();
+    expect(await repo.importWorld(encodeWorldExport(meta, 'blocks!'))).toBeNull();
+    expect(await repo.importWorld('x'.repeat(MAX_SAVE_CHARS + 1))).toBeNull();
+    expect(parseWorldImport(`VOXEL1.${'A'.repeat(MAX_SAVE_CHARS)}`)).toBeNull();
+    // Snapshot voxels for 48 but meta claims 72: reject, do not coerce.
+    const mismatched = JSON.parse(playedText()) as Record<string, unknown>;
+    const { checksum: _c, ...rest } = mismatched;
+    const bad = JSON.stringify({ ...rest, meta: { ...(rest['meta'] as object), size: 72 } });
+    expect(await repo.importWorld(bad)).toBeNull();
+    expect(repo.listWorlds()).toEqual([]);
+  });
+
+  test('exporting a corrupt save quarantines and throws instead of exporting empty', async () => {
+    const store = new MemoryWorldStore();
+    const repo = new WorldsRepository(null, store);
+    repo.upsert(meta);
+    await store.save(meta.id, '{corrupt');
+    await expect(repo.exportWorld(meta)).rejects.toThrow(/quarantined/);
+    expect(await store.load(meta.id)).toBe('{corrupt');
+    expect(await repo.exportQuarantinedWorld(meta)).toBe('{corrupt');
   });
 });

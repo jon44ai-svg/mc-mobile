@@ -2,14 +2,19 @@ import type { WorldMeta, WorldPreset } from '../../application/ports';
 import { CONFIG } from '../../config/config';
 import type { GameMode, IWorldStore } from '../../domain/contracts';
 import {
+  MAX_SAVE_CHARS,
   classifySave,
   decodeSave,
   deleteQuarantinedSave,
   discardSaveForFreshStart,
+  encodeSave,
+  exportCode,
+  importCode,
   loadQuarantinedSave,
   quarantineKey,
   quarantineSave,
   type SaveClassification,
+  type SaveSnapshot,
 } from '../../domain/save';
 import type { KeyValueStorage } from '../settings-store';
 
@@ -19,8 +24,14 @@ import type { KeyValueStorage } from '../settings-store';
  * Split of ownership: world *metadata* (the list the shell renders) lives in
  * a small versioned localStorage index; world *save data* lives behind the
  * IWorldStore port (localStorage adapter below until the storage adapter
- * lands, then IndexedDB — the shell does not care). Export codes bundle
- * meta + save data so a world can move between devices by copy/paste.
+ * lands, then IndexedDB — the shell does not care).
+ *
+ * Export format (unified 2026-12-18): the canonical world code is the
+ * domain `VOXEL1.` code (exportCode) for every export, including
+ * never-played worlds (an edits-only snapshot). Import additionally
+ * accepts the two legacy shapes — the shell JSON wrapper
+ * ({kind:'voxel-sandbox-world',meta,data}) and a raw stored-save JSON —
+ * so old codes keep working, but nothing new is written in those shapes.
  */
 
 export const WORLDS_INDEX_KEY = 'voxel-sandbox:worlds-index';
@@ -91,6 +102,7 @@ export function sanitizeWorldMeta(raw: unknown): WorldMeta | null {
   );
 }
 
+/** Legacy shell export wrapper. Import-only; new exports are VOXEL1. codes. */
 export interface WorldExport {
   readonly kind: 'voxel-sandbox-world';
   readonly version: 1;
@@ -118,6 +130,54 @@ export function decodeWorldExport(code: string): WorldExport | null {
   } catch {
     return null;
   }
+}
+
+export interface ParsedWorldImport {
+  readonly meta: WorldMeta;
+  /** Null only for a legacy meta-only export (world never played). */
+  readonly snapshot: SaveSnapshot | null;
+}
+
+function checkedMeta(meta: WorldMeta): WorldMeta | null {
+  const clean = sanitizeWorldMeta(meta);
+  // sanitizeWorldMeta coerces unsupported sizes to 48; an import whose size
+  // had to be coerced would not match its voxel data, so reject instead.
+  if (!clean || clean.size !== meta.size) return null;
+  return { ...clean, createdAt: meta.createdAt, updatedAt: meta.updatedAt };
+}
+
+function checkedSnapshot(meta: WorldMeta, snapshot: SaveSnapshot): ParsedWorldImport | null {
+  if (snapshot.meta.size !== meta.size) return null;
+  const classification = classifySave(encodeSave(snapshot), { size: meta.size, sizeY: CONFIG.world.sizeY });
+  return classification.status === 'ok' ? { meta, snapshot } : null;
+}
+
+/**
+ * Parse any accepted world-import shape: canonical VOXEL1. code, legacy
+ * shell JSON wrapper, or raw stored-save JSON. Null on corruption,
+ * size mismatch, or input over the size cap — never a partial import.
+ */
+export function parseWorldImport(code: string): ParsedWorldImport | null {
+  if (code.length > MAX_SAVE_CHARS) return null;
+  const trimmed = code.trim();
+  if (trimmed.replace(/\s+/g, '').startsWith('VOXEL1.')) {
+    const snapshot = importCode(trimmed);
+    if (!snapshot) return null;
+    const meta = checkedMeta(snapshot.meta);
+    return meta ? checkedSnapshot(meta, snapshot) : null;
+  }
+  const legacy = decodeWorldExport(trimmed);
+  if (legacy) {
+    const meta = checkedMeta(legacy.meta);
+    if (!meta) return null;
+    if (legacy.data === null) return { meta, snapshot: null };
+    const snapshot = decodeSave(legacy.data);
+    return snapshot ? checkedSnapshot(meta, snapshot) : null;
+  }
+  const snapshot = decodeSave(trimmed);
+  if (!snapshot) return null;
+  const meta = checkedMeta(snapshot.meta);
+  return meta ? checkedSnapshot(meta, snapshot) : null;
 }
 
 /** Default IWorldStore: one localStorage entry per world save. */
@@ -288,22 +348,61 @@ export class WorldsRepository {
     });
   }
 
+  /**
+   * Canonical VOXEL1. export code. A never-played world exports as an
+   * edits-only snapshot (regenerated baseline on import). A present but
+   * unloadable save is quarantined and reported, never silently exported
+   * as an empty world.
+   */
   async exportWorld(meta: WorldMeta): Promise<string> {
     const data = await this.#worldStore.load(meta.id);
-    return encodeWorldExport(meta, data);
+    if (data === null) {
+      const snapshot: SaveSnapshot = {
+        version: 1,
+        meta,
+        player: { pos: { x: meta.size / 2, y: 20, z: meta.size / 2 }, yaw: 0.7, pitch: 0 },
+        selectedSlot: 0,
+        hotbar: Array.from({ length: 9 }, () => null),
+        inventory: Array.from({ length: 36 }, () => null),
+        health: 20,
+        hunger: 20,
+        timeOfDay: 0.32,
+        edits: [],
+      };
+      return exportCode(snapshot);
+    }
+    const classification = classifySave(data, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
+    if (classification.status !== 'ok') {
+      if (classification.status === 'invalid') {
+        try {
+          await quarantineSave(this.#worldStore, meta.id, data);
+        } catch {
+          /* best-effort */
+        }
+        throw new Error(
+          `This world's save could not be loaded (${classification.reason}) and was quarantined instead of exported.`,
+        );
+      }
+      throw new Error("This world's save could not be read.");
+    }
+    // Shell meta is authoritative for name/timestamps.
+    return exportCode({ ...classification.snapshot, meta });
   }
 
-  /** Import an export code; on id collision the copy gets a fresh id. */
+  /**
+   * Import a world code (canonical or legacy; see parseWorldImport).
+   * On id collision the copy gets a fresh id and the stored snapshot is
+   * re-encoded under the final meta, so meta and save never disagree.
+   */
   async importWorld(code: string, now: number = Date.now()): Promise<WorldMeta | null> {
-    const decoded = decodeWorldExport(code);
-    if (!decoded) return null;
+    const parsed = parseWorldImport(code);
+    if (!parsed) return null;
     const existing = new Set(this.listWorlds().map((w) => w.id));
-    const meta: WorldMeta = existing.has(decoded.meta.id)
-      ? { ...decoded.meta, id: newWorldId(now), name: `${decoded.meta.name} (imported)`, updatedAt: now }
-      : { ...decoded.meta, updatedAt: now };
-    if (decoded.data !== null) {
-      if (!decodeSave(decoded.data)) return null; // corrupt payload: reject import
-      await this.#worldStore.save(meta.id, decoded.data);
+    const meta: WorldMeta = existing.has(parsed.meta.id)
+      ? { ...parsed.meta, id: newWorldId(now), name: `${parsed.meta.name} (imported)`, updatedAt: now }
+      : { ...parsed.meta, updatedAt: now };
+    if (parsed.snapshot) {
+      await this.#worldStore.save(meta.id, encodeSave({ ...parsed.snapshot, meta }));
     }
     this.upsert(meta);
     return meta;
