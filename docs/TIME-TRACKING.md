@@ -41,3 +41,15 @@ coordinator predictions remain far too pessimistic across classes, not just
 parallel work. Future predictions should use the kanban `predict` action.
 Kanban `mc-mobile-kanban` actions confirmed available; statuses synced at
 this milestone (workstreams done, integration done).
+
+Spike B (native WebGPU app code + CI workflow), 2026-12-18: predicted
+median ~120m (kanban `spike-native-webgpu`, pre-registered 00:50 IST
+for build + on-device test). App code + workflow + docs written
+01:07-01:12 IST (~5m wall, single agent; version research overlapped
+with the parent's verified facts). Remaining predicted time is CI
+native compile iterations + Jo's on-device checklist, which is where
+the variance lives; actuals to be recorded after the APK runs.
+Local evidence: bun install ok (470 pkgs), tsc strict clean,
+bun test 8/8 (mesher/atlas/world), 9,177 quads for the 3x3 world,
+desktop meshing ~14-28ms total after warm-up (Hermes number comes
+from the on-device overlay).

@@ -540,3 +540,40 @@ Status (decided/open), Who (Jo/Jewel).
   watch main CI/React Doctor/Pages and verify the Pages URL.
 - **Next wave (00:37 IST):** React Native Android app after merge;
   plan first + grill Jo (Expo vs bare, APK vs Play, WebView vs native).
+
+## 2026-12-18T01:07+02:00 — Spike B (native WebGPU) go/no-go criteria
+
+- **Decision:** Jo: "Spike both on my phone first" (00:50 IST). Spike B
+  is the native path: Expo + react-native-webgpu (Dawn) + three
+  WebGPURenderer/TSL, throwaway app in `apps/spike-native/`, package
+  `com.jon44ai.voxelsandbox.spikenative` (spike-only name; the real
+  package name + signing key remain separate irreversible picks).
+- **Pre-registered go criteria (written before building):** installs
+  and launches on Jo's realme RMX3741; Dawn device created; 3x3 voxel
+  chunks (16^3 each) render with procedural atlas + per-vertex AO +
+  day tint; touch-drag orbit works; fps/frame-time overlay updates;
+  Hermes meshing timing shown; rotate + background/resume without
+  crash. Device failure must show an error screen with the exact
+  message (evidence), never a silent black screen.
+- **Pins (exact, npm + expo/bundledNativeModules.json, 2026-12-18):**
+  expo 58.1.4 (SDK 58), react-native 0.88.2, react 19.3.0,
+  react-native-webgpu 0.28.0 (Dawn chrome-m158, minSdk 26 via config
+  plugin), reanimated 4.7.1 + worklets 0.13.3 (SDK 58 pins, peers of
+  react-native-webgpu), three/@types/three 0.187.0,
+  babel-preset-expo 58.0.31, fast-text-encoding 1.0.6 (Hermes
+  TextDecoder), typescript 7.1.2. Hoisted bun linker.
+- **API facts baked in:** import three/webgpu + three/tsl only (Metro
+  package-exports resolution; alias needed only for three/addons);
+  getContext('webgpu') after layout; size canvas x DPR (capped 2);
+  pass {canvas, context, device} to WebGPURenderer and never
+  configure() the context ourselves; context.present() every frame;
+  package vsync requestAnimationFrame; dispose + setAnimationLoop(null)
+  on unmount; Canvas android opaque TextureView so the HUD composites.
+- **CI:** `.github/workflows/spike-native-apk.yml` (ubuntu-24.04,
+  JDK 17, Node 24 + bun 1.4.4): typecheck + bun tests, expo prebuild,
+  gradlew assembleRelease arm64-v8a only, R8 off for the spike, debug
+  signing (no secrets), artifact + `spike-native-v1` release asset via
+  gh --clobber. CI is the first native compile; local verification is
+  JS-only (install, tsc strict, bun mesher tests, babel transform,
+  expo config). Metro bundle not attempted locally (RAM-tight VM).
+- **Who:** Jo (decision + criteria), Jewel (implementation).
