@@ -1,0 +1,6 @@
+node_modules/
+dist/
+deploy/.htpasswd
+deploy/.env
+*.log
+.DS_Store
