@@ -200,11 +200,18 @@ describe('crafting helpers', () => {
     expect(status.ingredients).toContainEqual(expect.objectContaining({ itemId: 'stick', have: 0, need: 2 }));
   });
 
-  it('compass labels wrap', () => {
+  it('compass labels match facing (-sin yaw, -cos yaw) and the minimap arrow', () => {
+    // North = -Z, east = +X. Minimap arrow rotates by -yaw (canvas
+    // clockwise-positive), so yaw -PI/2 points the arrow right = east.
     expect(compassLabel(0)).toBe('N');
+    expect(compassLabel(-Math.PI / 4)).toBe('NE');
+    expect(compassLabel(-Math.PI / 2)).toBe('E');
+    expect(compassLabel(-Math.PI)).toBe('S');
     expect(compassLabel(Math.PI)).toBe('S');
-    expect(compassLabel(-Math.PI / 2)).toBe('W');
+    expect(compassLabel(Math.PI / 2)).toBe('W');
+    expect(compassLabel(Math.PI / 4)).toBe('NW');
     expect(compassLabel(Math.PI * 4)).toBe('N');
+    expect(compassLabel(-Math.PI * 4)).toBe('N');
   });
 });
 
