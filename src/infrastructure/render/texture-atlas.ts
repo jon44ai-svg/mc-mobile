@@ -175,12 +175,12 @@ const PAINTERS: Readonly<Record<TileName, Painter>> = {
     const border = px === 0 || py === 0 || px === 15 || py === 15;
     return shade(rgb(border ? 0xcdbc84 : 0xe0d2a0), 0.96 + noise(2) * 0.08);
   },
-  sandstone_side: (px, py, noise) => {
+  sandstone_side: (_px, py, noise) => {
     if (py < 2) return shade(rgb(0xe8dcb0), 0.96 + noise(2) * 0.08);
     if (py === 12) return rgb(0xbfae7c); // carved band
     return shade(rgb(0xd8c894), 0.94 + noise(3) * 0.1 + (py % 4 === 0 ? -0.05 : 0));
   },
-  clay: (px, py, noise) => shade(rgb(0x98a0b0), 0.95 + noise(2) * 0.09 + (py % 6 === 5 ? -0.06 : 0)),
+  clay: (_px, py, noise) => shade(rgb(0x98a0b0), 0.95 + noise(2) * 0.09 + (py % 6 === 5 ? -0.06 : 0)),
 };
 
 /** Deterministic hash noise in [0,1): tile + pixel + salt. */

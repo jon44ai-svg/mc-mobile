@@ -372,7 +372,7 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
 
   const opaque = new BufferBuilder();
   const translucent = new BufferBuilder();
-  const verts: number[] = new Array<number>(24).fill(0);
+  const verts: number[] = Array.from({ length: 24 }, () => 0);
   const aoLevels: number[] = [3, 3, 3, 3];
 
   const idAt = (x: number, y: number, z: number): number =>
