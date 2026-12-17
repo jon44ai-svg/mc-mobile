@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
  * (one TSL path, both backends) with fog disabled except the skirt.
  *
  * Time convention matches domain/clock.ts: timeOfDay in [0,1),
- * 0.25 = noon-ish, sun elevation = sin((t-0.25)*2pi).
+ * sun elevation = sin((t-0.25)*2pi) (so t=0.5 is solar noon).
  */
 
 export interface SkyOptions {
