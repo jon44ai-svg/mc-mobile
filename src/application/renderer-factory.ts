@@ -50,8 +50,9 @@ export interface RendererHandle {
 /** Parse `?webgl` / `?backend=...`; unknown values fall back, never throw. */
 export function parseBackendPreference(search: string, fallback: BackendPreference = 'auto'): BackendPreference {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
-  if (params.has('webgl')) return 'webgl';
-  const backend = params.get('backend');
+  const webglFlag = params.get('webgl');
+  if (webglFlag !== null && webglFlag !== '0' && webglFlag !== 'false') return 'webgl';
+  const backend = params.get('backend')?.toLowerCase();
   if (backend === 'webgl' || backend === 'webgpu' || backend === 'auto') return backend;
   return fallback;
 }
@@ -78,8 +79,10 @@ const QUALITY_DPR_CAP: Readonly<Record<Quality, number>> = {
 
 /** Initial pixel ratio for a quality tier (adaptive controller refines it). */
 export function initialPixelRatio(quality: Quality = 'auto', devicePixelRatio?: number): number {
-  const dpr = devicePixelRatio ?? (typeof globalThis !== 'undefined' ? globalThis.devicePixelRatio || 1 : 1);
-  return Math.max(0.75, Math.min(dpr, QUALITY_DPR_CAP[quality]));
+  const raw = devicePixelRatio ?? (typeof globalThis !== 'undefined' ? globalThis.devicePixelRatio || 1 : 1);
+  const dpr = Number.isFinite(raw) && raw > 0 ? raw : 1;
+  const cap = QUALITY_DPR_CAP[quality] ?? 2;
+  return Math.min(cap, Math.max(Math.min(0.75, dpr), Math.min(dpr, cap)));
 }
 
 /**
@@ -90,20 +93,31 @@ export function initialPixelRatio(quality: Quality = 'auto', devicePixelRatio?: 
  */
 export class AdaptiveDpr {
   readonly #renderer: THREE.WebGPURenderer;
-  readonly #min: number;
-  readonly #max: number;
+  #quality: Quality;
+  #min: number;
+  #max: number;
   #current: number;
   #emaMs = 16.7;
+  #baselineMs = 16.7;
   #framesSinceChange = 0;
   #width = 0;
   #height = 0;
 
   constructor(renderer: THREE.WebGPURenderer, quality: Quality = 'auto') {
     this.#renderer = renderer;
+    this.#quality = quality;
     this.#max = initialPixelRatio(quality);
     this.#min = Math.min(0.75, this.#max);
     this.#current = this.#max;
     renderer.setPixelRatio(this.#current);
+  }
+
+  /** Apply a quality change to the running renderer. */
+  setQuality(quality: Quality): void {
+    this.#quality = quality;
+    this.#max = initialPixelRatio(quality);
+    this.#min = Math.min(0.75, this.#max);
+    this.#apply(Math.min(this.#current, this.#max));
   }
 
   get current(): number {
@@ -118,19 +132,29 @@ export class AdaptiveDpr {
   resize(width: number, height: number): void {
     this.#width = width;
     this.#height = height;
+    // Re-read the DPR cap (zoom / fold / display change) on resize.
+    this.#max = initialPixelRatio(this.#quality);
+    this.#min = Math.min(0.75, this.#max);
+    this.#current = Math.min(this.#current, this.#max);
     this.#renderer.setPixelRatio(this.#current);
-    this.#renderer.setSize(width, height);
+    // updateStyle=false: CSS owns the canvas box; inline px would freeze
+    // clientWidth and break every subsequent resize/rotation.
+    this.#renderer.setSize(width, height, false);
   }
 
   /** Feed one frame duration; returns the (possibly new) pixel ratio. */
   update(frameMs: number): number {
-    if (!(frameMs > 0) || frameMs > 250) return this.#current; // tab-switch spike
-    this.#emaMs = this.#emaMs * 0.92 + frameMs * 0.08;
+    if (!Number.isFinite(frameMs) || frameMs <= 0) return this.#current;
+    const sample = Math.min(frameMs, 100); // clamp tab-switch spikes, don't go blind
+    this.#baselineMs = Math.min(this.#baselineMs * 1.001, sample);
+    this.#emaMs = this.#emaMs * 0.92 + sample * 0.08;
     this.#framesSinceChange++;
     if (this.#framesSinceChange < 45) return this.#current;
-    if (this.#emaMs > 19 && this.#current > this.#min) {
+    // Compare against the vsync baseline: at 60Hz frameMs can never go
+    // below ~16.7, so an absolute step-up threshold is unreachable.
+    if (this.#emaMs > this.#baselineMs * 1.35 && this.#current > this.#min) {
       this.#apply(Math.max(this.#min, this.#current - 0.25));
-    } else if (this.#emaMs < 12.5 && this.#current < this.#max) {
+    } else if (this.#emaMs < this.#baselineMs * 1.12 && this.#current < this.#max) {
       this.#apply(Math.min(this.#max, this.#current + 0.25));
     }
     return this.#current;
@@ -140,7 +164,7 @@ export class AdaptiveDpr {
     this.#current = next;
     this.#framesSinceChange = 0;
     this.#renderer.setPixelRatio(next);
-    if (this.#width > 0 && this.#height > 0) this.#renderer.setSize(this.#width, this.#height);
+    if (this.#width > 0 && this.#height > 0) this.#renderer.setSize(this.#width, this.#height, false);
   }
 }
 
@@ -164,7 +188,15 @@ async function createRendererAsync(canvas: HTMLCanvasElement, options: CreateRen
   const callbacks = new Set<(info: DeviceLostInfo) => void>();
   if (options.onDeviceLost) callbacks.add(options.onDeviceLost);
   let lostInfo: DeviceLostInfo | null = null;
+  const originalOnDeviceLost = renderer.onDeviceLost.bind(renderer);
   renderer.onDeviceLost = (info) => {
+    if (lostInfo !== null) return; // notify once
+    // Preserve three's invariant (_isDeviceLost gates render/compute).
+    try {
+      originalOnDeviceLost(info);
+    } catch {
+      // Still stop the loop and notify below.
+    }
     void renderer.setAnimationLoop(null);
     lostInfo = {
       api: String(info.api ?? 'unknown'),
@@ -199,16 +231,15 @@ async function createRendererAsync(canvas: HTMLCanvasElement, options: CreateRen
     // Do not leak a half-initialized renderer. Recovery (fresh canvas +
     // forced WebGL) is the caller's job: a canvas that vended a webgpu
     // context can never vend webgl2.
-    try {
-      await renderer.dispose();
-    } catch {
-      // Already broken; the original error is the useful one.
-    }
+    // Never await dispose here: three's dispose awaits a hung init,
+    // which is exactly the failure the watchdog exists to escape.
+    void renderer.dispose().catch(() => undefined);
     throw error;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
 
+  let disposed = false;
   const handle: RendererHandle = {
     renderer,
     backend: detectBackend(renderer),
@@ -219,12 +250,20 @@ async function createRendererAsync(canvas: HTMLCanvasElement, options: CreateRen
     },
     onDeviceLost(callback) {
       callbacks.add(callback);
-      if (lostInfo !== null) callback(lostInfo);
+      if (lostInfo !== null) {
+        try {
+          callback(lostInfo);
+        } catch {
+          // Listener errors stay isolated.
+        }
+      }
       return () => {
         callbacks.delete(callback);
       };
     },
     async dispose() {
+      if (disposed) return;
+      disposed = true;
       await renderer.setAnimationLoop(null);
       callbacks.clear();
       await renderer.dispose();

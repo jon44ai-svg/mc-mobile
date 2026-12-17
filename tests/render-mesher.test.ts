@@ -102,14 +102,14 @@ describe('mesher kernel: transparency rules', () => {
     expect(m.translucent.quadCount).toBe(5);
   });
 
-  it('leaves-leaves culls, leaves against glass draws both sides', () => {
+  it('leaves-leaves draws (cutout holes), leaves against glass draws both sides', () => {
     const w = makeWorld();
     w.set(4, 8, 8, BLOCK.leaves);
     w.set(5, 8, 8, BLOCK.leaves);
     w.set(10, 8, 8, BLOCK.leaves);
     w.set(11, 8, 8, BLOCK.glass);
     const m = w.mesh();
-    expect(m.opaque.quadCount).toBe(10 + 6);
+    expect(m.opaque.quadCount).toBe(12 + 6);
     expect(m.translucent.quadCount).toBe(6);
   });
 

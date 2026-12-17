@@ -26,6 +26,13 @@ export interface MesherJob {
   readonly sizeZ: number;
 }
 
+export interface MesherError {
+  readonly jobId: number;
+  readonly key: string;
+  readonly version: number;
+  readonly error: string;
+}
+
 export interface MesherResult {
   readonly jobId: number;
   readonly key: string;
@@ -45,7 +52,7 @@ const table = buildBlockTable(BLOCKS);
 
 interface WorkerScope {
   addEventListener(type: 'message', fn: (event: MessageEvent<MesherJob>) => void): void;
-  postMessage(message: MesherResult, transfer: Transferable[]): void;
+  postMessage(message: MesherResult | MesherError, transfer?: Transferable[]): void;
 }
 
 // `self` is typed as Window under the DOM lib; narrow to the worker API.
@@ -54,35 +61,48 @@ const scope = globalThis as unknown as WorkerScope;
 scope.addEventListener('message', (event) => {
   const job = event.data;
   const t0 = performance.now();
-  const mesh = meshChunk({
-    data: job.data,
-    sx: job.sx,
-    sy: job.sy,
-    sz: job.sz,
-    originX: job.originX,
-    originY: job.originY,
-    originZ: job.originZ,
-    sizeX: job.sizeX,
-    sizeY: job.sizeY,
-    sizeZ: job.sizeZ,
-    table,
-  });
-  const result: MesherResult = {
-    jobId: job.jobId,
-    key: job.key,
-    version: job.version,
-    opaque: mesh.opaque,
-    translucent: mesh.translucent,
-    meshMs: performance.now() - t0,
-  };
-  scope.postMessage(result, [
-    mesh.opaque.positions.buffer,
-    mesh.opaque.uvs.buffer,
-    mesh.opaque.colors.buffer,
-    mesh.opaque.indices.buffer,
-    mesh.translucent.positions.buffer,
-    mesh.translucent.uvs.buffer,
-    mesh.translucent.colors.buffer,
-    mesh.translucent.indices.buffer,
-  ]);
+  try {
+    const mesh = meshChunk({
+      data: job.data,
+      sx: job.sx,
+      sy: job.sy,
+      sz: job.sz,
+      originX: job.originX,
+      originY: job.originY,
+      originZ: job.originZ,
+      sizeX: job.sizeX,
+      sizeY: job.sizeY,
+      sizeZ: job.sizeZ,
+      table,
+    });
+    const result: MesherResult = {
+      jobId: job.jobId,
+      key: job.key,
+      version: job.version,
+      opaque: mesh.opaque,
+      translucent: mesh.translucent,
+      meshMs: performance.now() - t0,
+    };
+    scope.postMessage(result, [
+      mesh.opaque.positions.buffer,
+      mesh.opaque.uvs.buffer,
+      mesh.opaque.colors.buffer,
+      mesh.opaque.indices.buffer,
+      mesh.translucent.positions.buffer,
+      mesh.translucent.uvs.buffer,
+      mesh.translucent.colors.buffer,
+      mesh.translucent.indices.buffer,
+    ]);
+  } catch (error) {
+    // Per-job error channel: one bad chunk must not kill the pool.
+    scope.postMessage(
+      {
+        jobId: job.jobId,
+        key: job.key,
+        version: job.version,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      [],
+    );
+  }
 });

@@ -4,7 +4,7 @@ import { BLOCKS } from '../../config/blocks';
 import type { BlockChange } from '../../domain/contracts';
 import { buildBlockTable, meshChunk } from './mesher-kernel';
 import type { BlockTable, ChunkMesh, MeshBuffers } from './mesher-kernel';
-import type { MesherJob, MesherResult } from './mesher-worker';
+import type { MesherError, MesherJob, MesherResult } from './mesher-worker';
 import { createAtlasTexture } from './texture-atlas';
 
 /**
@@ -73,6 +73,7 @@ interface ChunkRecord {
 interface PoolWorker {
   readonly worker: Worker;
   busy: boolean;
+  dispatchedAt: number;
 }
 
 export const DEFAULT_CHUNK_SIZE = 16;
@@ -97,11 +98,16 @@ export class WorldRenderer {
 
   constructor(world: WorldLike, scene: THREE.Scene, options: WorldRendererOptions = {}) {
     this.#world = world;
-    this.#chunkSize = Math.max(1, Math.floor(options.chunkSize ?? DEFAULT_CHUNK_SIZE));
+    this.#chunkSize =
+      Number.isFinite(options.chunkSize) && (options.chunkSize ?? 0) > 0
+        ? Math.floor(options.chunkSize as number)
+        : DEFAULT_CHUNK_SIZE;
     this.#table = buildBlockTable(BLOCKS);
     this.#ownsAtlas = options.atlas === undefined;
     this.#atlas = options.atlas ?? createAtlasTexture();
-    this.#syncBudget = Math.max(1, options.syncBudgetPerUpdate ?? 8);
+    this.#syncBudget = Number.isFinite(options.syncBudgetPerUpdate)
+      ? Math.max(1, Math.floor(options.syncBudgetPerUpdate as number))
+      : 8;
 
     // One TSL node-material path for both backends. Vertex colours carry
     // baked shade/AO/emissive; material colour is the day/night tint.
@@ -182,7 +188,7 @@ export class WorldRenderer {
    * Baked emissive still shows through proportionally.
    */
   setDaylight(factor: number): void {
-    this.#daylight = Math.min(1, Math.max(0, factor));
+    this.#daylight = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 1;
     const f = this.#daylight;
     const r = 0.3 + 0.7 * f;
     const g = 0.36 + 0.64 * f;
@@ -198,24 +204,25 @@ export class WorldRenderer {
   /** Mark every chunk dirty and dispatch/mesh immediately. */
   rebuild(): void {
     for (const chunk of this.#chunks.values()) chunk.dirty = true;
-    if (this.#pool.length === 0) {
-      for (const chunk of this.#chunks.values()) this.#meshSync(chunk);
-    } else {
-      this.#dispatch();
-    }
+    this.update(); // budgeted dispatch/sync, never mesh-all-in-one-frame
   }
 
   /** Called once per frame: dispatch dirty chunks to the pool / sync budget. */
   update(): void {
     if (this.#disposed) return;
     if (this.#pool.length > 0) {
-      this.#dispatch();
-      return;
+      // Watchdog: a hung worker must not stall remeshing forever.
+      const now = performance.now();
+      if (this.#pool.some((e) => e.busy && now - e.dispatchedAt > 5000)) this.#failPool();
+      else this.#dispatch();
+      if (this.#pool.length > 0) return;
     }
     let budget = this.#syncBudget;
+    const deadline = performance.now() + 4; // time budget, min 1 chunk
     for (const chunk of this.#chunks.values()) {
       if (budget <= 0) break;
       if (!chunk.dirty) continue;
+      if (budget < this.#syncBudget && performance.now() > deadline) break;
       this.#meshSync(chunk);
       budget--;
     }
@@ -243,18 +250,30 @@ export class WorldRenderer {
   #spawnPool(maxWorkers: number | undefined): void {
     if (typeof Worker === 'undefined') return;
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
-    const count = Math.max(1, Math.min(maxWorkers ?? 4, cores - 1, 4));
+    const requested = Number.isFinite(maxWorkers) ? Math.floor(maxWorkers as number) : 4;
+    const count = Math.max(1, Math.min(requested, cores - 1, 4));
     try {
       for (let i = 0; i < count; i++) {
         const worker = new Worker(new URL('./mesher-worker.ts', import.meta.url), { type: 'module' });
-        const entry: PoolWorker = { worker, busy: false };
-        worker.addEventListener('message', (event: MessageEvent<MesherResult>) => {
+        const entry: PoolWorker = { worker, busy: false, dispatchedAt: 0 };
+        worker.addEventListener('message', (event: MessageEvent<MesherResult | MesherError>) => {
           entry.busy = false;
-          this.#applyResult(event.data);
+          if ('error' in event.data) {
+            // Quarantine the failing chunk; pool survives single bad jobs.
+            const chunk = this.#chunks.get(event.data.key);
+            if (chunk) {
+              chunk.inFlight = false;
+              chunk.dirty = false;
+            }
+          } else {
+            this.#applyResult(event.data);
+          }
           this.#dispatch();
         });
         worker.addEventListener('error', () => {
-          // Any worker failure: fall back to sync meshing for good.
+          this.#failPool();
+        });
+        worker.addEventListener('messageerror', () => {
           this.#failPool();
         });
         this.#pool.push(entry);
@@ -282,6 +301,7 @@ export class WorldRenderer {
       const chunk = this.#nextDirty();
       if (!chunk) return;
       entry.busy = true;
+      entry.dispatchedAt = performance.now();
       chunk.inFlight = true;
       chunk.dirty = false;
       chunk.version++;
@@ -304,7 +324,15 @@ export class WorldRenderer {
         sizeY: cs,
         sizeZ: cs,
       };
-      entry.worker.postMessage(job, [snapshot.buffer]);
+      try {
+        entry.worker.postMessage(job, [snapshot.buffer]);
+      } catch {
+        entry.busy = false;
+        chunk.inFlight = false;
+        chunk.dirty = true;
+        this.#failPool();
+        return;
+      }
     }
   }
 
@@ -333,19 +361,25 @@ export class WorldRenderer {
   #meshSync(chunk: ChunkRecord): void {
     const cs = this.#chunkSize;
     const t0 = performance.now();
-    const mesh = meshChunk({
-      data: this.#world.data,
-      sx: this.#world.sx,
-      sy: this.#world.sy,
-      sz: this.#world.sz,
-      originX: chunk.cx * cs,
-      originY: chunk.cy * cs,
-      originZ: chunk.cz * cs,
-      sizeX: cs,
-      sizeY: cs,
-      sizeZ: cs,
-      table: this.#table,
-    });
+    let mesh: ChunkMesh;
+    try {
+      mesh = meshChunk({
+        data: this.#world.data,
+        sx: this.#world.sx,
+        sy: this.#world.sy,
+        sz: this.#world.sz,
+        originX: chunk.cx * cs,
+        originY: chunk.cy * cs,
+        originZ: chunk.cz * cs,
+        sizeX: cs,
+        sizeY: cs,
+        sizeZ: cs,
+        table: this.#table,
+      });
+    } catch {
+      chunk.dirty = false; // quarantine: never retry-loop a poison chunk
+      return;
+    }
     this.#lastMeshMs = performance.now() - t0;
     chunk.dirty = false;
     chunk.version++;

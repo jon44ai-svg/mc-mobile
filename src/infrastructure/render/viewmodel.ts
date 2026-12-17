@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 
-import { AIR, BLOCKS } from '../../config/blocks';
+import { AIR, blockDef } from '../../config/blocks';
 import { TILE_INDEX, tileUvRect } from './mesher-kernel';
 import { createAtlasTexture } from './texture-atlas';
 
@@ -30,6 +30,7 @@ export class ViewModel {
   readonly #cube: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicNodeMaterial>;
   readonly #cross: THREE.Group;
   readonly #basePos: THREE.Vector3;
+  readonly #camera: THREE.Camera;
   #blockId: number = AIR;
   #swingT = 1; // 1 = at rest
   #bobPhase = 0;
@@ -39,7 +40,13 @@ export class ViewModel {
     this.#ownsAtlas = options.atlas === undefined;
     this.#atlas = options.atlas ?? createAtlasTexture();
     const size = options.size ?? 0.3;
-    this.#material = new THREE.MeshBasicNodeMaterial({ map: this.#atlas, alphaTest: 0.5 });
+    this.#camera = camera;
+    this.#material = new THREE.MeshBasicNodeMaterial({
+      map: this.#atlas,
+      alphaTest: 0.5,
+      depthTest: false, // HUD-style: never clips into walls
+      fog: false,
+    });
 
     this.group = new THREE.Group();
     this.group.name = 'viewmodel';
@@ -61,6 +68,7 @@ export class ViewModel {
     this.group.add(this.#cross);
 
     this.group.visible = false;
+    this.group.renderOrder = 999;
     camera.add(this.group);
   }
 
@@ -70,13 +78,17 @@ export class ViewModel {
 
   /** Show a block (AIR/null hides the viewmodel). Unknown ids hide too. */
   setBlock(blockId: number | null): void {
-    const def = blockId === null ? undefined : BLOCKS[blockId];
+    if (this.#disposed) return;
+    const def = blockId === null ? undefined : blockDef(blockId);
     this.#blockId = def === undefined ? AIR : (blockId ?? AIR);
     if (def === undefined) {
       this.group.visible = false;
       return;
     }
     this.group.visible = true;
+    this.#material.transparent = def.transparency === 'translucent';
+    this.#material.alphaTest = def.transparency === 'translucent' ? 0 : 0.5;
+    this.#material.needsUpdate = true;
     if (def.cross) {
       this.#cube.visible = false;
       this.#cross.visible = true;
@@ -90,7 +102,7 @@ export class ViewModel {
 
   /** Start (or restart) the swing animation. */
   swing(): void {
-    this.#swingT = 0;
+    if (this.#swingT > 0.55) this.#swingT = 0; // no mid-arc snap on rapid clicks
   }
 
   get swinging(): boolean {
@@ -102,7 +114,11 @@ export class ViewModel {
    * player speed); default gentle idle.
    */
   update(dtSeconds: number, bobAmount = 0.35): void {
-    if (this.#disposed || !this.group.visible) return;
+    if (this.#disposed) return;
+    if (!this.group.visible) {
+      this.#swingT = 1;
+      return;
+    }
     const dt = Math.max(0, Math.min(dtSeconds, 0.05));
     this.#bobPhase += dt * (2 + bobAmount * 6);
     const bobY = Math.sin(this.#bobPhase) * 0.012 * (0.4 + bobAmount);
@@ -120,15 +136,22 @@ export class ViewModel {
       swingZ = -arc * 0.22;
     }
 
-    this.group.position.set(this.#basePos.x + bobX, this.#basePos.y + bobY + swingY, this.#basePos.z + swingZ);
+    // Portrait: keep the cube on-screen by clamping x to the frustum.
+    let baseX = this.#basePos.x;
+    const cam = this.#camera as THREE.PerspectiveCamera;
+    if (typeof cam.fov === 'number' && typeof cam.aspect === 'number' && cam.aspect > 0) {
+      const halfH = Math.tan((cam.fov * Math.PI) / 180 / 2) * Math.abs(this.#basePos.z);
+      baseX = Math.min(baseX, halfH * cam.aspect * 0.72);
+    }
+    this.group.position.set(baseX + bobX, this.#basePos.y + bobY + swingY, this.#basePos.z + swingZ);
     this.group.rotation.set(0.12 + swingRotX, -0.55, 0.05);
   }
 
   /** Day/night tint, matching WorldRenderer.setDaylight. */
   setDaylight(factor: number): void {
-    const f = Math.min(1, Math.max(0, factor));
+    const f = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 1;
     // Held item stays a touch brighter than the world at night.
-    const lift = 0.25 + 0.75 * f;
+    const lift = 0.45 + 0.55 * f;
     this.#material.color.setRGB(lift, lift, Math.min(1, lift * 1.08));
   }
 

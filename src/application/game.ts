@@ -100,6 +100,9 @@ export class Game implements GamePort {
 
   #started = false;
   #paused = false;
+  #deviceLost = false;
+  #gpuErrors = 0;
+  #pausedRendered = false;
   #disposed = false;
   #flying = false;
   #dead = false;
@@ -170,6 +173,7 @@ export class Game implements GamePort {
     let loaded = false;
     try {
       const text = await store.load(meta.id);
+      if (this.#disposed) return;
       const snapshot = text ? decodeSave(text) : null;
       if (snapshot && applySaveToWorld(world, snapshot)) {
         loaded = true;
@@ -198,11 +202,38 @@ export class Game implements GamePort {
       backend: this.#settings.backend,
       quality: this.#settings.quality,
       onDeviceLost: (info) => {
+        if (this.#deviceLost) return;
+        this.#deviceLost = true;
+        this.#paused = true;
         void this.saveNow();
         callbacks.onFatal(new Error(`Graphics device lost (${info.api}). World saved — reload to continue.`));
       },
+      onError: () => {
+        // Uncaptured GPU errors (validation/OOM) otherwise black-screen
+        // silently. After a threshold on WebGPU, save and reload once
+        // with ?webgl (session guard prevents loops).
+        this.#gpuErrors++;
+        if (this.#gpuErrors < 3 || this.#handle?.backend !== 'webgpu') return;
+        try {
+          if (sessionStorage.getItem('voxel-webgl-fallback') === '1') return;
+          sessionStorage.setItem('voxel-webgl-fallback', '1');
+        } catch {
+          return;
+        }
+        void (async () => {
+          await this.saveNow();
+          const url = new URL(location.href);
+          url.searchParams.set('webgl', '');
+          location.assign(url.toString());
+        })();
+      },
     });
+    if (this.#disposed) {
+      await handle.dispose();
+      return;
+    }
     this.#handle = handle;
+    if (handle.deviceLost) this.#deviceLost = true;
     this.#backend = handle.backend;
     const renderer = handle.renderer;
     this.#dpr = new AdaptiveDpr(renderer, this.#settings.quality);
@@ -307,7 +338,14 @@ export class Game implements GamePort {
   }
 
   resume(): void {
+    if (this.#deviceLost) return; // terminal: reload required
+    this.#touch?.reset();
+    this.#desktop?.reset();
+    this.#input.resetAll();
+    this.#breakSources.clear();
+    this.#placeSources.clear();
     this.#paused = false;
+    this.#pausedRendered = false;
     this.#last = performance.now();
     this.#emitHud(true);
   }
@@ -384,6 +422,7 @@ export class Game implements GamePort {
   }
 
   toggleFly(): void {
+    if (this.#paused || this.#dead || this.#deviceLost) return;
     if (this.#args.meta.mode !== 'creative') return;
     this.#flying = !this.#flying;
     if (this.#player) this.#player.vel.y = 0;
@@ -394,6 +433,8 @@ export class Game implements GamePort {
   applySettings(settings: Settings): void {
     this.#settings = settings;
     this.#audio.setVolumes(settings.sfxVolume, settings.musicVolume, settings.muted);
+    this.#dpr?.setQuality(settings.quality);
+    this.#pausedRendered = false;
     if (this.#camera) {
       this.#camera.fov = settings.fov;
       this.#camera.updateProjectionMatrix();
@@ -762,6 +803,8 @@ export class Game implements GamePort {
     const scene = this.#scene;
     const handle = this.#handle;
     if (!player || !camera || !scene || !handle) return;
+    if (this.#deviceLost) return;
+    if (this.#paused && this.#pausedRendered) return; // static frame under overlay
 
     if (!this.#paused && !this.#dead) {
       const look = this.#input.consumeLook();
@@ -895,10 +938,12 @@ export class Game implements GamePort {
     this.#particles?.update(dt);
     this.#viewModel?.setDaylight(daylight);
     this.#viewModel?.update(dt, this.#settings.reducedMotion ? 0 : 0.35);
+    this.#mobRenderer?.setDaylight(daylight);
     if (this.#mobs) this.#mobRenderer?.sync(this.#mobs.all(), dt);
     this.#audio.setAmbience(this.#clock.time, this.#blockAt(eye) === BLOCK.water);
 
     handle.renderer.render(scene, camera);
+    if (this.#paused) this.#pausedRendered = true;
 
     this.#hudTimer += dt;
     if (this.#hudTimer > 0.25) {
@@ -919,7 +964,11 @@ export class Game implements GamePort {
   #die(cause: string): void {
     if (this.#dead) return;
     this.#dead = true;
+    this.#touch?.reset();
+    this.#desktop?.reset();
     this.#input.resetAll();
+    this.#breakSources.clear();
+    this.#placeSources.clear();
     this.#emit({ type: 'died', cause });
     void this.saveNow();
     this.#emitHud(true);

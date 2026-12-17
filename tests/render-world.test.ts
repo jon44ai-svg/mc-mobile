@@ -32,7 +32,8 @@ describe('WorldRenderer (sync fallback)', () => {
     const renderer = new WorldRenderer(world, scene, { useWorkers: false });
     expect(renderer.stats.chunks).toBe(27); // 3 x 3 (40/16) x 3
     expect(renderer.stats.usingWorkers).toBe(false);
-    renderer.rebuild();
+    renderer.rebuild(); // budgeted: drain over successive frames
+    for (let i = 0; i < 60 && renderer.stats.dirtyChunks > 0; i++) renderer.update();
     const stats = renderer.stats;
     expect(stats.dirtyChunks).toBe(0);
     expect(stats.meshedChunks).toBe(27);
@@ -50,8 +51,10 @@ describe('WorldRenderer (sync fallback)', () => {
       syncBudgetPerUpdate: 5,
     });
     renderer.update();
-    expect(renderer.stats.meshedChunks).toBe(5);
-    for (let i = 0; i < 10; i++) renderer.update();
+    // Count budget is a cap; the 4ms time budget may stop earlier.
+    expect(renderer.stats.meshedChunks).toBeGreaterThanOrEqual(1);
+    expect(renderer.stats.meshedChunks).toBeLessThanOrEqual(5);
+    for (let i = 0; i < 60 && renderer.stats.dirtyChunks > 0; i++) renderer.update();
     expect(renderer.stats.dirtyChunks).toBe(0);
     renderer.dispose();
   });
@@ -60,6 +63,7 @@ describe('WorldRenderer (sync fallback)', () => {
     const world = makeWorld();
     const renderer = new WorldRenderer(world, new THREE.Scene(), { useWorkers: false });
     renderer.rebuild();
+    for (let i = 0; i < 60 && renderer.stats.dirtyChunks > 0; i++) renderer.update();
     world.set(24, 12, 24, BLOCK.stone); // interior of chunk (1,0,1)
     expect(renderer.stats.dirtyChunks).toBe(1);
     renderer.update();
@@ -150,6 +154,6 @@ describe('renderer factory helpers', () => {
     expect(initialPixelRatio('balanced', 3)).toBe(1.5);
     expect(initialPixelRatio('low', 3)).toBe(1);
     expect(initialPixelRatio('auto', 1)).toBe(1);
-    expect(initialPixelRatio('low', 0.5)).toBe(0.75);
+    expect(initialPixelRatio('low', 0.5)).toBe(0.5); // never supersample above DPR
   });
 });

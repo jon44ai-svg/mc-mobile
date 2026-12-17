@@ -133,6 +133,8 @@ export class Sky {
   readonly #tmpQuat = new THREE.Quaternion();
   readonly #tmpScale = new THREE.Vector3();
   #disposed = false;
+  #prevFog: THREE.Scene['fog'] = null;
+  #lastElevation = Number.NaN;
 
   constructor(scene?: THREE.Scene, options: SkyOptions = {}) {
     this.#radius = options.radius ?? 220;
@@ -198,11 +200,17 @@ export class Sky {
     this.group.add(this.#stars);
 
     // Blocky clouds: one InstancedMesh of flattened boxes.
-    const cloudCount = options.cloudCount ?? 42;
+    const cloudCount = Number.isFinite(options.cloudCount) ? Math.max(0, Math.floor(options.cloudCount as number)) : 42;
     const puffTarget = cloudCount * 3;
     this.#clouds = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshBasicNodeMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, fog: false }),
+      new THREE.MeshBasicNodeMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.72,
+        fog: false,
+        depthWrite: false,
+      }),
       puffTarget,
     );
     this.#clouds.renderOrder = -7;
@@ -240,6 +248,7 @@ export class Sky {
     if (scene) {
       scene.add(this.group);
       if (this.#manageFog) {
+        this.#prevFog = scene.fog;
         scene.fog = new THREE.Fog(this.fogColor.getHex(), options.fogNear ?? 30, options.fogFar ?? 95);
       }
     }
@@ -251,7 +260,7 @@ export class Sky {
    * keeps clouds static (deterministic screenshots).
    */
   update(timeOfDay: number, cameraPos: Vec3Like, dtSeconds = 0): void {
-    if (this.#disposed) return;
+    if (this.#disposed || !Number.isFinite(timeOfDay)) return;
     const t = ((timeOfDay % 1) + 1) % 1;
     const elevation = Math.sin((t - 0.25) * Math.PI * 2);
     this.daylight = 0.14 + 0.86 * Math.max(0, Math.min(1, (elevation + 0.25) / 0.9));
@@ -263,29 +272,35 @@ export class Sky {
       this.#scene.fog.color.copy(pal.fog);
     }
 
-    // Dome gradient: horizon -> zenith by normalized height.
-    const pos = this.#dome.geometry.getAttribute('position');
-    const col = this.#dome.geometry.getAttribute('color');
-    for (let i = 0; i < pos.count; i++) {
-      const h = Math.max(0, Math.min(1, (pos.getY(i) / this.#radius) * 1.6 + 0.12));
-      this.#tmpColor.lerpColors(pal.horizon, pal.zenith, Math.pow(h, 0.75));
-      col.setXYZ(i, this.#tmpColor.r, this.#tmpColor.g, this.#tmpColor.b);
+    // Dome gradient: horizon -> zenith (skip when elevation unchanged).
+    if (Math.abs(elevation - this.#lastElevation) > 0.0005) {
+      this.#lastElevation = elevation;
+      const pos = this.#dome.geometry.getAttribute('position');
+      const col = this.#dome.geometry.getAttribute('color');
+      for (let i = 0; i < pos.count; i++) {
+        const h = Math.max(0, Math.min(1, (pos.getY(i) / this.#radius) * 1.6 + 0.12));
+        this.#tmpColor.lerpColors(pal.horizon, pal.zenith, Math.pow(h, 0.75));
+        col.setXYZ(i, this.#tmpColor.r, this.#tmpColor.g, this.#tmpColor.b);
+      }
+      col.needsUpdate = true;
     }
-    col.needsUpdate = true;
 
     // Sun/moon ride opposite ends of the same arc (east -> west).
     const angle = (t - 0.25) * Math.PI * 2;
     const sunDir = this.#tmpPos.set(Math.cos(angle), Math.sin(angle), 0.35).normalize();
     const dist = this.#radius * 0.92;
     this.#sun.position.copy(sunDir).multiplyScalar(dist);
-    this.#sun.lookAt(0, 0, 0);
+    this.#sun.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), sunDir.clone().negate());
     this.#sun.material.color.copy(pal.sun);
     this.#sun.material.opacity = Math.max(0, Math.min(1, (elevation + 0.18) / 0.25));
     this.#moon.position.copy(sunDir).multiplyScalar(-dist);
-    this.#moon.lookAt(0, 0, 0);
+    this.#moon.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), sunDir);
     this.#moon.material.opacity = Math.max(0, Math.min(1, (-elevation + 0.05) / 0.3)) * 0.95;
 
     this.#stars.material.opacity = Math.max(0, Math.min(1, (-elevation - 0.02) / 0.35));
+    this.#stars.visible = this.#stars.material.opacity > 0;
+    this.#sun.visible = this.#sun.material.opacity > 0;
+    this.#moon.visible = this.#moon.material.opacity > 0;
 
     // Clouds drift +x and wrap around the camera.
     this.#clouds.material.color.copy(pal.cloud);
@@ -322,6 +337,8 @@ export class Sky {
     if (this.#disposed) return;
     this.#disposed = true;
     this.group.removeFromParent();
+    this.#clouds.dispose();
+    if (this.#manageFog && this.#scene) this.#scene.fog = this.#prevFog;
     this.group.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.InstancedMesh) {
         obj.geometry.dispose();

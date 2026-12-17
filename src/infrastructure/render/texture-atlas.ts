@@ -245,7 +245,7 @@ export function createAtlasTexture(): THREE.DataTexture {
 
 /** UV rect by tile name (undefined for unknown names). */
 export function tileUvByName(name: string): TileUvRect | undefined {
-  const index = TILE_INDEX[name];
+  const index = Object.hasOwn(TILE_INDEX, name) ? TILE_INDEX[name] : undefined;
   return index === undefined ? undefined : tileUvRect(index);
 }
 
@@ -255,7 +255,7 @@ export function tileUvByName(name: string): TileUvRect | undefined {
  * result; generation is a 16x16 blit, cheap but not free per frame.
  */
 export function getTileIconDataUrl(tileName: string, sizePx = 48): string | null {
-  const index = TILE_INDEX[tileName];
+  const index = Object.hasOwn(TILE_INDEX, tileName) ? TILE_INDEX[tileName] : undefined;
   if (index === undefined || typeof document === 'undefined') return null;
   const { data, width } = generateAtlasPixels();
   const src = document.createElement('canvas');

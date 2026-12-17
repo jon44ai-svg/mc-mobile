@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 
-import { BLOCKS } from '../../config/blocks';
+import { blockDef } from '../../config/blocks';
 import type { Vec3Like } from './sky';
 
 /**
@@ -53,12 +53,13 @@ export class Particles {
   readonly #tmpEuler = new THREE.Euler();
   readonly #tmpScale = new THREE.Vector3();
   readonly #tmpColor = new THREE.Color();
+  readonly #tmpColor2 = new THREE.Color();
   #cursor = 0;
   #alive = 0;
   #disposed = false;
 
   constructor(scene?: THREE.Scene, options: ParticleOptions = {}) {
-    const capacity = Math.max(16, options.capacity ?? 512);
+    const capacity = Number.isFinite(options.capacity) ? Math.max(16, Math.floor(options.capacity as number)) : 512;
     this.#rng = options.rng ?? Math.random;
     this.#material = new THREE.MeshBasicNodeMaterial({ color: 0xffffff });
     this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.#material, capacity);
@@ -84,7 +85,11 @@ export class Particles {
       this.#writeInstance(i);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (this.mesh.instanceColor) {
+      this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      this.mesh.instanceColor.needsUpdate = true;
+    }
+    this.mesh.visible = false;
     scene?.add(this.mesh);
   }
 
@@ -102,7 +107,11 @@ export class Particles {
     const speed = options.speed ?? 2.6;
     const up = options.up ?? 2.2;
     const size = options.size ?? 0.11;
-    const life = options.lifeSeconds ?? 0.65;
+    const life =
+      Number.isFinite(options.lifeSeconds) && (options.lifeSeconds as number) > 0
+        ? (options.lifeSeconds as number)
+        : 0.65;
+    count = Number.isFinite(count) ? Math.max(0, Math.min(Math.floor(count), this.#particles.length)) : 0;
     const gravity = options.gravity ?? 18;
     const jitter = options.jitter ?? 0.25;
     const base = this.#tmpColor.setHex(color);
@@ -128,20 +137,24 @@ export class Particles {
       p.spin = (this.#rng() - 0.5) * 12;
       p.angle = this.#rng() * Math.PI;
       const f = 1 - jitter / 2 + this.#rng() * jitter;
-      this.mesh.setColorAt(i, new THREE.Color(base.r * f, base.g * f, base.b * f));
+      this.mesh.setColorAt(i, this.#tmpColor2.setRGB(base.r * f, base.g * f, base.b * f));
       this.#writeInstance(i);
     }
+    this.mesh.visible = this.#alive > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
   /** Burst coloured like a block (its side colour). Unknown id = grey. */
   burstBlock(pos: Vec3Like, blockId: number, count = 18, options: BurstOptions = {}): void {
-    this.burst(pos, BLOCKS[blockId]?.side ?? 0x9a9a9a, count, options);
+    this.burst(pos, blockDef(blockId)?.side ?? 0x9a9a9a, count, options);
   }
 
   update(dtSeconds: number): void {
-    if (this.#disposed || !(dtSeconds > 0) || this.#alive === 0) return;
+    if (this.#disposed || !(dtSeconds > 0) || this.#alive === 0) {
+      this.mesh.visible = this.#alive > 0;
+      return;
+    }
     const dt = Math.min(dtSeconds, 0.05);
     for (let i = 0; i < this.#particles.length; i++) {
       const p = this.#particles[i];
@@ -165,7 +178,7 @@ export class Particles {
 
   /** Day/night tint, matching WorldRenderer.setDaylight. */
   setDaylight(factor: number): void {
-    const f = Math.min(1, Math.max(0, factor));
+    const f = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 1;
     this.#material.color.setRGB(0.3 + 0.7 * f, 0.36 + 0.64 * f, 0.55 + 0.45 * f);
   }
 

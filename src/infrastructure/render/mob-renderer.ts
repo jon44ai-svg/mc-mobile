@@ -38,13 +38,27 @@ class Resources {
   readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
   readonly #materials = new Map<number, THREE.MeshBasicNodeMaterial>();
 
+  #daylight = 1;
+
   materialFor(color: number): THREE.MeshBasicNodeMaterial {
     let material = this.#materials.get(color);
     if (!material) {
       material = new THREE.MeshBasicNodeMaterial({ color });
       this.#materials.set(color, material);
+      this.#tint(color, material);
     }
     return material;
+  }
+
+  #tint(color: number, material: THREE.MeshBasicNodeMaterial): void {
+    const f = this.#daylight;
+    const base = new THREE.Color(color);
+    material.color.setRGB(base.r * (0.3 + 0.7 * f), base.g * (0.36 + 0.64 * f), base.b * (0.55 + 0.45 * f));
+  }
+
+  setDaylight(factor: number): void {
+    this.#daylight = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 1;
+    for (const [color, material] of this.#materials) this.#tint(color, material);
   }
 
   dispose(): void {
@@ -242,6 +256,11 @@ export class MobRenderer {
    * Pass frame dt for correct leg-swing speed (defaults to 1/60).
    * Rigs for vanished mobs return to a per-kind pool for reuse.
    */
+  /** Day/night tint matching WorldRenderer.setDaylight. */
+  setDaylight(factor: number): void {
+    this.#res.setDaylight(factor);
+  }
+
   sync(mobs: readonly Mob[], dtSeconds = 1 / 60): void {
     if (this.#disposed) return;
     const dt = Math.max(0, Math.min(dtSeconds, 0.1));
@@ -277,7 +296,7 @@ export class MobRenderer {
     rig.group.visible = false;
     this.group.remove(rig.group);
     const pool = this.#pool.get(rig.kind) ?? [];
-    pool.push(rig);
+    if (pool.length < 8) pool.push(rig);
     this.#pool.set(rig.kind, pool);
   }
 
@@ -291,14 +310,14 @@ export class MobRenderer {
     const bob = Math.abs(Math.sin(rig.phase)) * spec.bob * rig.blend;
     const hurtPulse = mob.hurtTimer > 0 ? 1.08 : 1;
 
-    rig.group.position.set(mob.pos.x, mob.pos.y, mob.pos.z);
+    rig.group.position.set(mob.pos.x, mob.pos.y + bob, mob.pos.z);
     rig.group.rotation.y = mob.yaw + Math.PI;
     rig.group.scale.setScalar(hurtPulse);
-    rig.torso.position.y = bob;
+    rig.torso.position.y = 0;
 
     // Diagonal leg pairs swing in opposition (quadrupeds and bipeds alike).
     rig.legs.forEach((leg, i) => {
-      const offset = i % 2 === 0 ? 0 : Math.PI;
+      const offset = [0, Math.PI, Math.PI, 0][i % 4] ?? 0; // diagonal pairs
       leg.rotation.x = Math.sin(rig.phase + offset) * 0.65 * rig.blend;
     });
     // Arms counter-swing unless posed forward (zombie reach stays put).

@@ -255,10 +255,10 @@ const FACES: readonly FaceDef[] = [
 
 /** Growable typed-array quad sink; avoids JS number[] churn per remesh. */
 class BufferBuilder {
-  #positions = new Float32Array(4096 * 3);
-  #uvs = new Float32Array(4096 * 2);
-  #colors = new Float32Array(4096 * 3);
-  #indices = new Uint32Array(4096 * 6);
+  #positions = new Float32Array(1024 * 3);
+  #uvs = new Float32Array(1024 * 2);
+  #colors = new Float32Array(1024 * 3);
+  #indices = new Uint32Array(1024 * 6);
   #verts = 0;
   #indexCount = 0;
   quadCount = 0;
@@ -331,13 +331,22 @@ class BufferBuilder {
 }
 
 export function meshChunk(input: MeshChunkInput): ChunkMesh {
-  const { data, sx, sy, sz, table } = input;
-  const x0 = Math.max(0, input.originX);
-  const y0 = Math.max(0, input.originY);
-  const z0 = Math.max(0, input.originZ);
-  const x1 = Math.min(sx, input.originX + input.sizeX);
-  const y1 = Math.min(sy, input.originY + input.sizeY);
-  const z1 = Math.min(sz, input.originZ + input.sizeZ);
+  const { data, table } = input;
+  const sx = Math.max(0, Math.floor(input.sx) || 0);
+  const sy = Math.max(0, Math.floor(input.sy) || 0);
+  const sz = Math.max(0, Math.floor(input.sz) || 0);
+  const originX = Math.floor(input.originX) || 0;
+  const originY = Math.floor(input.originY) || 0;
+  const originZ = Math.floor(input.originZ) || 0;
+  const sizeX = Math.max(0, Math.floor(input.sizeX) || 0);
+  const sizeY = Math.max(0, Math.floor(input.sizeY) || 0);
+  const sizeZ = Math.max(0, Math.floor(input.sizeZ) || 0);
+  const x0 = Math.max(0, originX);
+  const y0 = Math.max(0, originY);
+  const z0 = Math.max(0, originZ);
+  const x1 = Math.min(sx, originX + sizeX);
+  const y1 = Math.min(sy, originY + sizeY);
+  const z1 = Math.min(sz, originZ + sizeZ);
   const strideZ = sx;
   const strideY = sz * sx;
 
@@ -354,10 +363,12 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
     const info = table[id];
     if (info === undefined) continue;
     transparency[id] = info.transparency;
-    tileTop[id] = info.tileTop;
-    tileSide[id] = info.tileSide;
-    tileBottom[id] = info.tileBottom;
-    emissive[id] = info.emissive;
+    const clampTile = (t: number): number =>
+      Number.isFinite(t) ? Math.min(ATLAS_COLS * ATLAS_ROWS - 1, Math.max(0, Math.floor(t))) : 0;
+    tileTop[id] = clampTile(info.tileTop);
+    tileSide[id] = clampTile(info.tileSide);
+    tileBottom[id] = clampTile(info.tileBottom);
+    emissive[id] = Number.isFinite(info.emissive) ? Math.min(15, Math.max(0, info.emissive)) : 0;
     flags[id] = 4 | (info.liquid ? 1 : 0) | (info.cross ? 2 : 0);
   }
   // Precomputed UV rects per tile: [u0, v0, u1, v1] x 256.
@@ -394,14 +405,26 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
         const transp = transparency[id] ?? 0;
         if (transp === TRANSPARENCY.invisible) continue;
 
-        const lx = x - input.originX;
-        const ly = y - input.originY;
-        const lz = z - input.originZ;
+        const lx = x - originX;
+        const ly = y - originY;
+        const lz = z - originZ;
         const sink = transp === TRANSPARENCY.translucent ? translucent : opaque;
         // Emissive blocks glow through face shade/AO (torch, diamond ore).
         const emissiveBoost = ((emissive[id] ?? 0) / 15) * 0.95;
 
         if ((flag & 2) !== 0) {
+          const enclosed = [
+            [1, 0, 0],
+            [-1, 0, 0],
+            [0, 1, 0],
+            [0, -1, 0],
+            [0, 0, 1],
+            [0, 0, -1],
+          ].every(([dx, dy, dz]) => {
+            const n = idAt(x + (dx ?? 0), y + (dy ?? 0), z + (dz ?? 0));
+            return n !== 0 && transparency[n] === TRANSPARENCY.opaque && ((flags[n] ?? 0) & 2) === 0;
+          });
+          if (enclosed) continue;
           // Cross block: two diagonal quads, each emitted double-wound
           // so the opaque material can stay FrontSide.
           const t = (tileSide[id] ?? 0) * 4;
@@ -485,7 +508,7 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
           const dz = face.dir[2];
           // Face visibility: drawn when the neighbour is air/unknown/
           // invisible/cross, or non-opaque and not the same block
-          // (glass-glass, water-water, leaves-leaves cull; glass
+          // (glass-glass, water-water cull; leaves-leaves draws; glass
           // against water or leaves still draws).
           const nId = idAt(x + dx, y + dy, z + dz);
           if (nId !== 0) {
@@ -493,7 +516,9 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
             if ((nFlag & 4) !== 0 && (nFlag & 2) === 0) {
               const nTransp = transparency[nId] ?? 0;
               if (nTransp === TRANSPARENCY.opaque) continue;
-              if (nTransp !== TRANSPARENCY.invisible && nId === id) continue;
+              // Cutout (leaves) same-id faces draw: alpha holes must not
+              // see through the canopy. Translucent same-id still culls.
+              if (nTransp === TRANSPARENCY.translucent && nId === id) continue;
             }
           }
 
@@ -548,10 +573,10 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
               tu = cx;
               tv = dy > 0 ? 1 - cz : cz;
             } else if (dx !== 0) {
-              tu = cz;
+              tu = dx > 0 ? 1 - cz : cz;
               tv = cy;
             } else {
-              tu = cx;
+              tu = dz > 0 ? cx : 1 - cx;
               tv = cy;
             }
 
