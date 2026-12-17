@@ -17,3 +17,10 @@ test-results/
 playwright-report/
 blob-report/
 *.tsbuildinfo
+
+# Release media binaries (manifest + README are committed; see docs/RELEASING.md)
+release-assets/**/*.png
+release-assets/**/*.mp4
+release-assets/**/*.webm
+release-assets/**/*.gif
+release-assets/**/.raw-video/
