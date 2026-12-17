@@ -305,3 +305,33 @@ Status (decided/open), Who (Jo/Jewel).
 - **Rationale:** Scientific-method estimation improves with data.
 - **Status:** decided
 - **Who:** Jo
+
+## 2026-12-18 ~00:05 IST — Integration landed; WebGPU headless limitation
+
+- All seven workstreams merged into `feat/voxel-sandbox-complete`
+  (input, audio, mobs, worldgen/save, render, shell, deploy), then the real
+  `Game` composition root wired behind `GamePort` (`130c07c`), React shell
+  entry (`src/main.tsx`, Redact plugin), lazy game chunk, PWA manifest/icons
+  - service-worker registration, legacy `main.ts`/HUD and renderer-factory
+    shim removed (no bare `three` imports remain).
+- Runtime errors: de-duplicated dismissible toasts only; fatal overlay
+  reserved for startup failure (audit P1). Repeated GPU errors collapse.
+- Dilemma: headless WebGPU (SwiftShader) selects the WebGPU backend but
+  fails chunk buffer uploads (`createBuffer ... too large ...
+  mappedAtCreation`, 30-43 kB buffers) leaving a black canvas. Options:
+  (a) accept as VM limitation, WebGL2 verified, real-device WebGPU to be
+  confirmed by Jo; (b) runtime fallback to WebGL on GPU error (restart
+  renderer); (c) smaller chunk buffers. Prior: (a) now, (b) is the right
+  robustness seam if real devices show similar limits — device-loss
+  watchdog already surfaces the failure. Not silently claiming WebGPU
+  works: it is unverified on real hardware.
+- Service worker behind the Basic-auth demo caches the authed shell;
+  flagged by deploy workstream, accepted for now, revisit if the demo
+  host becomes long-lived.
+- Confirmed deferrals (unchanged): multiplayer, infinite streaming,
+  chests/furnace/doors/beds/farming, flowing fluids, torch light
+  propagation. Each needs per-block state / tick scheduler / liquid
+  semantics; re-enter after this integration stabilizes on device.
+- Deploy: compose image tags pinned exact, digests still TODO (needs
+  registry access to resolve, commands in compose comments); Docker stack
+  not run end-to-end in this VM.
