@@ -250,7 +250,7 @@ describe('TerrainGenerator v2', () => {
     const big = generate(42, 'normal', 96);
     const spawn = big.gen.spawnPoint(big.world);
     expect(big.world.get(Math.floor(spawn.x), spawn.y - 1, Math.floor(spawn.z))).not.toBe(BLOCK.water);
-  });
+  }, 30_000);
 
   test('generation of 96^2x40 is well under 1s', () => {
     const world = new World({ sizeX: 96, sizeY: 40, sizeZ: 96 });

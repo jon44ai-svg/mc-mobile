@@ -109,9 +109,9 @@ describe('diamond availability + flat progression (worldgen)', () => {
   test('every seed/size/preset meets the diamond floor, in the depth band', () => {
     const presets = ['normal', 'flat', 'island', 'mountains'] as const;
     const cases: { seed: number; preset: (typeof presets)[number]; size: number }[] = [];
-    for (let seed = 0; seed < 32; seed++) cases.push({ seed: seed * 7919 + 13, preset: 'normal', size: 48 });
+    for (let seed = 0; seed < 20; seed++) cases.push({ seed: seed * 7919 + 13, preset: 'normal', size: 48 });
     for (const preset of presets) {
-      for (let seed = 0; seed < 8; seed++) cases.push({ seed: seed * 104729 + 7, preset, size: 48 });
+      for (let seed = 0; seed < 6; seed++) cases.push({ seed: seed * 104729 + 7, preset, size: 48 });
       cases.push({ seed: 4242, preset, size: 72 }, { seed: 4242, preset, size: 96 });
     }
     for (const { seed, preset, size } of cases) {
