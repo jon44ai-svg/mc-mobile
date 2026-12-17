@@ -6,6 +6,7 @@ import type { Settings, WorldMeta, WorldPreset } from '../../application/ports';
 import type { GameMode } from '../../domain/contracts';
 import { resetSettings, updateSettings } from '../settings-store';
 import { useShell } from './deps';
+import { LogPanel } from './LogPanel';
 import { mostRecentWorld, pushToast, removeWorldFromSession, setWorlds, upsertWorld } from './stores';
 import { ScreenShell } from './ui';
 import { WORLD_PRESETS, WORLD_SIZES, createWorldMeta } from './worlds';
@@ -445,6 +446,8 @@ export function SettingsPanel(): ReactNode {
           onChange={(v) => patch({ reducedMotion: v })}
         />
       </section>
+
+      <LogPanel />
 
       <div className="button-row">
         <button

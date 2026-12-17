@@ -1028,3 +1028,33 @@ html.reduced-motion *::after {
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
 }
+
+/* ------------------------------------------------------------- diagnostics */
+
+.log-panel__hint {
+  margin: 0 0 10px;
+  color: var(--shell-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.log-panel__viewer {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.log-panel__list {
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--shell-border, rgba(148, 163, 184, 0.35));
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
