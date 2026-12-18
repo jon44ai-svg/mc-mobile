@@ -59,7 +59,6 @@ import { ObjectiveTracker } from '../domain/objectives';
 import { planPlacement } from '../domain/placement';
 import { Player } from '../domain/player';
 import { lookDirection, raycastVoxel, type RaycastHit } from '../domain/raycast';
-import { Rng } from '../domain/rng';
 import {
   applySaveToWorld,
   classifySave,
@@ -82,6 +81,11 @@ import { InputState } from '../presentation/input-state';
 import { TouchControls } from '../presentation/touch-controls';
 import type { ArmorSlot, GameCallbacks, GamePort, HudState, OpenPanelState, Settings, WorldMeta } from './ports';
 import { AdaptiveDpr, createRenderer, type RendererHandle } from './renderer-factory';
+import { gameModePolicy, type GameModePolicy } from './state/game-mode';
+import { createGameRng, type GameRng } from './state/rng-streams';
+import { SaveMachine } from './state/save-machine';
+import { SessionMachine } from './state/session';
+import { TransientActions } from './state/transient-actions';
 
 export interface GameArgs {
   readonly canvas: HTMLCanvasElement;
@@ -117,14 +121,6 @@ const PLACE_BLOCKED_OUTCOME: Readonly<Record<PlaceBlockedReason, ActionOutcome>>
   'too-close': 'player-overlap',
 };
 
-interface CrackState {
-  x: number;
-  y: number;
-  z: number;
-  blockId: number;
-  progress: number;
-}
-
 /**
  * Composition root + frame loop + gameplay rules. Domain stays pure;
  * renderer/audio/input/storage are adapters behind ports, so engine,
@@ -148,9 +144,11 @@ export class Game implements GamePort {
   #clock = new WorldClock(CONFIG.day.cycleSeconds, CONFIG.day.startTime);
   #objectives = new ObjectiveTracker();
   #mobs: MobSystem | null = null;
-  #rng = new Rng(1337);
-  #combatRng: Rng = new Rng(1337).stream('combat');
-  #mobRng: Rng = new Rng(1337).stream('mobs');
+  readonly #rng: GameRng;
+  readonly #policy: GameModePolicy;
+  readonly #session = new SessionMachine();
+  readonly #save = new SaveMachine();
+  readonly #actions = new TransientActions();
 
   #handle: RendererHandle | null = null;
   #scene: THREE.Scene | null = null;
@@ -167,41 +165,21 @@ export class Game implements GamePort {
   #desktop: DesktopControls | null = null;
   #dpr: AdaptiveDpr | null = null;
 
-  #started = false;
-  #paused = false;
-  #deviceLost = false;
   #gpuErrors = 0;
   #pausedRendered = false;
-  #disposed = false;
   #flying = false;
-  #dead = false;
   #backend = '…';
   #fps = 0;
   #last = 0;
   #hudTimer = 0;
   #fpsLogTimer = 0;
   #autosaveTimer = 0;
-  #dirtySave = false;
-  #saveFailed = false;
   #saveChain: Promise<boolean> = Promise.resolve(true);
-  readonly #breakSources = new Set<string>();
-  readonly #placeSources = new Set<string>();
-
-  get #breakHeld(): boolean {
-    return this.#breakSources.size > 0;
-  }
-
-  get #placeHeld(): boolean {
-    return this.#placeSources.size > 0;
-  }
   #placeTimer = 0;
   #attackCooldown = 0;
-  #crack: CrackState | null = null;
   #stepDistance = 0;
   #underwaterSeconds = 0;
   #spawn = { x: 24.5, y: 24, z: 24.5, yaw: 0.7 };
-  /** True when a present save was unloadable: never overwrite it. */
-  #saveBlocked = false;
   // Batch 1 state
   #logic: World | ChunkedWorld | null = null;
   #chunked: ChunkedWorld | null = null;
@@ -213,7 +191,6 @@ export class Game implements GamePort {
   #grid: (ItemStack | null)[] = Array.from({ length: 9 }, () => null);
   #fluids: FluidSim | null = null;
   #arrows: ArrowProjectile[] = [];
-  #bowDrawStart: number | null = null;
   #shieldCooldown = 0;
   #pickups: { pos: { x: number; y: number; z: number }; stack: ItemStack }[] = [];
   #farmTimer = 0;
@@ -225,6 +202,8 @@ export class Game implements GamePort {
   constructor(args: GameArgs) {
     this.#args = args;
     this.#settings = args.settings;
+    this.#rng = createGameRng(args.meta.seed);
+    this.#policy = gameModePolicy(args.meta.mode);
     this.#hud = this.#buildHud();
   }
 
@@ -241,12 +220,9 @@ export class Game implements GamePort {
   }
 
   async start(): Promise<void> {
-    if (this.#started) return;
-    this.#started = true;
+    if (!this.#session.send({ type: 'start' })) return;
+    this.#save.beginLoad();
     const { canvas, layer, meta, callbacks, store } = this.#args;
-    this.#rng = new Rng(meta.seed);
-    this.#combatRng = this.#rng.stream('combat');
-    this.#mobRng = this.#rng.stream('mobs');
 
     // --- world: streaming (normal preset) or bounded (other presets) ---
     // Normal worlds stream infinitely: ChunkedWorld is the logic world,
@@ -296,18 +272,22 @@ export class Game implements GamePort {
     player.yaw = spawn.yaw;
 
     let loaded = false;
+    let restoredDead = false;
+    let saveBlocked = false;
     let loadOutcome: 'success' | 'fresh' | 'failure' = 'fresh';
     let loadDetail: string | undefined;
     try {
       const text = await store.load(meta.id);
-      if (this.#disposed) return;
+      // Disposed mid-load: the save gate rejected dispose's save, so the
+      // existing save is untouched; abandon startup.
+      if (this.#session.disposed) return;
       const classification = classifySave(text, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
       if (classification.status === 'invalid') {
         // Present but unloadable (corrupt / newer version / size or id
         // mismatch): quarantine a copy, block all saving, and surface the
         // recovery choice. The generated world below is in-memory only
         // until the user exports/deletes/starts fresh on the Worlds screen.
-        this.#saveBlocked = true;
+        saveBlocked = true;
         if (text !== null) {
           try {
             await quarantineSave(store, meta.id, text);
@@ -341,7 +321,7 @@ export class Game implements GamePort {
         this.#vitals = new Vitals(snapshot.health, snapshot.hunger);
         // Death survives quit/reload: restore the death screen (Respawn /
         // Save & quit) instead of a zero-health player who can walk around.
-        this.#dead = restoredDeadState(snapshot, meta.mode);
+        restoredDead = restoredDeadState(snapshot, meta.mode);
         this.#clock.setTime(snapshot.timeOfDay);
         if (snapshot.objectives !== undefined) this.#objectives.restore(snapshot.objectives);
         if (snapshot.entities !== undefined) this.#entities.load(snapshot.entities);
@@ -361,19 +341,23 @@ export class Game implements GamePort {
           this.#settings = snapshot.settings;
           callbacks.onSettingsRestored?.(snapshot.settings);
         }
-        if (!this.#dead && player.embedded && !player.depenetrate()) this.#respawn(false);
+        if (!restoredDead && player.embedded && !player.depenetrate()) this.#teleportToSpawn(false);
         loadOutcome = 'success';
       } else if (snapshot) {
+        // Decoded but unapplicable: block saving rather than letting the
+        // fresh-world save at the end of start() overwrite it.
         loadOutcome = 'failure';
         loadDetail = 'save decoded but could not be applied';
+        saveBlocked = true;
+        callbacks.onSaveRecovery?.({ worldId: meta.id, reason: 'apply-failed', detail: loadDetail });
       }
     } catch (err) {
       loadOutcome = 'failure';
       loadDetail = err instanceof Error ? err.message : String(err);
       // Storage unavailable is not "absent": a save may exist that we simply
       // could not read, so block overwriting it this session too.
-      if (!this.#saveBlocked) {
-        this.#saveBlocked = true;
+      if (!saveBlocked) {
+        saveBlocked = true;
         callbacks.onSaveRecovery?.({
           worldId: meta.id,
           reason: 'unavailable',
@@ -382,6 +366,11 @@ export class Game implements GamePort {
       }
       loaded = false;
     }
+    // Load settled: only now may saves write, and play/death begin.
+    // A pause requested during loading was rejected by the session FSM;
+    // the shell re-applies it after start() if its overlay is still open.
+    this.#save.settleLoad(saveBlocked);
+    this.#session.send({ type: 'load-settled', dead: restoredDead });
     this.#log({ kind: 'load', outcome: loadOutcome, ...(loadDetail === undefined ? {} : { detail: loadDetail }) });
     this.#log({
       kind: 'world-start',
@@ -391,24 +380,22 @@ export class Game implements GamePort {
       mode: meta.mode,
       loadedFromSave: loaded,
     });
-    if (!loaded && meta.mode === 'survival') {
+    if (!loaded && this.#policy.starterKit) {
       this.#inventory.add('apple', 3);
       this.#inventory.add('wood-pickaxe', 1);
       // Starter kit on the hotbar, not nine zero-count block shortcuts.
       this.#hotbar = ['wood-pickaxe', 'apple', null, null, null, null, null, null, null];
       this.#selectedSlot = 0;
     }
-    if (meta.mode === 'creative') this.#flying = false;
 
     // --- renderer ----------------------------------------------------------
     const handle = await createRenderer(canvas, {
       backend: this.#settings.backend,
       quality: this.#settings.quality,
       onDeviceLost: (info) => {
-        if (this.#deviceLost) return;
+        if (!this.#session.send({ type: 'device-lost' })) return;
         this.#log({ kind: 'error', source: 'gpu', message: `graphics device lost (${info.api})` });
-        this.#deviceLost = true;
-        this.#paused = true;
+        this.#actions.clear();
         void this.saveNow();
         callbacks.onFatal(new Error(`Graphics device lost (${info.api}). World saved — reload to continue.`));
       },
@@ -433,12 +420,12 @@ export class Game implements GamePort {
         })();
       },
     });
-    if (this.#disposed) {
+    if (this.#session.disposed) {
       await handle.dispose();
       return;
     }
     this.#handle = handle;
-    if (handle.deviceLost) this.#deviceLost = true;
+    if (handle.deviceLost) this.#session.send({ type: 'device-lost' });
     this.#backend = handle.backend;
     this.#log({ kind: 'renderer-ready', backend: handle.backend });
     const renderer = handle.renderer;
@@ -469,7 +456,7 @@ export class Game implements GamePort {
 
     this.#mobs = new MobSystem({
       seed: meta.seed,
-      hostilesEnabled: meta.mode === 'survival',
+      hostilesEnabled: this.#policy.hostilesEnabled,
       passivesEnabled: true,
     });
 
@@ -483,21 +470,16 @@ export class Game implements GamePort {
       breakBlock: () => this.#breakOnce(),
       placeBlock: () => this.#placeOnce('discrete'),
       setBreakHeld: (held, source = 'hud') => {
-        const was = this.#breakHeld;
-        if (held) this.#breakSources.add(source);
-        else this.#breakSources.delete(source);
+        const { wasHeld } = this.#actions.setBreakHeld(source, held);
         const selectedId = this.#hotbar[this.#selectedSlot];
-        if (selectedId === 'bow' && !this.#paused && !this.#dead) {
-          if (held && !was) this.#bowDrawStart = performance.now();
-          if (!held && this.#bowDrawStart !== null) this.#fireBow();
-        } else if (held && !was) this.#attackOrStartBreak(source);
-        if (!this.#breakHeld) this.#crack = null;
+        if (selectedId === 'bow' && this.#session.playing) {
+          if (held && !wasHeld) this.#actions.startBowDraw(performance.now());
+          if (!held && this.#actions.bowDrawStart !== null) this.#fireBow();
+        } else if (held && !wasHeld) this.#attackOrStartBreak(source);
       },
       setPlaceHeld: (held, source = 'hud') => {
-        const was = this.#placeHeld;
-        if (held) this.#placeSources.add(source);
-        else this.#placeSources.delete(source);
-        if (held && !was) {
+        const { wasHeld } = this.#actions.setPlaceHeld(source, held);
+        if (held && !wasHeld) {
           this.#placeOnce(source);
           this.#placeTimer = CONFIG.interact.placeRepeat / 1000;
         }
@@ -517,7 +499,7 @@ export class Game implements GamePort {
     this.#desktop = new DesktopControls(layer, this.#input, actions, CONFIG.interact, {
       settings: settingsGetter,
       onPause: () => {
-        if (!this.#paused && !this.#dead) callbacks.onPauseRequest();
+        if (this.#session.playing) callbacks.onPauseRequest();
       },
       onToggleFly: () => this.toggleFly(),
       onInventory: () => undefined, // shell owns the E key overlay
@@ -528,10 +510,10 @@ export class Game implements GamePort {
     this.#resize();
 
     world.onChange(() => {
-      this.#dirtySave = true;
+      this.#save.markDirty();
     });
     this.#logic?.onChange((changes) => {
-      this.#dirtySave = true;
+      this.#save.markDirty();
       if (!this.#chunked || this.#mirroring) return;
       this.#mirroring = true;
       try {
@@ -550,32 +532,29 @@ export class Game implements GamePort {
     this.#emitHud(true);
     this.#last = performance.now();
     renderer.setAnimationLoop((t) => this.#loop(t));
-    if (!loaded && !this.#saveBlocked) void this.saveNow();
+    if (!loaded) void this.saveNow(); // rejected by the gate when blocked
   }
 
   pause(): void {
-    if (this.#paused) return;
+    // Rejected unless playing: no pause over death/loading/title.
+    if (!this.#session.send({ type: 'pause' })) return;
     this.#log({ kind: 'lifecycle', phase: 'pause' });
-    this.#paused = true;
     this.#input.resetAll();
     this.#touch?.reset();
     this.#desktop?.reset();
     this.#desktop?.releasePointerLock();
-    this.#breakSources.clear();
-    this.#placeSources.clear();
-    this.#crack = null;
+    this.#actions.clear();
     void this.saveNow();
     this.#emitHud(true);
   }
 
   resume(): void {
-    if (this.#deviceLost) return; // terminal: reload required
+    // Rejected unless paused: dead/device-lost/loading cannot resume.
+    if (!this.#session.send({ type: 'resume' })) return;
     this.#touch?.reset();
     this.#desktop?.reset();
     this.#input.resetAll();
-    this.#breakSources.clear();
-    this.#placeSources.clear();
-    this.#paused = false;
+    this.#actions.clear();
     this.#log({ kind: 'lifecycle', phase: 'resume' });
     this.#pausedRendered = false;
     this.#last = performance.now();
@@ -583,9 +562,11 @@ export class Game implements GamePort {
   }
 
   dispose(): void {
-    if (this.#disposed) return;
+    if (!this.#session.send({ type: 'dispose' })) return;
     this.#log({ kind: 'lifecycle', phase: 'dispose' });
-    this.#disposed = true;
+    this.#actions.clear();
+    // Gated by the save machine: during loading this is rejected and the
+    // existing save survives; after load settles it persists progress.
     void this.saveNow();
     this.#handle?.renderer.setAnimationLoop(null);
     this.#touch?.dispose();
@@ -604,7 +585,7 @@ export class Game implements GamePort {
     if (index < 0 || index > 8 || index === this.#selectedSlot) return;
     this.#selectedSlot = index;
     this.#logAction('select-slot', 'success', `slot ${index}`);
-    this.#crack = null;
+    this.#actions.setCrack(null);
     this.#syncViewModel();
     this.#emit({ type: 'ui-click' });
     this.#emitHud(true);
@@ -615,7 +596,7 @@ export class Game implements GamePort {
     this.#hotbar = [...assignHotbarItem(this.#hotbar, slot, itemId)];
     this.#selectedSlot = slot;
     this.#syncViewModel();
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
   }
 
@@ -624,7 +605,7 @@ export class Game implements GamePort {
     if (next === this.#hotbar) return;
     this.#hotbar = [...next];
     this.#syncViewModel();
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
   }
 
@@ -633,7 +614,7 @@ export class Game implements GamePort {
     if (next === this.#hotbar) return;
     this.#hotbar = [...next];
     this.#syncViewModel();
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
   }
 
@@ -646,25 +627,25 @@ export class Game implements GamePort {
       if (repaired) {
         this.#inventory.slots[to] = repaired;
         this.#inventory.slots[from] = null;
-        this.#dirtySave = true;
+        this.#save.markDirty();
         this.#emitHud(true);
         return true;
       }
     }
     if (!this.#inventory.moveSlot(from, to, count)) return false;
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
     return true;
   }
 
   tidyInventory(): void {
     if (!this.#inventory.tidy()) return;
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
   }
 
   giveCreative(itemId: string, inventorySlot?: number): boolean {
-    if (this.#args.meta.mode !== 'creative') return false;
+    if (!this.#policy.creativePalette) return false;
     const def = itemDef(itemId);
     if (!def) return false;
     const placed =
@@ -672,7 +653,7 @@ export class Game implements GamePort {
         ? def.stack - this.#inventory.add(itemId, def.stack)
         : this.#inventory.insertAt(inventorySlot, itemId, def.stack);
     if (placed <= 0) return false;
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
     return true;
   }
@@ -693,18 +674,17 @@ export class Game implements GamePort {
     }
     // Creative gets items from the palette now; crafting there used to
     // add finite stacks and report success even when nothing fit.
-    const done =
-      this.#args.meta.mode === 'creative'
-        ? 0
-        : this.#inventory.craftMany(recipe.inputs, recipe.output, recipe.count, times);
+    const done = this.#policy.craftingAllowed
+      ? this.#inventory.craftMany(recipe.inputs, recipe.output, recipe.count, times)
+      : 0;
     this.#logAction(
       'craft',
-      done > 0 ? 'success' : this.#args.meta.mode === 'creative' ? 'wrong-mode' : 'missing-ingredients',
+      done > 0 ? 'success' : this.#policy.craftingAllowed ? 'missing-ingredients' : 'wrong-mode',
       recipeId,
     );
     if (done > 0) {
       this.#emit({ type: 'crafted', itemId: recipe.output, count: recipe.count * done });
-      this.#dirtySave = true;
+      this.#save.markDirty();
       this.#emitHud(true);
     }
     return done;
@@ -721,7 +701,7 @@ export class Game implements GamePort {
       this.#logAction('eat', 'not-food', itemId);
       return false;
     }
-    if (this.#args.meta.mode === 'survival') {
+    if (this.#policy.consumesItems) {
       if (!this.#inventory.has(itemId)) {
         this.#logAction('eat', 'no-inventory', itemId);
         return false;
@@ -736,31 +716,29 @@ export class Game implements GamePort {
     }
     for (const event of this.#objectives.addProgress('foodEaten')) this.#emit(event);
     this.#logAction('eat', 'success', itemId);
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
     return true;
   }
 
   respawn(): void {
+    if (!this.#session.send({ type: 'respawn' })) {
+      this.#logAction('respawn', 'blocked', this.#session.kind);
+      return;
+    }
     this.#logAction('respawn', 'success');
-    this.#respawn(true);
+    this.#actions.clear();
+    this.#teleportToSpawn(true);
   }
 
   toggleFly(): void {
-    if (this.#paused) {
-      this.#logAction('toggle-fly', 'paused');
+    if (!this.#session.playing) {
+      const outcome = this.#session.dead ? 'dead' : this.#session.paused ? 'paused' : 'blocked';
+      this.#logAction('toggle-fly', outcome, this.#session.kind);
       return;
     }
-    if (this.#dead) {
-      this.#logAction('toggle-fly', 'dead');
-      return;
-    }
-    if (this.#deviceLost) {
-      this.#logAction('toggle-fly', 'blocked', 'device-lost');
-      return;
-    }
-    if (this.#args.meta.mode !== 'creative') {
-      this.#logAction('toggle-fly', 'wrong-mode', this.#args.meta.mode);
+    if (!this.#policy.canFly) {
+      this.#logAction('toggle-fly', 'wrong-mode', this.#policy.mode);
       return;
     }
     this.#flying = !this.#flying;
@@ -785,7 +763,7 @@ export class Game implements GamePort {
 
   spawnMob(kind: MobKind, pos: { x: number; y: number; z: number }): boolean {
     if (!this.#mobs) return false;
-    this.#mobs.spawn(kind, pos, this.#mobRng);
+    this.#mobs.spawn(kind, pos, this.#rng.mobs);
     return true;
   }
 
@@ -815,10 +793,17 @@ export class Game implements GamePort {
   }
 
   async #saveOnce(): Promise<boolean> {
-    if (this.#saveBlocked) return false; // quarantined save: user choice required first
+    const begin = this.#save.beginSave();
+    if (begin.kind === 'nothing-to-save') return true;
+    // Loading (existing save not yet read) or quarantined: never write.
+    if (begin.kind === 'rejected') return false;
     const world = this.#world;
     const player = this.#player;
-    if (!world || !player || !this.#started) return true; // nothing to persist yet
+    if (!world || !player) {
+      this.#save.completeSave(begin.generation, true, this.#save.dirtySeq);
+      return true;
+    }
+    const dirtySeq = this.#save.dirtySeq;
     const snapshot = snapshotFromWorld(world, {
       meta: { ...this.#args.meta, updatedAt: Date.now() },
       player: { pos: { ...player.pos }, yaw: player.yaw, pitch: player.pitch },
@@ -827,7 +812,7 @@ export class Game implements GamePort {
       inventory: this.#inventory.serialize(),
       health: this.#vitals.health,
       hunger: this.#vitals.hunger,
-      dead: this.#dead,
+      dead: this.#session.dead,
       timeOfDay: this.#clock.time,
       settings: this.#settings,
       objectives: this.#objectives.serialize(),
@@ -839,22 +824,21 @@ export class Game implements GamePort {
     });
     try {
       await this.#args.store.save(this.#args.meta.id, encodeSave(snapshot));
-      this.#dirtySave = false;
+      this.#save.completeSave(begin.generation, true, dirtySeq);
       this.#log({ kind: 'save', outcome: 'success' });
-      this.#saveFailed = false;
       this.#emit({ type: 'saved' });
       this.#emitHud(true);
       return true;
     } catch (error) {
       // Storage full/unavailable: keep playing and retry on the next
       // autosave, but surface it — silent failure loses progress on quit.
+      this.#save.completeSave(begin.generation, false, dirtySeq);
+      this.#save.markDirty();
       this.#log({
         kind: 'save',
         outcome: 'failure',
         detail: error instanceof Error ? error.message : String(error),
       });
-      this.#saveFailed = true;
-      this.#dirtySave = true;
       this.#emit({
         type: 'save-failed',
         message: error instanceof Error ? error.message : String(error),
@@ -963,11 +947,11 @@ export class Game implements GamePort {
     if (left > 0 && this.#player) {
       this.#pickups.push({ pos: { ...this.#player.pos }, stack: { itemId, count: left } });
     }
-    this.#dirtySave = true;
+    this.#save.markDirty();
   }
 
   #consumeSelected(itemId: string): void {
-    if (this.#args.meta.mode === 'survival') this.#inventory.remove(itemId, 1);
+    if (this.#policy.consumesItems) this.#inventory.remove(itemId, 1);
   }
 
   /** Use-action on the aimed block / with the selected item. True = handled. */
@@ -1036,7 +1020,7 @@ export class Game implements GamePort {
       case 'door': {
         const open = toggleOpenable(this.#entities, pos.x, pos.y, pos.z, hit.blockId);
         this.#logAction('place', open === null ? 'blocked' : 'success', `door ${open ? 'open' : 'closed'}`);
-        this.#dirtySave = true;
+        this.#save.markDirty();
         break;
       }
       case 'bed': {
@@ -1059,7 +1043,7 @@ export class Game implements GamePort {
           this.#logAction('place', 'blocked', `bed: ${decision.message}; spawn set`);
           this.#emit({ type: 'objective', id: 'bed', text: `${decision.message} Spawn point set.` });
         }
-        this.#dirtySave = true;
+        this.#save.markDirty();
         break;
       }
     }
@@ -1081,7 +1065,7 @@ export class Game implements GamePort {
       this.#grid[i] = null;
     }
     this.#panel = null;
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
   }
 
@@ -1093,7 +1077,7 @@ export class Game implements GamePort {
         ? quickMoveChestToPlayer(chest, index, this.#inventory)
         : quickMovePlayerToChest(this.#inventory, index, chest);
     if (ok) {
-      this.#dirtySave = true;
+      this.#save.markDirty();
       this.#emitHud(true);
     }
     return ok;
@@ -1127,7 +1111,7 @@ export class Game implements GamePort {
       ok = true;
     }
     if (ok) {
-      this.#dirtySave = true;
+      this.#save.markDirty();
       this.#emitHud(true);
     }
     return ok;
@@ -1173,7 +1157,7 @@ export class Game implements GamePort {
   saveSignText(text: string): boolean {
     if (this.#panel?.kind !== 'sign' || !this.#panel.pos) return false;
     setSignText(this.#entities, this.#panel.pos.x, this.#panel.pos.y, this.#panel.pos.z, text);
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
     return true;
   }
@@ -1185,7 +1169,7 @@ export class Game implements GamePort {
     if (!result.ok) return false;
     this.#armor = result.armor;
     this.#inventory.slots[inventoryIndex] = result.displaced ? { ...result.displaced } : null;
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
     return true;
   }
@@ -1195,7 +1179,7 @@ export class Game implements GamePort {
     if (!result.removed) return false;
     if (this.#inventory.add(result.removed.itemId, result.removed.count) > 0) return false;
     this.#armor = result.armor;
-    this.#dirtySave = true;
+    this.#save.markDirty();
     this.#emitHud(true);
     return true;
   }
@@ -1217,7 +1201,7 @@ export class Game implements GamePort {
     return this.#logic?.get(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z)) ?? AIR;
   }
 
-  #respawn(announce: boolean): void {
+  #teleportToSpawn(announce: boolean): void {
     const player = this.#player;
     if (!player) return;
     const bed = this.#bedSpawn;
@@ -1230,8 +1214,7 @@ export class Game implements GamePort {
     this.#syncWindow();
     player.pitch = -0.15;
     this.#vitals.reset();
-    this.#dead = false;
-    this.#dirtySave = true; // persist the resurrection, not just the death
+    this.#save.markDirty(); // persist the resurrection, not just the death
     if (announce) this.#emit({ type: 'respawned' });
     this.#emitHud(true);
   }
@@ -1311,13 +1294,12 @@ export class Game implements GamePort {
   }
 
   #fireBow(): void {
-    const start = this.#bowDrawStart;
-    this.#bowDrawStart = null;
+    const start = this.#actions.takeBowDrawStart();
     const player = this.#player;
     if (start === null || !player) return;
     const power = bowDrawPower((performance.now() - start) / 1000);
     if (!bowCanFire(power)) return;
-    if (this.#args.meta.mode === 'survival') {
+    if (this.#policy.consumesItems) {
       if (!this.#inventory.has('arrow')) {
         this.#emit({ type: 'objective', id: 'bow', text: 'No arrows — craft some from sticks and gravel.' });
         return;
@@ -1331,11 +1313,11 @@ export class Game implements GamePort {
   }
 
   #attackOrStartBreak(source = 'unknown'): void {
-    if (this.#paused) {
+    if (this.#session.paused) {
       this.#logAction('break', 'paused', source);
       return;
     }
-    if (this.#dead) {
+    if (this.#session.dead) {
       this.#logAction('break', 'dead', source);
       return;
     }
@@ -1350,13 +1332,13 @@ export class Game implements GamePort {
       this.#attackCooldown = 0.35;
       const tool = this.#selectedItem();
       const damage = tool?.tool === 'sword' ? 3 + tool.tier * 2 : (tool?.damage ?? 2);
-      const result = this.#mobs.hurt(mob.id, damage, this.#player.pos, this.#combatRng);
+      const result = this.#mobs.hurt(mob.id, damage, this.#player.pos, this.#rng.combat);
       this.#logAction('attack', result ? 'success' : 'blocked', `${source} ${mob.kind}`);
       if (result) {
         for (const event of result.events) this.#emit(event);
         if (result.died) {
           this.#emit({ type: 'mob-died', kind: mob.kind });
-          if (this.#args.meta.mode === 'survival') {
+          if (this.#policy.collectsDrops) {
             for (const drop of result.drops) {
               this.#inventory.add(drop.itemId, drop.count);
               this.#emit({ type: 'item-gained', itemId: drop.itemId, count: drop.count });
@@ -1381,9 +1363,9 @@ export class Game implements GamePort {
   #breakOnce(): void {
     // Discrete tap (HUD button): treat as a held break starting now.
     this.#attackOrStartBreak('hud-tap');
-    this.#breakSources.add('hud');
+    this.#actions.holdBreak('hud');
     this.#updateBreaking(10); // creative/instant path completes; survival starts crack
-    this.#breakSources.delete('hud');
+    this.#actions.releaseBreak('hud');
   }
 
   #completeBreak(hit: RaycastHit): void {
@@ -1392,7 +1374,7 @@ export class Game implements GamePort {
     const def = blockDef(hit.blockId);
     if (!def || !Number.isFinite(def.hardness)) return;
     const cropDrops = isCropBlock(hit.blockId)
-      ? harvestCrop(world, this.#entities, hit.x, hit.y, hit.z, () => this.#rng.next())
+      ? harvestCrop(world, this.#entities, hit.x, hit.y, hit.z, () => this.#rng.world.next())
       : null;
     if (!cropDrops) world.set(hit.x, hit.y, hit.z, AIR);
     const spilled = onBlockBroken(this.#entities, hit.x, hit.y, hit.z);
@@ -1401,13 +1383,13 @@ export class Game implements GamePort {
     this.#settleColumn(hit.x, hit.y + 1, hit.z);
     this.#particles?.burstBlock({ x: hit.x + 0.5, y: hit.y + 0.5, z: hit.z + 0.5 }, hit.blockId, 18);
     this.#emit({ type: 'block-broken', x: hit.x, y: hit.y, z: hit.z, blockId: hit.blockId });
-    if (this.#args.meta.mode === 'survival') {
+    if (this.#policy.collectsDrops) {
       for (const stack of spilled) this.#grant(stack.itemId, stack.count);
       if (cropDrops) for (const stack of cropDrops) this.#grant(stack.itemId, stack.count);
-      const seed = seedDropForBreak(hit.blockId, () => this.#rng.next());
+      const seed = seedDropForBreak(hit.blockId, () => this.#rng.world.next());
       if (seed) this.#grant(seed.itemId, seed.count);
     }
-    if (this.#args.meta.mode === 'survival' && def.drop && !cropDrops) {
+    if (this.#policy.collectsDrops && def.drop && !cropDrops) {
       const tool = this.#selectedItem();
       const tierOk = canCollectDrop(def, tool);
       if (tierOk) {
@@ -1438,7 +1420,7 @@ export class Game implements GamePort {
       }
       if (tool && tool.tool === def.tool) this.#damageSelectedTool();
     }
-    this.#crack = null;
+    this.#actions.setCrack(null);
     this.#emitHud(true);
   }
 
@@ -1452,41 +1434,43 @@ export class Game implements GamePort {
   }
 
   #updateBreaking(dt: number): void {
-    if (!this.#breakHeld || this.#paused || this.#dead) return;
+    if (!this.#actions.breakHeld || !this.#session.playing) return;
     if (this.#mobInCrosshair()) return;
     const hit = this.#aim();
     if (!hit) {
-      this.#crack = null;
+      this.#actions.setCrack(null);
       return;
     }
     const def = blockDef(hit.blockId);
     if (!def || !Number.isFinite(def.hardness)) {
-      this.#crack = null;
+      this.#actions.setCrack(null);
       return;
     }
-    if (this.#args.meta.mode === 'creative') {
+    if (this.#policy.instantBreak) {
       this.#completeBreak(hit);
       return;
     }
-    if (!this.#crack || this.#crack.x !== hit.x || this.#crack.y !== hit.y || this.#crack.z !== hit.z) {
-      this.#crack = { x: hit.x, y: hit.y, z: hit.z, blockId: hit.blockId, progress: 0 };
+    let crack = this.#actions.crack;
+    if (!crack || crack.x !== hit.x || crack.y !== hit.y || crack.z !== hit.z) {
+      crack = { x: hit.x, y: hit.y, z: hit.z, blockId: hit.blockId, progress: 0 };
+      this.#actions.setCrack(crack);
     }
     const tool = this.#selectedItem();
     const speed = tool && tool.tool === def.tool ? tool.speed : 1;
-    const before = this.#crack.progress;
-    this.#crack.progress += dt / Math.max(0.05, def.hardness / speed);
-    if (Math.floor(before * 5) !== Math.floor(this.#crack.progress * 5)) {
-      this.#emit({ type: 'block-crack', progress: Math.min(1, this.#crack.progress) });
+    const before = crack.progress;
+    crack.progress += dt / Math.max(0.05, def.hardness / speed);
+    if (Math.floor(before * 5) !== Math.floor(crack.progress * 5)) {
+      this.#emit({ type: 'block-crack', progress: Math.min(1, crack.progress) });
     }
-    if (this.#crack.progress >= 1) this.#completeBreak(hit);
+    if (crack.progress >= 1) this.#completeBreak(hit);
   }
 
   #placeOnce(source = 'repeat'): void {
-    if (this.#paused) {
+    if (this.#session.paused) {
       this.#logAction('place', 'paused', source);
       return;
     }
-    if (this.#dead) {
+    if (this.#session.dead) {
       this.#logAction('place', 'dead', source);
       return;
     }
@@ -1635,7 +1619,7 @@ export class Game implements GamePort {
   }
 
   #loop(t: number): void {
-    if (this.#disposed) return;
+    if (this.#session.disposed) return;
     const frameMs = t - this.#last;
     const dt = Math.max(0, Math.min(frameMs / 1000, 0.05));
     this.#last = t;
@@ -1647,10 +1631,10 @@ export class Game implements GamePort {
     const scene = this.#scene;
     const handle = this.#handle;
     if (!player || !camera || !scene || !handle) return;
-    if (this.#deviceLost) return;
-    if (this.#paused && this.#pausedRendered) return; // static frame under overlay
+    if (this.#session.deviceLost) return;
+    if (this.#session.paused && this.#pausedRendered) return; // static frame under overlay
 
-    if (!this.#paused && !this.#dead && !this.#panel) {
+    if (this.#session.playing && !this.#panel) {
       const look = this.#input.consumeLook();
       player.yaw -= look.dx;
       player.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, player.pitch - look.dy));
@@ -1673,7 +1657,7 @@ export class Game implements GamePort {
       if (jumpHeld && !wasGrounded && player.vel.y > 4) this.#emit({ type: 'jumped' });
       if (player.lastLandingImpact > 2) {
         this.#emit({ type: 'landed', impact: player.lastLandingImpact });
-        if (this.#args.meta.mode === 'survival') {
+        if (this.#policy.takesDamage) {
           const damage = Vitals.fallDamage(player.lastLandingImpact);
           if (damage > 0) this.#hurt(damage, 'fall');
         }
@@ -1693,7 +1677,7 @@ export class Game implements GamePort {
       }
 
       // Drowning
-      if (eyeBlock === BLOCK.water && this.#args.meta.mode === 'survival') {
+      if (eyeBlock === BLOCK.water && this.#policy.takesDamage) {
         this.#underwaterSeconds += dt;
         if (this.#underwaterSeconds > 12) {
           this.#underwaterSeconds = 10;
@@ -1706,7 +1690,7 @@ export class Game implements GamePort {
       // Held actions
       this.#attackCooldown = Math.max(0, this.#attackCooldown - dt);
       this.#updateBreaking(dt);
-      if (this.#placeHeld) {
+      if (this.#actions.placeHeld) {
         this.#placeTimer -= dt;
         if (this.#placeTimer <= 0) {
           this.#placeOnce('held-repeat');
@@ -1717,8 +1701,8 @@ export class Game implements GamePort {
       // Clock, vitals, mobs
       const phase = this.#clock.advance(dt);
       if (phase) this.#emit({ type: 'day-phase', phase });
-      if (this.#args.meta.mode === 'survival') {
-        const exertion = this.#input.sprintHeld ? 1 : this.#breakHeld ? 0.5 : 0.15;
+      if (this.#policy.hungerTicks) {
+        const exertion = this.#input.sprintHeld ? 1 : this.#actions.breakHeld ? 0.5 : 0.15;
         const starved = this.#vitals.tick(dt, exertion);
         if (starved > 0) this.#emit({ type: 'hurt', amount: starved, cause: 'starvation' });
         if (this.#vitals.dead) this.#die('starvation');
@@ -1730,9 +1714,9 @@ export class Game implements GamePort {
           surfaceBlockId: (x, z) => this.#logic?.surfaceBlockId(x, z) ?? null,
           playerPos: player.pos,
           isNight: this.#clock.isNight,
-          rng: this.#mobRng,
+          rng: this.#rng.mobs,
           damagePlayer: (amount, from, mob) => {
-            if (this.#args.meta.mode === 'survival') this.#hurt(amount, mob.kind, from);
+            if (this.#policy.takesDamage) this.#hurt(amount, mob.kind, from);
           },
           shootArrow: (arrow) => {
             this.#arrows.push(arrow);
@@ -1755,11 +1739,11 @@ export class Game implements GamePort {
       this.#farmTimer += dt;
       if (this.#farmTimer >= 5) {
         this.#farmTimer = 0;
-        if (this.#logic) tickAllCrops(this.#logic, this.#entities, () => this.#rng.next());
+        if (this.#logic) tickAllCrops(this.#logic, this.#entities, () => this.#rng.world.next());
       }
       if (feetBlock === BLOCK.lava || eyeBlock === BLOCK.lava) {
         this.#lavaTimer += dt;
-        if (this.#lavaTimer >= 0.5 && this.#args.meta.mode === 'survival') {
+        if (this.#lavaTimer >= 0.5 && this.#policy.takesDamage) {
           this.#lavaTimer = 0;
           this.#hurt(2, 'lava');
         }
@@ -1776,7 +1760,7 @@ export class Game implements GamePort {
             this.#emit({ type: 'item-gained', itemId: pickup.stack.itemId, count: pickup.stack.count - left });
           if (left <= 0) this.#pickups.splice(i, 1);
           else pickup.stack = { itemId: pickup.stack.itemId, count: left };
-          this.#dirtySave = true;
+          this.#save.markDirty();
         }
       }
       if (this.#chunked) {
@@ -1786,13 +1770,13 @@ export class Game implements GamePort {
 
       // Autosave
       this.#autosaveTimer += dt;
-      if (this.#dirtySave && this.#autosaveTimer > 5) {
+      if (this.#save.dirty && this.#autosaveTimer > 5) {
         this.#autosaveTimer = 0;
         void this.saveNow();
       }
     } else {
       this.#input.consumeLook();
-      if (this.#panel && !this.#paused && !this.#dead) {
+      if (this.#panel && this.#session.playing) {
         this.#fluids?.update(dt);
         for (const [, state] of this.#entities.entries()) {
           if (state.kind === 'furnace') tickFurnace(state, dt);
@@ -1811,7 +1795,7 @@ export class Game implements GamePort {
       camera.updateProjectionMatrix();
     }
 
-    const hit = this.#paused ? null : this.#aim();
+    const hit = this.#session.paused ? null : this.#aim();
     if (this.#highlight) {
       if (hit) {
         this.#highlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
@@ -1834,9 +1818,9 @@ export class Game implements GamePort {
     this.#audio.setAmbience(this.#clock.time, this.#blockAt(eye) === BLOCK.water);
 
     handle.renderer.render(scene, camera);
-    if (this.#paused) this.#pausedRendered = true;
+    if (this.#session.paused) this.#pausedRendered = true;
 
-    if (!this.#paused) {
+    if (!this.#session.paused) {
       this.#fpsLogTimer += dt;
       if (this.#fpsLogTimer >= 5) {
         this.#fpsLogTimer = 0;
@@ -1870,17 +1854,16 @@ export class Game implements GamePort {
       }
       if (hit.kind === 'target' && arrow.ownerId === 'player' && this.#mobs) {
         const mob = this.#mobs.all().find((m) => m.id === hit.targetId);
-        const result = this.#mobs.hurt(hit.targetId as number, hit.damage, moved.pos, this.#combatRng);
+        const result = this.#mobs.hurt(hit.targetId as number, hit.damage, moved.pos, this.#rng.combat);
         if (result) {
           for (const event of result.events) this.#emit(event);
           if (result.died && mob) {
             this.#emit({ type: 'mob-died', kind: mob.kind });
-            if (this.#args.meta.mode === 'survival')
-              for (const drop of result.drops) this.#grant(drop.itemId, drop.count);
+            if (this.#policy.collectsDrops) for (const drop of result.drops) this.#grant(drop.itemId, drop.count);
             this.#particles?.burst(mob.pos, 0xb85c4a, 18);
           }
         }
-      } else if (hit.kind === 'target' && this.#args.meta.mode === 'survival') {
+      } else if (hit.kind === 'target' && this.#policy.takesDamage) {
         this.#hurt(hit.damage, 'arrow', moved.pos);
       }
     }
@@ -1888,10 +1871,10 @@ export class Game implements GamePort {
   }
 
   #hurt(amount: number, cause: string, from?: { x: number; y: number; z: number }): void {
-    if (this.#dead || !this.#player) return;
+    if (this.#session.dead || !this.#player) return;
     let incoming = amount;
     const selectedId = this.#hotbar[this.#selectedSlot];
-    if (from && selectedId === 'shield' && this.#placeHeld && this.#shieldCooldown <= 0) {
+    if (from && selectedId === 'shield' && this.#actions.placeHeld && this.#shieldCooldown <= 0) {
       const shieldStack = this.#inventory.slots.find((st) => st?.itemId === 'shield') ?? { itemId: 'shield', count: 1 };
       const result = resolveShieldBlock({
         amount: incoming,
@@ -1924,21 +1907,19 @@ export class Game implements GamePort {
   }
 
   #die(cause: string): void {
-    if (this.#dead) return;
+    if (!this.#session.send({ type: 'die' })) return;
+    this.#actions.clear(); // no stale bow draw / crack on the death screen
     this.#log({ kind: 'note', message: `died: ${cause}` });
-    if (this.#args.meta.mode === 'survival' && this.#player) {
+    if (this.#policy.dropsInventoryOnDeath && this.#player) {
       const plan = planDeathDrops(this.#inventory.slots, this.#armor, this.#settings.keepInventory ? 'keep' : 'drop');
       for (const stack of plan.dropped) this.#pickups.push({ pos: { ...this.#player.pos }, stack });
       this.#inventory = Inventory.deserialize(plan.keptSlots, 36);
       this.#armor = plan.keptArmor;
     }
-    this.#dead = true;
     this.#touch?.reset();
     this.#desktop?.reset();
     this.#desktop?.releasePointerLock();
     this.#input.resetAll();
-    this.#breakSources.clear();
-    this.#placeSources.clear();
     this.#emit({ type: 'died', cause });
     void this.saveNow();
     this.#emitHud(true);
@@ -1994,7 +1975,7 @@ export class Game implements GamePort {
   #buildHud(hit?: RaycastHit | null): HudState {
     const player = this.#player;
     const target = hit === undefined ? null : hit;
-    const creative = this.#args.meta.mode === 'creative';
+    const creative = this.#policy.infiniteHotbarCounts;
     return {
       mode: this.#args.meta.mode,
       selectedSlot: this.#selectedSlot,
@@ -2019,16 +2000,19 @@ export class Game implements GamePort {
       timeOfDay: this.#clock.time,
       targetName: target ? (BLOCKS[target.blockId]?.name ?? null) : null,
       targetBreakable: target ? Number.isFinite(blockDef(target.blockId)?.hardness ?? 0) : false,
-      crackProgress: this.#crack ? Math.min(1, this.#crack.progress) : 0,
+      crackProgress: this.#actions.crack ? Math.min(1, this.#actions.crack.progress) : 0,
       flying: this.#flying,
-      paused: this.#paused,
-      dead: this.#dead,
-      saveFailed: this.#saveFailed,
+      paused: this.#session.paused,
+      dead: this.#session.dead,
+      saveFailed: this.#save.failed,
       objectives: this.#objectives.all().map((o) => ({ id: o.id, text: o.description, done: o.complete })),
       panel: this.#panelState(),
       armor: this.#armor,
       armorPoints: totalArmorPoints(this.#armor),
-      bowDraw: this.#bowDrawStart !== null ? bowDrawPower((performance.now() - this.#bowDrawStart) / 1000) : null,
+      bowDraw:
+        this.#actions.bowDrawStart !== null
+          ? bowDrawPower((performance.now() - this.#actions.bowDrawStart) / 1000)
+          : null,
       keepInventory: this.#settings.keepInventory,
     };
   }
@@ -2036,7 +2020,7 @@ export class Game implements GamePort {
   #emitHud(force: boolean, hit?: RaycastHit | null): void {
     void force;
     this.#hud = this.#buildHud(hit);
-    if (this.#started && !this.#disposed) this.#args.callbacks.onHud(this.#hud);
+    if (this.#session.started && !this.#session.disposed) this.#args.callbacks.onHud(this.#hud);
   }
 }
 
