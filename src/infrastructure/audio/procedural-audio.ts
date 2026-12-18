@@ -24,7 +24,7 @@ import {
   HAPTIC_PATTERNS,
   MATERIAL_RECIPES,
   RATE_LIMIT_MS,
-  SoundRateLimiter,
+  createSoundRateLimiter,
   ambienceParams,
   chordAtBar,
   clamp,
@@ -219,7 +219,7 @@ export class ProceduralAudio implements IAudioPort {
   readonly #vibrate: (pattern: readonly number[]) => void;
   readonly #hapticsEnabled: boolean;
   readonly #timer: AudioTimerPort;
-  readonly #rateLimiter = new SoundRateLimiter();
+  readonly #rateLimiter = createSoundRateLimiter();
 
   #graph: AudioGraph | null = null;
   #disposed = false;

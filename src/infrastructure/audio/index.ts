@@ -37,7 +37,7 @@ export {
   PENTATONIC_OFFSETS,
   RATE_LIMIT_MS,
   SOUND_MATERIALS,
-  SoundRateLimiter,
+  createSoundRateLimiter,
   ambienceParams,
   chordAtBar,
   clamp,

@@ -9,7 +9,7 @@ import {
   MATERIAL_RECIPES,
   RATE_LIMIT_MS,
   SOUND_MATERIALS,
-  SoundRateLimiter,
+  createSoundRateLimiter,
   ambienceParams,
   chordAtBar,
   classifyMobKind,
@@ -176,9 +176,9 @@ describe('pure audio math', () => {
   });
 });
 
-describe('SoundRateLimiter', () => {
+describe('createSoundRateLimiter', () => {
   test('identical keys are limited, distinct keys are not', () => {
-    const limiter = new SoundRateLimiter();
+    const limiter = createSoundRateLimiter();
     expect(limiter.tryAcquire('break:stone', 0, 50)).toBe(true);
     expect(limiter.tryAcquire('break:stone', 30, 50)).toBe(false);
     expect(limiter.tryAcquire('break:wood', 30, 50)).toBe(true);
