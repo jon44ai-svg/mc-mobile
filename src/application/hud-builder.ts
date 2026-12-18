@@ -41,9 +41,11 @@ export function buildHud(input: HudSnapshotInput): HudState {
     selectedSlot: input.selectedSlot,
     hotbar: input.hotbar.map((itemId) => {
       if (!itemId) return null;
-      // Survival count can be 0: the shortcut stays and the UI shows
-      // "0" dimmed instead of pretending the stack is still there.
       const count = input.policy.unlimitedStacks ? DEFAULT_STACK_SIZE : inventory.count(itemId);
+      // Stock ran out: the slot renders empty (Jo, 2026-12-19 screenshot:
+      // a dimmed "Clay 0" slot reads as a bug). The assignment itself is
+      // kept in game state, so collecting more restores the shortcut.
+      if (count <= 0) return null;
       const tool = inventory.slots.find((s) => s?.itemId === itemId && s.durability !== undefined);
       return { itemId, count, ...(tool?.durability !== undefined ? { durability: tool.durability } : {}) };
     }),

@@ -1140,3 +1140,67 @@ Status (decided/open), Who (Jo/Jewel).
 - **Who:** Jewel, implementing Jo's rule. Status: decided, landed
   locally on `refactor/code-quality-review`, pending Jo review; no
   push/PR.
+
+## 2026-12-19T00:32+02:00 — Screenshot bug wave root causes and fixes
+
+- **P0 holes/slices:** `windowOriginFor` floor-quantisation parked
+  the player past the recentre threshold at positions where
+  `pos mod 16` is in [4,8) per axis, so `syncWindow` refilled and
+  `renderer.rebuild()` re-dirtied all chunks every frame; the
+  single-file sync mesher budget only remeshed the first few in
+  fixed order, leaving stale displaced meshes and unmeshed holes.
+  Fix: round-to-nearest origin, recentre never returns current
+  origin, centre-out chunk iteration. Worker dispatch now
+  relights first; rebuild invalidates in-flight meshes.
+- **Black masses:** stale baked light (border light changes did
+  not dirty the neighbouring chunk whose faces sample that cell)
+  plus unmeshed neighbours exposing dark underground faces around
+  a player below the surface. Fix: border changes dirty the
+  axis-neighbour chunk.
+- **Embedded player:** no fall-through path found (substepped
+  physics, unloaded chunks solid); embed trigger inferred
+  (falling sand/obstruction), but no escape existed outside save
+  load. `Player.update` now rescues an embedded player upward.
+- **Target label:** raycast reported the eye's own cell (zero
+  normal), so "Sand" showed in every direction from inside a sand
+  cell; corner-graze cells also false-hit. Origin/corner cells
+  are no longer targets. Too-close placement geometry was proven
+  correct; the toast was a visual false positive from unrendered
+  blocks. Worldgen invariants (flower support, whole border
+  trees, solid roofs) proven by tests — not a generation bug.
+- **HUD:** toasts stack below the measured HUD top block with an
+  opaque background; zero-count survival hotbar slots render
+  empty (assignment retained, restores on re-collect); hotbar
+  labels use short two-line names, never ellipsis truncation.
+- **Log copy:** "Copy logs to clipboard" copies the exact export
+  payload (shared serializer), Clipboard API with textarea/
+  execCommand fallback for file:// and WebViews; compact
+  bug-report code kept, relabelled. Explicit click only.
+- **FPS:** realtime FPS setting already existed (relabeled);
+  new persisted FPS-graph toggle, 60s rolling ring buffer sampled
+  at 4Hz, current/avg/min/1% low, off by default, negligible
+  cost when off.
+- **Who:** Jewel streams, Jo's reports. Status: landed locally on
+  `fix/screenshot-bugs-2026-12-19` off `cb57a8f`; no push/PR;
+  awaiting Jo on-device retest.
+- **Native spike pinch:** dead code — pinch baseline seeded only
+  on PanResponder grant with two touches, but grant fires on the
+  first finger. Fixed locally on `spike/rn-webgpu` (`46311aa`,
+  pure pinch state machine + tests, no APK rebuild; CI on push is
+  the build path). Main game pinch is a guard by design (second
+  look finger cancels look/break), no conflict. Native mesh time
+  red flag: 117.6ms max chunk on Hermes JS thread vs web worker
+  meshing — native streaming needs budgeted/worklet/native mesher.
+
+## 2026-12-19 01:29 IST — land v0.3.1, world size, test APKs
+
+- **Decision (Jo):** land v0.3.1 via PR, merge only on fully
+  green CI + React Doctor; then world-size wave (1024x96x1024
+  extent, render distance decoupled, default 128) before Batch 2;
+  every release ships test APK until RN path decided.
+- **Landing:** `fix/screenshot-bugs-land` from `1c81f17` merged
+  with main `fd98978` (clean merge, no conflicts). Original
+  `fix/screenshot-bugs-2026-12-19` untouched for flicker wave
+  (`feat/fd-*`) to rebase onto new main.
+- **Estimate:** Job 1 median 25m (p10 15, p90 60); Job 2 median
+  60m (p10 30, p90 150), model-adjusted x0.25 class.

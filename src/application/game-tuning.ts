@@ -51,3 +51,12 @@ export const MOB_DEATH_PARTICLE_COLOR = 0xb85c4a;
 export const BLOCK_BREAK_PARTICLE_COUNT = 18;
 export const HIGHLIGHT_BOX_SIZE = 1.002;
 export const HIGHLIGHT_OPACITY = 0.55;
+
+/** FPS-over-time graph: rolling window sampled at a fixed display rate. */
+const MS_PER_SECOND = 1000;
+export const FPS_GRAPH_WINDOW_SECONDS = 60;
+export const FPS_GRAPH_SAMPLES_PER_SECOND = 4;
+export const FPS_GRAPH_SAMPLE_CAPACITY = FPS_GRAPH_WINDOW_SECONDS * FPS_GRAPH_SAMPLES_PER_SECOND;
+export const FPS_GRAPH_SAMPLE_INTERVAL_MS = MS_PER_SECOND / FPS_GRAPH_SAMPLES_PER_SECOND;
+/** A frame gap longer than this is a pause/tab switch, not a hitch: it resets the sampler instead of cratering a sample. */
+export const FPS_GRAPH_MAX_FRAME_GAP_MS = 1000;

@@ -8,11 +8,13 @@ import { bowDraw01, hudArmorPoints, resolvePanel } from './batch1-model';
 import { Batch1PanelOverlay } from './Batch1Panels';
 import { compassLabel, formatCoords } from './crafting';
 import { useShell } from './deps';
+import { FpsGraph } from './fps-graph';
 import { FullscreenButton } from './fullscreen-button';
 import { createGameCallbacks } from './game-callbacks';
-import { Minimap, Vitals, useCoarsePointer } from './game-hud-widgets';
+import { Minimap, Vitals, useCoarsePointer, useToastBelowHudTop } from './game-hud-widgets';
 import { GameOverlays } from './game-overlays';
 import { adaptGamePort } from './game-port';
+import { hotbarShortLabel, stockedStack } from './hotbar-slot-model';
 import { stackLabel } from './inventory-model';
 import { InventorySheet } from './InventorySheet';
 import { useLoadWorlds } from './screens';
@@ -87,6 +89,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     bowDraw,
     keepInventory: hudKeepInventory,
   };
+  const hudTopRef = useRef<HTMLDivElement | null>(null);
+  useToastBelowHudTop(
+    hudTopRef,
+    `${meta !== null}:${objectives.some((o) => !o.done)}:${showFps}:${hudArmor !== undefined}`,
+  );
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const layerRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -300,7 +307,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   };
   const quitLabel = quitArmed ? 'Quit without saving' : 'Save & quit to title';
 
-  const selectedStack = hotbar[selectedSlot] ?? null;
+  const selectedStack = stockedStack(hotbar[selectedSlot] ?? null);
   const objective = objectives.find((o) => !o.done);
   const crosshairClass = targetName
     ? targetBreakable
@@ -322,7 +329,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       </div>
 
       <div className="hud">
-        <div className="hud__top">
+        <div className="hud__top" ref={hudTopRef}>
           <div className="hud__status panel--hud">
             <Minimap yaw={yaw} />
             <div className="hud__coords">
@@ -339,6 +346,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             </div>
           </div>
           {objective ? <p className="hud__objective panel--hud">Objective: {objective.text}</p> : <span />}
+          <FpsGraph />
           <div className="hud__top-buttons">
             <button
               type="button"
@@ -458,22 +466,25 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
           {selectedStack ? (
             <p className="hud__selected-name" aria-hidden="true">
               {itemName(selectedStack)}
-              {selectedStack.count <= 0 ? ' (none left)' : ''}
             </p>
           ) : null}
           <div className="hotbar" role="toolbar" aria-label="Hotbar">
-            {hotbar.map((stack, index) => (
-              <button
-                key={index}
-                type="button"
-                className={`hotbar__slot${index === selectedSlot ? ' hotbar__slot--selected' : ''}${stack && stack.count === 0 ? ' hotbar__slot--empty-stock' : ''}`}
-                aria-label={`Slot ${index + 1}: ${stackLabel(stack)}`}
-                aria-pressed={index === selectedSlot}
-                onClick={() => gameRef.current?.selectSlot(index)}
-              >
-                <ItemIcon stack={stack} />
-              </button>
-            ))}
+            {hotbar.map((rawStack, index) => {
+              const stack = stockedStack(rawStack);
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  className={`hotbar__slot${index === selectedSlot ? ' hotbar__slot--selected' : ''}`}
+                  aria-label={`Slot ${index + 1}: ${stackLabel(stack)}`}
+                  aria-pressed={index === selectedSlot}
+                  onClick={() => gameRef.current?.selectSlot(index)}
+                >
+                  <ItemIcon stack={stack} showLabel={false} />
+                  {stack ? <span className="hotbar__label">{hotbarShortLabel(itemName(stack))}</span> : null}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

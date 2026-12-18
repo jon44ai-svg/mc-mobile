@@ -194,3 +194,38 @@ requirement changes, append a new entry that supersedes the old one.
   2026-12-19 on `refactor/code-quality-review`; pointer map in
   `docs/CODE-DISCIPLINES.md`, rationale and exceptions in
   `docs/DECISIONS.md`.
+
+- `2026-12-19T00:32+02:00` — Jo sent two phone screenshots
+  (v0.3.0 single-file, coords -9,10,8) and said "There are some
+  bugs here": hole chunks/floating terrain slices/black block
+  masses, "Sand" target label over sky, "Too close to place"
+  toast overlapping the objective banner, hotbar Clay count 0 and
+  truncated "Wo..." label, floating flowers/sliced trunks.
+- `2026-12-19T00:34+02:00` — Jo: "Log export should have option
+  to copy to clipboard. Also include setting to view realtime fps
+  and fps over time graph"
+- `2026-12-19T00:50+02:00` — Jo sent a screen-recording video:
+  "There's a bug in mc (Minecraft voxel sandbox) rendering".
+  Fast eastward fly (-6,14,20 to 20,17,20) with hole chunks,
+  floating slices, transparent chunk-box outlines, black masses,
+  and the "World saved" toast overlapping the objective banner.
+- `2026-12-19T00:59+02:00` — Jo: "B pinch to zoom doesn't work.
+  Both launched. I should have a button to export metrics like
+  memory, gpu, cpu usage and fps". Native spike B on Jo's realme:
+  60 fps, frame 16.6ms, render 11.6ms, 720x1608 @dpr2.00, mesh
+  9 chunks 468.0ms (max chunk 117.6ms), 9177 quads, adapter
+  arm valhall Mali-G68 MC4 Vulkan. Both spike APKs launched.
+- `2026-12-19T01:25+02:00` — Jo: "Land v0.3.1 fix branch
+  (PR + merge when green)".
+- `2026-12-19T01:27+02:00` — Jo clarified "one chunk": world is
+  only ~48 blocks across; expected at least 1024 in x/z and 96
+  in y.
+- `2026-12-19T01:29+02:00` — Jo approved world-size defaults:
+  playable extent 1024x96x1024 hard border; render distance
+  64/96/128/192 default 128 fog matched; streaming radius =
+  render distance + 1 chunk, worker meshing centre-out budgeted;
+  height 96 terrain ~y32; old 48x40 saves migrate to centre with
+  edits preserved; before Batch 2. Also: "Also let me test next
+  apk versions" — every release ships a sideloadable test APK
+  (WebView wrapper, same throwaway package/debug signing) until
+  the React Native path is decided.

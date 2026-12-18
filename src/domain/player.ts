@@ -1,3 +1,4 @@
+import { WORLD_HEIGHT } from '../config/config';
 import { bodyCollides, bodyOverlapsBlock, moveBodyAxis, type Axis, type BodyDimensions } from './aabb';
 import type { ISolidityProbe, Vec2, Vec3 } from './contracts';
 import { updatePlayer } from './player-update';
@@ -102,6 +103,12 @@ export class Player {
   }
 
   update(dtSeconds: number, move: Vec2, jumpHeld: boolean, options: MoveOptions = {}): void {
+    // Embedded rescue: axis snapping assumes a free start, so a player
+    // who ends up inside solid terrain (falling block, obstructed
+    // teleport, terrain streaming in around them) can never move out
+    // unaided. Push up to the first free position, up to the world
+    // top; normal play is never embedded, so this is inert then.
+    if (this.embedded) this.depenetrate(WORLD_HEIGHT);
     updatePlayer(this, this.#config, (axis, delta) => this.moveAxis(axis, delta), dtSeconds, move, jumpHeld, options);
   }
 

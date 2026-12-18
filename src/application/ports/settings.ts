@@ -14,6 +14,8 @@ export interface Settings {
   muted: boolean;
   reducedMotion: boolean;
   showFps: boolean;
+  /** FPS-over-time graph (rolling window) in the HUD; independent of showFps. */
+  showFpsGraph: boolean;
   backend: 'auto' | 'webgpu' | 'webgl';
   /** Local diagnostic log (memory-only; export is explicit). See docs/LOGGING.md. */
   diagnosticsEnabled: boolean;
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   muted: false,
   reducedMotion: false,
   showFps: false,
+  showFpsGraph: false,
   backend: 'auto',
   diagnosticsEnabled: true,
   keepInventory: false,
@@ -74,6 +77,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     muted: boolSetting(src.get('muted'), d.muted),
     reducedMotion: boolSetting(src.get('reducedMotion'), d.reducedMotion),
     showFps: boolSetting(src.get('showFps'), d.showFps),
+    showFpsGraph: boolSetting(src.get('showFpsGraph'), d.showFpsGraph),
     backend: oneOfSetting(src.get('backend'), BACKENDS, d.backend),
     diagnosticsEnabled: boolSetting(src.get('diagnosticsEnabled'), d.diagnosticsEnabled),
     keepInventory: boolSetting(src.get('keepInventory'), d.keepInventory),

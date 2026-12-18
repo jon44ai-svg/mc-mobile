@@ -24,6 +24,7 @@ export function SettingsPanel(): ReactNode {
   const quality = useSelector(deps.settings, (s) => s.quality);
   const backend = useSelector(deps.settings, (s) => s.backend);
   const showFps = useSelector(deps.settings, (s) => s.showFps);
+  const showFpsGraph = useSelector(deps.settings, (s) => s.showFpsGraph);
   const sfxVolume = useSelector(deps.settings, (s) => s.sfxVolume);
   const musicVolume = useSelector(deps.settings, (s) => s.musicVolume);
   const muted = useSelector(deps.settings, (s) => s.muted);
@@ -125,7 +126,12 @@ export function SettingsPanel(): ReactNode {
             <option value="webgl">WebGL</option>
           </select>
         </label>
-        <ToggleField label="Show FPS / debug" checked={showFps} onChange={(v) => patch({ showFps: v })} />
+        <ToggleField label="Show realtime FPS" checked={showFps} onChange={(v) => patch({ showFps: v })} />
+        <ToggleField
+          label="Show FPS graph (last 60 seconds)"
+          checked={showFpsGraph}
+          onChange={(v) => patch({ showFpsGraph: v })}
+        />
       </section>
 
       <section className="panel" aria-labelledby="settings-audio">

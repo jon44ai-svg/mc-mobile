@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
 
 import { BLOCK, BLOCKS } from '../src/config/blocks';
+import { CONFIG } from '../src/config/config';
 import { GAME_MODE_POLICY } from '../src/config/game-mode';
 import { itemDef } from '../src/config/items';
+import { bodyOverlapsBlock, type BodyDimensions } from '../src/domain/aabb';
 import { canCollectDrop } from '../src/domain/harvest';
 import { planPlacement, type PlacementInput } from '../src/domain/placement';
 import { lookDirection, raycastVoxel, type RaycastHit } from '../src/domain/raycast';
@@ -95,4 +97,53 @@ test('survival hand-breaking common blocks collects drops; stone still needs a p
   expect(canCollectDrop(stone, itemDef('wood-pickaxe'))).toBe(true);
   // No drop defined: never collects, even with a tool.
   expect(canCollectDrop(defOf(BLOCK.glass), itemDef('wood-pickaxe'))).toBe(false);
+});
+
+// Screenshot geometry 2026-12-19: player feet (-8.5, 10, 8.5), floor
+// (-9, 10, 8); body 0.6 wide x 1.8 tall spans x [-8.8, -8.2], y [10, 11.8].
+const PLAYER_DIMS: BodyDimensions = {
+  widthBlocks: CONFIG.player.width,
+  heightBlocks: CONFIG.player.height,
+};
+const PLAYER_POS = { x: -8.5, y: 10, z: 8.5 };
+
+test('body overlap at negative coords: own cells intersect, adjacent cells do not', () => {
+  expect(bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, -9, 10, 8)).toBe(true);
+  expect(bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, -9, 11, 8)).toBe(true);
+  // One cell east/west/north/south, above the head, below the feet: clear.
+  expect(bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, -8, 11, 8)).toBe(false);
+  expect(bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, -10, 11, 8)).toBe(false);
+  expect(bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, -9, 11, 7)).toBe(false);
+  expect(bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, -9, 11, 9)).toBe(false);
+  expect(bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, -9, 12, 8)).toBe(false);
+  expect(bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, -9, 9, 8)).toBe(false);
+  // Flush contact is not overlap: body edge exactly on the cell boundary.
+  expect(bodyOverlapsBlock(PLAYER_DIMS, { ...PLAYER_POS, x: -8.3 }, -8, 11, 8)).toBe(false);
+});
+
+test('placement at negative coords: adjacent-but-clear succeeds, intersecting rejects too-close', () => {
+  // Aim east at sand two cells away: destination (-8, 11, 8) is beside the
+  // body (x from -8) and must place, not toast "too close".
+  const clearHit: RaycastHit = { x: -7, y: 11, z: 8, nx: -1, ny: 0, nz: 0, blockId: BLOCK.sand, distance: 1.5 };
+  const clearDest = { x: clearHit.x + clearHit.nx, y: clearHit.y + clearHit.ny, z: clearHit.z + clearHit.nz };
+  expect(
+    planPlacement(
+      input({
+        hit: clearHit,
+        overlapsPlayer: bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, clearDest.x, clearDest.y, clearDest.z),
+      }),
+    ),
+  ).toMatchObject({ ok: true, x: -8, y: 11, z: 8 });
+  // Aim east at sand one cell away: destination (-9, 11, 8) is the head
+  // cell, so too-close is geometrically correct there.
+  const closeHit: RaycastHit = { x: -8, y: 11, z: 8, nx: -1, ny: 0, nz: 0, blockId: BLOCK.sand, distance: 0.5 };
+  const closeDest = { x: closeHit.x + closeHit.nx, y: closeHit.y + closeHit.ny, z: closeHit.z + closeHit.nz };
+  expect(
+    planPlacement(
+      input({
+        hit: closeHit,
+        overlapsPlayer: bodyOverlapsBlock(PLAYER_DIMS, PLAYER_POS, closeDest.x, closeDest.y, closeDest.z),
+      }),
+    ),
+  ).toEqual({ ok: false, reason: 'too-close' });
 });

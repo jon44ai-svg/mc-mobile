@@ -19,17 +19,22 @@ export function chunkKey(cx: number, cy: number, cz: number): string {
   return `${cx},${cy},${cz}`;
 }
 
+/**
+ * Records iterate centre-out: the renderer meshes dirty chunks in map
+ * order under a per-frame budget (synchronous meshing in the
+ * single-file build), and the player stands at the window centre after
+ * recentring, so their chunks must mesh before the far corners.
+ */
 export function createChunkRecords(
   worldSize: { readonly sx: number; readonly sy: number; readonly sz: number },
   chunkSize: number,
 ): Map<string, ChunkRecord> {
-  const chunks = new Map<string, ChunkRecord>();
+  const records: ChunkRecord[] = [];
   for (let cz = 0; cz * chunkSize < worldSize.sz; cz++) {
     for (let cy = 0; cy * chunkSize < worldSize.sy; cy++) {
       for (let cx = 0; cx * chunkSize < worldSize.sx; cx++) {
-        const key = chunkKey(cx, cy, cz);
-        chunks.set(key, {
-          key,
+        records.push({
+          key: chunkKey(cx, cy, cz),
           cx,
           cy,
           cz,
@@ -46,7 +51,21 @@ export function createChunkRecords(
       }
     }
   }
-  return chunks;
+  const centre = {
+    cx: Math.floor(worldSize.sx / chunkSize / 2),
+    cy: Math.floor(worldSize.sy / chunkSize / 2),
+    cz: Math.floor(worldSize.sz / chunkSize / 2),
+  };
+  const ringOf = (r: ChunkRecord): number => Math.max(Math.abs(r.cx - centre.cx), Math.abs(r.cz - centre.cz));
+  records.sort(
+    (a, b) =>
+      ringOf(a) - ringOf(b) ||
+      Math.abs(a.cy - centre.cy) - Math.abs(b.cy - centre.cy) ||
+      a.cz - b.cz ||
+      a.cy - b.cy ||
+      a.cx - b.cx,
+  );
+  return new Map(records.map((record) => [record.key, record]));
 }
 
 /**
