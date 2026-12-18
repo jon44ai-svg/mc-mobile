@@ -226,6 +226,7 @@ export class ProceduralAudio implements IAudioPort {
   #sfxVolume = 1;
   #musicVolume = 0.6;
   #muted = false;
+  #paused = false;
   #ambience: AmbienceParams = ambienceParams(0.4, false);
   #lastHapticAt = Number.NEGATIVE_INFINITY;
   #lastHurtHapticAt = Number.NEGATIVE_INFINITY;
@@ -258,6 +259,28 @@ export class ProceduralAudio implements IAudioPort {
 
   get isDisposed(): boolean {
     return this.#disposed;
+  }
+
+  get isPaused(): boolean {
+    return this.#paused;
+  }
+
+  /**
+   * Halt generative music/ambience/wildlife (game paused). SFX still play
+   * so pause-menu UI clicks stay audible. Idempotent; resume() restarts.
+   */
+  pause(): void {
+    if (this.#disposed || this.#paused) return;
+    this.#paused = true;
+    this.#syncLifecycle();
+    for (const voice of this.#musicVoices) this.#silenceVoice(voice);
+    this.#musicVoices = [];
+  }
+
+  resume(): void {
+    if (this.#disposed || !this.#paused) return;
+    this.#paused = false;
+    this.#syncLifecycle();
   }
 
   /**
@@ -531,7 +554,7 @@ export class ProceduralAudio implements IAudioPort {
   // -- lifecycle: scheduler + wind run only while audible -------------------
 
   #syncLifecycle(): void {
-    const audible = this.#graph !== null && !this.#muted && this.#musicVolume > 0 && !this.#disposed;
+    const audible = this.#graph !== null && !this.#muted && !this.#paused && this.#musicVolume > 0 && !this.#disposed;
     if (audible) {
       this.#startWind();
       this.#startScheduler();

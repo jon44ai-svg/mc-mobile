@@ -755,3 +755,46 @@ describe('generative music and ambience', () => {
     expect(h.ctx.musicFilter.frequency.lastTarget()).toBeLessThan(18000);
   });
 });
+
+describe('ProceduralAudio pause/resume', () => {
+  test('pause stops scheduler and wind, SFX still play, resume restarts', () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    expect(h.timer.size).toBe(1);
+    h.audio.pause();
+    expect(h.audio.isPaused).toBe(true);
+    expect(h.timer.size).toBe(0);
+    const voices = h.ctx.voiceCount;
+    h.audio.play({ type: 'ui-click' });
+    expect(h.ctx.voiceCount).toBeGreaterThan(voices);
+    h.audio.pause();
+    expect(h.timer.size).toBe(0);
+    h.audio.resume();
+    expect(h.audio.isPaused).toBe(false);
+    expect(h.timer.size).toBe(1);
+    h.audio.dispose();
+  });
+
+  test('pause before unlock keeps music off until resume; dispose wins', () => {
+    const h = makeHarness();
+    h.audio.pause();
+    h.audio.unlock();
+    expect(h.timer.size).toBe(0);
+    h.audio.setVolumes(1, 1, false);
+    expect(h.timer.size).toBe(0);
+    h.audio.resume();
+    expect(h.timer.size).toBe(1);
+    h.audio.pause();
+    h.audio.dispose();
+    h.audio.resume();
+    expect(h.timer.size).toBe(0);
+  });
+
+  test('NullAudio pause/resume are no-ops', () => {
+    const audio = new NullAudio();
+    expect(() => {
+      audio.pause();
+      audio.resume();
+    }).not.toThrow();
+  });
+});
