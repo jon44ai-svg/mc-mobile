@@ -1,0 +1,60 @@
+/**
+ * Application-layer tunables that have no home in src/config yet.
+ * Flagged for integration: move into CONFIG (config stream owns it)
+ * and import from there; values and names are ready to lift as-is.
+ */
+export const INVENTORY_CAPACITY = 36;
+export const HOTBAR_SIZE = 9;
+export const CRAFTING_GRID_SIZE = 9;
+export const CREATIVE_HOTBAR_COUNT = 64;
+export const MAX_STACK_FALLBACK = 64;
+
+export const ATTACK_COOLDOWN_SECONDS = 0.35;
+export const AUTOSAVE_INTERVAL_SECONDS = 5;
+export const CROP_TICK_INTERVAL_SECONDS = 5;
+export const FPS_LOG_INTERVAL_SECONDS = 5;
+export const HUD_EMIT_INTERVAL_SECONDS = 0.25;
+export const MAX_FRAME_DT_SECONDS = 0.05;
+
+export const DROWN_AFTER_SECONDS = 12;
+export const DROWN_REPEAT_AT_SECONDS = 10;
+export const DROWN_DAMAGE = 1;
+export const LAVA_DAMAGE_INTERVAL_SECONDS = 0.5;
+export const LAVA_DAMAGE = 2;
+export const BED_HEAL_AMOUNT = 4;
+export const STARTER_APPLE_COUNT = 3;
+
+export const STEP_DISTANCE_BLOCKS = 2.1;
+export const PICKUP_RADIUS_BLOCKS = 1.8;
+export const HOSTILE_SLEEP_RADIUS_BLOCKS = 12;
+export const MOB_HITBOX_PADDING_BLOCKS = 0.15;
+export const JUMP_VELOCITY_THRESHOLD = 4;
+export const LANDING_IMPACT_THRESHOLD = 2;
+
+export const EXERTION_SPRINT = 1;
+export const EXERTION_BREAKING = 0.5;
+export const EXERTION_IDLE = 0.15;
+
+export const STREAM_CHUNK_RADIUS = 4;
+export const INITIAL_CHUNK_LOAD_BUDGET = 200;
+export const WINDOW_CHUNK_LOAD_BUDGET = 400;
+export const FRAME_CHUNK_LOAD_BUDGET = 3;
+export const SPAWN_SEARCH_RADIUS_BLOCKS = 64;
+export const WORLD_COORD_LIMIT_BLOCKS = 29_999;
+export const SPAWN_YAW_RADIANS = 0.7;
+export const SPAWN_EPSILON_BLOCKS = 0.01;
+export const RESPAWN_PITCH_RADIANS = -0.15;
+
+export const CAMERA_NEAR_BLOCKS = 0.05;
+export const CAMERA_FAR_BLOCKS = 400;
+export const SPRINT_FOV_BOOST_DEGREES = 6;
+export const PORTRAIT_FOV_MAX_DEGREES = 95;
+export const PORTRAIT_FOV_GAIN_DEGREES = 28;
+export const FOV_LERP_RATE = 8;
+export const VIEWMODEL_SWAY = 0.35;
+
+export const MOB_DEATH_PARTICLE_COUNT = 18;
+export const MOB_DEATH_PARTICLE_COLOR = 0xb85c4a;
+export const BLOCK_BREAK_PARTICLE_COUNT = 18;
+export const HIGHLIGHT_BOX_SIZE = 1.002;
+export const HIGHLIGHT_OPACITY = 0.55;
