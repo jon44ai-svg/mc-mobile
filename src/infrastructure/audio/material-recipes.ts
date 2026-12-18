@@ -1,4 +1,3 @@
-/** Per-material synth recipes (data): filtered noise + thump + partials. */
 import type { SoundMaterial } from '../../config/blocks';
 
 /** One material's synth recipe: filtered noise burst + pitched thump + partials. */

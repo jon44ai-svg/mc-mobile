@@ -1,4 +1,3 @@
-/** Generative music/ambience recipes: harmony, pentatonic pool, day mix. */
 import { DAY_START_TIME } from '../../config/config';
 import { clamp01 } from './audio-math';
 

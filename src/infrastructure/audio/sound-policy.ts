@@ -1,4 +1,3 @@
-/** When sounds may play: action scaling, rate limits, haptics, mob voicing. */
 import type { GameEvent } from '../../domain/contracts';
 import { clamp01, LANDING_IMPACT_FULL_SCALE, scaledIntensity } from './audio-math';
 
@@ -21,10 +20,7 @@ export const ACTION_SCALING: Readonly<Record<MaterialAction, ActionScaling>> = O
   step: Object.freeze({ pitchMul: 0.9, gainMul: 0.22, decayMul: 0.45, filterMul: 0.9 }),
 });
 
-/**
- * Crack tick voicing from break progress in [0, 1]: rate-limiting lives in
- * the engine, but pitch and gain rise as the block nears breaking.
- */
+/** Crack tick voicing: pitch/gain rise as break progress nears 1. */
 export function crackScaling(progress: number): ActionScaling {
   const p = clamp01(progress);
   return {
@@ -63,10 +59,7 @@ export const RATE_LIMIT_MS: Readonly<Partial<Record<GameEventType, number>>> = O
 
 export const DEFAULT_RATE_LIMIT_MS = 60;
 
-/**
- * Identical-sound rate limiter. Pure and clock-injected: callers pass a
- * monotonic-ish ms timestamp, so tests never touch real timers.
- */
+/** Identical-sound rate limiter; clock-injected for tests. */
 export interface SoundRateLimiter {
   /** Returns true (and records the play) when `key` may sound at `nowMs`. */
   tryAcquire(key: string, nowMs: number, intervalMs: number): boolean;
@@ -97,7 +90,7 @@ export const HAPTIC_PATTERNS: Readonly<Partial<Record<GameEventType, readonly nu
   objective: Object.freeze([12, 40, 12]),
 });
 
-/** Minimum ms between haptics (hurt has its own, longer, gate in the engine). */
+/** Minimum ms between haptics; hurt uses HURT_HAPTIC_GATE_MS instead. */
 export const HAPTIC_MIN_INTERVAL_MS = 60;
 export const HURT_HAPTIC_GATE_MS = 200;
 /** Landing impact (scaled 0-1) below which no haptic fires. */

@@ -1,8 +1,6 @@
 import { formatTimestampMs } from './analyze-summary';
 import type { LogSummary } from './analyze-types';
 
-/** Human-readable rendering of a LogSummary for the CLI. */
-
 export function formatSummary(summary: LogSummary): string {
   const lines: string[] = [];
   lines.push('Voxel Sandbox diagnostic log');

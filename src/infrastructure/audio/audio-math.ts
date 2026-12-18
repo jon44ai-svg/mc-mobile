@@ -1,5 +1,3 @@
-/** Pure audio math: gains, pitch, envelopes. No WebAudio, no DOM. */
-
 /** Clamp to [0, 1]; NaN (e.g. a corrupt settings value) becomes 0. */
 export function clamp01(value: number): number {
   if (Number.isNaN(value)) return 0;

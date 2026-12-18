@@ -1,5 +1,3 @@
-/** Summary shapes produced by summarizeLog. */
-
 export interface ActionStats {
   readonly action: string;
   readonly attempts: number;

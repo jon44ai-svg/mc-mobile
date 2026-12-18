@@ -1,7 +1,5 @@
 import type { AudioContextLike, AudioTimerPort } from './audio-types';
 
-/** Platform seams: the only place audio touches globals. */
-
 type AudioContextCtor = new () => AudioContextLike;
 
 function contextCtor(): AudioContextCtor | null {

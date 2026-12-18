@@ -1,8 +1,6 @@
 import type { AudioGraph } from './graph';
 import { tone, type VoicePart } from './synth';
 
-/** Ambient wildlife voice parts (birds by day, crickets by night, bubbles underwater). */
-
 export function birdVoice(graph: AudioGraph, random: () => number, gain: number, at: number): VoicePart[] {
   const base = 2400 + random() * 900;
   const parts = [

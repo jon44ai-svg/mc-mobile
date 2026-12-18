@@ -1,6 +1,5 @@
 import { defineItem, type ItemDef } from './item-def';
 
-/** Tools and weapons. */
 export const TOOL_ITEMS: Readonly<Record<string, ItemDef>> = Object.freeze({
   'wood-pickaxe': defineItem({
     id: 'wood-pickaxe',

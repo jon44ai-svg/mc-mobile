@@ -2,8 +2,6 @@ import { noteSequence, type VoiceDeps } from './event-voices';
 import { classifyMobKind } from './sound-policy';
 import { noiseBurst, tone, type VoicePart } from './synth';
 
-/** Mob and day-phase voice parts. */
-
 export function hostileGrowl(
   deps: VoiceDeps,
   at: number,

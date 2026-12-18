@@ -1,8 +1,6 @@
 import { MAX_SFX_VOICES, type AudioNodeLike } from './audio-types';
 import type { Stoppable, Voice, VoicePart } from './synth';
 
-/** Voice registry: register, prune finished, silence, enforce the SFX cap. */
-
 export function registerVoice(list: Voice[], parts: readonly VoicePart[]): void {
   const sources = parts.flatMap((part) => part.sources);
   if (sources.length === 0) return;

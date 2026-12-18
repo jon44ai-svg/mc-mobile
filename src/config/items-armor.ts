@@ -1,6 +1,5 @@
 import { defineItem, type ItemDef } from './item-def';
 
-/** Armor sets. */
 export const ARMOR_ITEMS: Readonly<Record<string, ItemDef>> = Object.freeze({
   'iron-helmet': defineItem({
     id: 'iron-helmet',
