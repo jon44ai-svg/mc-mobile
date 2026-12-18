@@ -36,6 +36,8 @@ export const SALT = Object.freeze({
   decor: 0x09,
   bedrock: 0x0a,
   gravel: 0x0b,
+  river: 0x0c,
+  lake: 0x0d,
 });
 
 /** Fold a feature salt into a seed, producing an independent stream seed. */

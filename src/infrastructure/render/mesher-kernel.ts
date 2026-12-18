@@ -17,7 +17,7 @@
 
 /** Atlas layout shared with texture-atlas.ts. Tiles are 16x16 px. */
 export const ATLAS_COLS = 8;
-export const ATLAS_ROWS = 4;
+export const ATLAS_ROWS = 8;
 export const TILE_PX = 16;
 
 /** Every atlas tile, in atlas order (row-major from the top-left). */
@@ -47,6 +47,23 @@ export const TILE_NAMES = [
   'sandstone_top',
   'sandstone_side',
   'clay',
+  'chest',
+  'furnace',
+  'door',
+  'bed',
+  'ladder',
+  'crafting_table',
+  'farmland',
+  'wheat',
+  'carrot_crop',
+  'potato_crop',
+  'lava',
+  'sign',
+  'mud',
+  'jungle_log',
+  'jungle_leaves',
+  'acacia_log',
+  'acacia_leaves',
 ] as const;
 
 export type TileName = (typeof TILE_NAMES)[number];
@@ -96,6 +113,7 @@ export interface BlockRenderInfo {
   readonly emissive: number;
   readonly liquid: boolean;
   readonly cross: boolean;
+  readonly shape: string;
 }
 
 /** Indexed by block id; index 0 (air) and unknown ids are undefined. */
@@ -108,6 +126,7 @@ export interface BlockTableSource {
   readonly emissive: number;
   readonly liquid: boolean;
   readonly cross: boolean;
+  readonly shape?: string;
 }
 
 /**
@@ -127,6 +146,7 @@ export function buildBlockTable(blocks: Readonly<Record<number, BlockTableSource
       emissive: def.emissive,
       liquid: def.liquid,
       cross: def.cross,
+      shape: def.shape ?? (def.cross ? 'cross' : 'cube'),
     });
   }
   return Object.freeze(table);
@@ -147,6 +167,16 @@ export interface MeshChunkInput {
   readonly sizeY: number;
   readonly sizeZ: number;
   readonly table: BlockTable;
+  /**
+   * Optional whole-world light levels (0-15, same indexing as `data`),
+   * from domain/lighting.ts computeLighting. When present, vertex
+   * brightness is faceShade x AO x max(blockCurve, skyCurve) with an
+   * ambient floor; emissive blocks stay bright regardless. When
+   * absent, the pre-lighting brightness is preserved exactly. Pass
+   * both channels or neither; a missing channel reads as dark.
+   */
+  readonly blockLight?: Uint8Array | undefined;
+  readonly skyLight?: Uint8Array | undefined;
 }
 
 export interface MeshBuffers {
@@ -170,6 +200,85 @@ export const LIQUID_SURFACE_HEIGHT = 0.875;
 
 /** AO level 0 (fully occluded) .. 3 (open) -> brightness multiplier. */
 const AO_CURVE: readonly number[] = [0.45, 0.65, 0.83, 1.0];
+
+/**
+ * Light level 0-15 -> brightness multiplier. Identical curve to
+ * domain/lighting.ts lightBrightness (ambient floor 0.08 so caves are
+ * dark, not pure black); duplicated because this kernel must stay
+ * import-free for the worker/WASM seam. Keep the two in sync.
+ */
+const LIGHT_CURVE: readonly number[] = Array.from({ length: 16 }, (_, level) =>
+  level === 0 ? 0.08 : 0.08 + 0.92 * Math.pow(level / 15, 1.6),
+);
+
+/** Numeric shape codes (typed-array friendly); unknown shapes = cube. */
+const SHAPE_CODE: Readonly<Record<string, number>> = Object.freeze({
+  cube: 0,
+  cross: 1,
+  crop: 1,
+  slab: 2,
+  stairs: 3,
+  fence: 4,
+  door: 5,
+  trapdoor: 6,
+  bed: 7,
+  ladder: 8,
+  sign: 9,
+});
+const SHAPE_CUBE = 0;
+const SHAPE_CROSS = 1;
+
+/** Partial-box extents [x0,y0,z0,x1,y1,z1] within the unit cell. */
+type Box = readonly [number, number, number, number, number, number];
+
+/**
+ * Boxes for a partial shape. Orientation is fixed (no facing data in
+ * the voxel grid yet): stairs ascend toward +z, door/ladder panels
+ * sit against the -z edge, trapdoor is a top slab. Fence rails reach
+ * toward fence/opaque neighbours (standalone fence gets x-axis rails).
+ */
+function shapeBoxes(code: number, connect: readonly boolean[]): readonly Box[] {
+  switch (code) {
+    case 2: // slab: bottom half
+      return [[0, 0, 0, 1, 0.5, 1]];
+    case 3: // stairs: full bottom step + raised back step
+      return [
+        [0, 0, 0, 1, 0.5, 1],
+        [0, 0.5, 0.5, 1, 1, 1],
+      ];
+    case 4: {
+      // fence / fence gate: centre post + two rails per connection.
+      const boxes: Box[] = [[0.375, 0, 0.375, 0.625, 1, 0.625]];
+      // connect: [-x, +x, -z, +z]
+      const dirs = connect.some(Boolean) ? connect : [true, true, false, false];
+      for (const [y0, y1] of [
+        [0.375, 0.5625],
+        [0.6875, 0.875],
+      ] as const) {
+        if (dirs[0]) boxes.push([0, y0, 0.4375, 0.5, y1, 0.5625]);
+        if (dirs[1]) boxes.push([0.5, y0, 0.4375, 1, y1, 0.5625]);
+        if (dirs[2]) boxes.push([0.4375, y0, 0, 0.5625, y1, 0.5]);
+        if (dirs[3]) boxes.push([0.4375, y0, 0.5, 0.5625, y1, 1]);
+      }
+      return boxes;
+    }
+    case 5: // door: thin panel
+      return [[0, 0, 0, 1, 1, 0.1875]];
+    case 6: // trapdoor: thin top slab
+      return [[0, 0.8125, 0, 1, 1, 1]];
+    case 7: // bed: low box
+      return [[0, 0, 0, 1, 0.5625, 1]];
+    case 8: // ladder: thin panel
+      return [[0, 0, 0, 1, 1, 0.125]];
+    case 9: // sign: board + post
+      return [
+        [0.0625, 0.375, 0.4375, 0.9375, 0.875, 0.5625],
+        [0.4375, 0, 0.4375, 0.5625, 0.375, 0.5625],
+      ];
+    default:
+      return [[0, 0, 0, 1, 1, 1]];
+  }
+}
 
 type Vec3Tuple = readonly [number, number, number];
 
@@ -358,6 +467,7 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
   const tileSide = new Uint8Array(256);
   const tileBottom = new Uint8Array(256);
   const emissive = new Uint8Array(256);
+  const shapeCode = new Uint8Array(256);
   const flags = new Uint8Array(256); // bit0 liquid, bit1 cross, bit2 known
   for (let id = 0; id < table.length && id < 256; id++) {
     const info = table[id];
@@ -370,7 +480,23 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
     tileBottom[id] = clampTile(info.tileBottom);
     emissive[id] = Number.isFinite(info.emissive) ? Math.min(15, Math.max(0, info.emissive)) : 0;
     flags[id] = 4 | (info.liquid ? 1 : 0) | (info.cross ? 2 : 0);
+    shapeCode[id] = SHAPE_CODE[info.shape] ?? SHAPE_CUBE;
   }
+
+  // Light channels are honoured only when sized for this world;
+  // otherwise brightness falls back to the pre-lighting formula.
+  const voxelCount = sx * sy * sz;
+  const blockLight =
+    input.blockLight !== undefined && input.blockLight.length >= voxelCount ? input.blockLight : undefined;
+  const skyLight = input.skyLight !== undefined && input.skyLight.length >= voxelCount ? input.skyLight : undefined;
+  const hasLight = blockLight !== undefined || skyLight !== undefined;
+  /** Brightness curve value at a cell; outside the world is open sky. */
+  const lightCurveAt = (x: number, y: number, z: number): number => {
+    if (x < 0 || x >= sx || y < 0 || y >= sy || z < 0 || z >= sz) return 1;
+    const idx = y * strideY + z * strideZ + x;
+    const level = Math.max(blockLight?.[idx] ?? 0, skyLight?.[idx] ?? 0);
+    return LIGHT_CURVE[Math.min(15, level)] ?? 1;
+  };
   // Precomputed UV rects per tile: [u0, v0, u1, v1] x 256.
   const uvRects = new Float32Array(256 * 4);
   for (let t = 0; t < 256; t++) {
@@ -388,10 +514,87 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
 
   const idAt = (x: number, y: number, z: number): number =>
     x < 0 || x >= sx || y < 0 || y >= sy || z < 0 || z >= sz ? 0 : (data[y * strideY + z * strideZ + x] ?? 0);
-  /** AO occluders are full opaque cubes only (leaves/glass/cross don't occlude). */
+  /**
+   * Full opaque cubes are the only AO occluders and the only blocks
+   * that cull a neighbour's face: leaves/glass/cross/partial shapes
+   * (slab, fence, door…) never make an adjacent cube face disappear.
+   */
   const occludes = (x: number, y: number, z: number): boolean => {
     const id = idAt(x, y, z);
-    return transparency[id] === TRANSPARENCY.opaque && ((flags[id] ?? 0) & 2) === 0;
+    return transparency[id] === TRANSPARENCY.opaque && (shapeCode[id] ?? 0) === SHAPE_CUBE;
+  };
+
+  /**
+   * Emit one partial box (slab/stairs/fence/…) as up to 6 quads.
+   * Faces flush with the cell boundary are culled against full
+   * opaque cube neighbours; interior faces always draw. No AO on
+   * partial shapes (they are thin; face shade + light carry them).
+   * UVs are the proportional sub-rect of the tile.
+   */
+  const emitBox = (
+    sink: BufferBuilder,
+    id: number,
+    x: number,
+    y: number,
+    z: number,
+    lx: number,
+    ly: number,
+    lz: number,
+    box: Box,
+    emissiveBoost: number,
+  ): void => {
+    const ownLight = hasLight ? lightCurveAt(x, y, z) : 1;
+    for (const face of FACES) {
+      const dx = face.dir[0];
+      const dy = face.dir[1];
+      const dz = face.dir[2];
+      const flush =
+        (dx < 0 && box[0] === 0) ||
+        (dx > 0 && box[3] === 1) ||
+        (dy < 0 && box[1] === 0) ||
+        (dy > 0 && box[4] === 1) ||
+        (dz < 0 && box[2] === 0) ||
+        (dz > 0 && box[5] === 1);
+      if (flush && occludes(x + dx, y + dy, z + dz)) continue;
+      const tile = face.slot === 0 ? (tileTop[id] ?? 0) : face.slot === 2 ? (tileBottom[id] ?? 0) : (tileSide[id] ?? 0);
+      const t = tile * 4;
+      const u0 = uvRects[t] ?? 0;
+      const v0 = uvRects[t + 1] ?? 0;
+      const du = (uvRects[t + 2] ?? 1) - u0;
+      const dv = (uvRects[t + 3] ?? 1) - v0;
+      // The shape sits in its own cell's light, but a face opening
+      // onto a brighter neighbour (slab top under sky) takes that too.
+      const light = hasLight ? Math.max(ownLight, lightCurveAt(x + dx, y + dy, z + dz)) : 1;
+      const bright = hasLight
+        ? Math.min(1.15, Math.max(face.shade * light, emissiveBoost))
+        : Math.min(1.15, face.shade + emissiveBoost);
+      for (let i = 0; i < 4; i++) {
+        const corner = face.corners[i] ?? [0, 0, 0];
+        const cx = corner[0] === 1 ? box[3] : box[0];
+        const cy = corner[1] === 1 ? box[4] : box[1];
+        const cz = corner[2] === 1 ? box[5] : box[2];
+        let tu: number;
+        let tv: number;
+        if (dy !== 0) {
+          tu = cx;
+          tv = dy > 0 ? 1 - cz : cz;
+        } else if (dx !== 0) {
+          tu = dx > 0 ? 1 - cz : cz;
+          tv = cy;
+        } else {
+          tu = dz > 0 ? cx : 1 - cx;
+          tv = cy;
+        }
+        const o = i * 6;
+        verts[o] = lx + cx;
+        verts[o + 1] = ly + cy;
+        verts[o + 2] = lz + cz;
+        verts[o + 3] = u0 + tu * du;
+        verts[o + 4] = v0 + tv * dv;
+        verts[o + 5] = bright;
+      }
+      sink.quad(verts, false);
+    }
   };
 
   for (let y = y0; y < y1; y++) {
@@ -420,10 +623,7 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
             [0, -1, 0],
             [0, 0, 1],
             [0, 0, -1],
-          ].every(([dx, dy, dz]) => {
-            const n = idAt(x + (dx ?? 0), y + (dy ?? 0), z + (dz ?? 0));
-            return n !== 0 && transparency[n] === TRANSPARENCY.opaque && ((flags[n] ?? 0) & 2) === 0;
-          });
+          ].every(([dx, dy, dz]) => occludes(x + (dx ?? 0), y + (dy ?? 0), z + (dz ?? 0)));
           if (enclosed) continue;
           // Cross block: two diagonal quads, each emitted double-wound
           // so the opaque material can stay FrontSide.
@@ -432,7 +632,11 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
           const v0 = uvRects[t + 1] ?? 0;
           const u1 = uvRects[t + 2] ?? 1;
           const v1 = uvRects[t + 3] ?? 1;
-          const bright = Math.min(1.15, 0.95 + emissiveBoost);
+          // Cross blocks sit inside their own cell's light; emissive
+          // ones (torch) stay bright even before propagation reaches.
+          const bright = hasLight
+            ? Math.min(1.15, Math.max(0.95 * lightCurveAt(x, y, z), emissiveBoost > 0 ? 0.3 + emissiveBoost : 0))
+            : Math.min(1.15, 0.95 + emissiveBoost);
           const inset = 0.14;
           const height = (emissive[id] ?? 0) > 0 ? 0.72 : 0.92;
           for (let d = 0; d < 2; d++) {
@@ -499,6 +703,28 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
           continue;
         }
 
+        const code = shapeCode[id] ?? SHAPE_CUBE;
+        if (code !== SHAPE_CUBE && code !== SHAPE_CROSS) {
+          // Partial shape: fence rails connect to fence/gate blocks
+          // and full opaque cubes; other shapes ignore neighbours.
+          const connect =
+            code === 4
+              ? [
+                  [-1, 0],
+                  [1, 0],
+                  [0, -1],
+                  [0, 1],
+                ].map(([dx, dz]) => {
+                  const n = idAt(x + (dx ?? 0), y, z + (dz ?? 0));
+                  return (shapeCode[n] ?? 0) === 4 || occludes(x + (dx ?? 0), y, z + (dz ?? 0));
+                })
+              : [false, false, false, false];
+          for (const box of shapeBoxes(code, connect)) {
+            emitBox(sink, id, x, y, z, lx, ly, lz, box, emissiveBoost);
+          }
+          continue;
+        }
+
         const lowered = (flag & 1) !== 0 && idAt(x, y + 1, z) !== id;
         const withAo = transp !== TRANSPARENCY.translucent;
 
@@ -513,7 +739,9 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
           const nId = idAt(x + dx, y + dy, z + dz);
           if (nId !== 0) {
             const nFlag = flags[nId] ?? 0;
-            if ((nFlag & 4) !== 0 && (nFlag & 2) === 0) {
+            // Only full cubes cull: a slab/fence/door neighbour must
+            // not make this cube's face disappear.
+            if ((nFlag & 4) !== 0 && (shapeCode[nId] ?? 0) === SHAPE_CUBE) {
               const nTransp = transparency[nId] ?? 0;
               if (nTransp === TRANSPARENCY.opaque) continue;
               // Cutout (leaves) same-id faces draw: alpha holes must not
@@ -532,6 +760,9 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
           const bx = x + dx;
           const by = y + dy;
           const bz = z + dz;
+          // Face light is sampled in the cell the face opens onto
+          // (flat per face; AO still gradients across vertices).
+          const faceLight = hasLight ? lightCurveAt(bx, by, bz) : 1;
 
           for (let i = 0; i < 4; i++) {
             const corner = face.corners[i] ?? [0, 0, 0];
@@ -587,7 +818,9 @@ export function meshChunk(input: MeshChunkInput): ChunkMesh {
             verts[o + 2] = lz + cz;
             verts[o + 3] = u0 + tu * du;
             verts[o + 4] = v0 + tv * dv;
-            verts[o + 5] = Math.min(1.15, face.shade * (AO_CURVE[ao] ?? 1) + emissiveBoost);
+            verts[o + 5] = hasLight
+              ? Math.min(1.15, Math.max(face.shade * (AO_CURVE[ao] ?? 1) * faceLight, emissiveBoost))
+              : Math.min(1.15, face.shade * (AO_CURVE[ao] ?? 1) + emissiveBoost);
           }
 
           // Flip the diagonal when the other pairing interpolates AO

@@ -142,3 +142,11 @@ requirement changes, append a new entry that supersedes the old one.
   never fail silently: rejection reasons are shown to the player, and
   survival placement consumes inventory. Regression coverage:
   `tests/placement.test.ts`, input adapter tests, `e2e/place.spec.ts`.
+- `2026-12-18T22:34+02:00` — Jo pressed "Begin working on Batch 1" on the
+  feature-prioritization board: implement all 20 frozen features in
+  milestone order M1→M6 (dynamic lighting, chests, furnace, doors, beds,
+  armor, ladders, buckets, 3×3 crafting, infinite streaming, bow,
+  shield, durability/repair, death drops, farming, rivers/lakes,
+  flowing water, stairs/slabs/fences, signs, jungle/swamp/savanna).
+  Plan: `docs/BATCH1-PLAN.md`; kanban `batch1-*` tasks with
+  pre-registered estimates.

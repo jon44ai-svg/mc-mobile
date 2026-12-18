@@ -1,13 +1,58 @@
 import * as THREE from 'three/webgpu';
 
-import { AIR, BLOCK, BLOCKS, blockDef, isSolidBlock } from '../config/blocks';
+import { AIR, BLOCK, BLOCKS, blockDef } from '../config/blocks';
 import { CONFIG } from '../config/config';
 import { RECIPES, itemDef } from '../config/items';
+import { BlockEntities } from '../domain/block-entities';
+import { ChunkedWorld } from '../domain/chunked-world';
 import { WorldClock } from '../domain/clock';
+import {
+  bodyTarget,
+  bowCanFire,
+  bowDrawPower,
+  createArrowFromLook,
+  damageAfterArmor,
+  damageArmorSet,
+  damageTool,
+  emptyArmorSet,
+  equipArmor,
+  facingFromYaw,
+  planDeathDrops,
+  repairCombine,
+  resolveShieldBlock,
+  stepArrow,
+  totalArmorPoints,
+  unequipArmor,
+  type ArmorSet,
+  type ArrowProjectile,
+} from '../domain/combat';
 import type { ActionHooks, GameEvent, IWorldStore, PlaceBlockedReason } from '../domain/contracts';
 import { MobSystem, type Mob, type MobKind } from '../domain/entities';
+import { tickAllCrops, harvest as harvestCrop, isCropBlock, plant, seedDropForBreak, till } from '../domain/farming';
+import { FluidSim } from '../domain/fluids';
+import { matchGrid } from '../domain/grid-crafting';
 import { canCollectDrop } from '../domain/harvest';
 import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../domain/hotbar';
+import {
+  canSleep,
+  ensureChest,
+  ensureFurnace,
+  ensureSign,
+  getSignText,
+  isClimbing,
+  isFuel,
+  isFurnaceLit,
+  isOpenableSolid,
+  onBlockBroken,
+  quickMoveChestToPlayer,
+  quickMovePlayerToChest,
+  setSignText,
+  smeltResult,
+  tickFurnace,
+  toggleOpenable,
+  SMELT_SECONDS,
+} from '../domain/interact';
+import type { ItemStack } from '../domain/inventory';
 import { Inventory } from '../domain/inventory';
 import type { ActionOutcome, DiagnosticLogPort, LogAction, LogEventInput } from '../domain/logging';
 import { ObjectiveTracker } from '../domain/objectives';
@@ -35,7 +80,7 @@ import { WorldRenderer } from '../infrastructure/render/world-renderer';
 import { DesktopControls } from '../presentation/desktop-controls';
 import { InputState } from '../presentation/input-state';
 import { TouchControls } from '../presentation/touch-controls';
-import type { GameCallbacks, GamePort, HudState, Settings, WorldMeta } from './ports';
+import type { ArmorSlot, GameCallbacks, GamePort, HudState, OpenPanelState, Settings, WorldMeta } from './ports';
 import { AdaptiveDpr, createRenderer, type RendererHandle } from './renderer-factory';
 
 export interface GameArgs {
@@ -157,6 +202,23 @@ export class Game implements GamePort {
   #spawn = { x: 24.5, y: 24, z: 24.5, yaw: 0.7 };
   /** True when a present save was unloadable: never overwrite it. */
   #saveBlocked = false;
+  // Batch 1 state
+  #logic: World | ChunkedWorld | null = null;
+  #chunked: ChunkedWorld | null = null;
+  #windowOrigin = { x: 0, z: 0 };
+  #entities = new BlockEntities();
+  #armor: ArmorSet = emptyArmorSet();
+  #bedSpawn: { x: number; y: number; z: number; yaw: number } | null = null;
+  #panel: { kind: OpenPanelState['kind']; pos: { x: number; y: number; z: number } | null } | null = null;
+  #grid: (ItemStack | null)[] = Array.from({ length: 9 }, () => null);
+  #fluids: FluidSim | null = null;
+  #arrows: ArrowProjectile[] = [];
+  #bowDrawStart: number | null = null;
+  #shieldCooldown = 0;
+  #pickups: { pos: { x: number; y: number; z: number }; stack: ItemStack }[] = [];
+  #farmTimer = 0;
+  #lavaTimer = 0;
+  #mirroring = false;
   #disposers: (() => void)[] = [];
   #hud: HudState;
 
@@ -186,13 +248,47 @@ export class Game implements GamePort {
     this.#combatRng = this.#rng.stream('combat');
     this.#mobRng = this.#rng.stream('mobs');
 
-    // --- world: generate baseline, then apply save if present -------------
+    // --- world: streaming (normal preset) or bounded (other presets) ---
+    // Normal worlds stream infinitely: ChunkedWorld is the logic world,
+    // and #world is a render window (meta.size wide) mirrored from it.
+    // Flat/island/mountains keep the bounded generator + full RLE saves.
     const world = new World({ sizeX: meta.size, sizeY: CONFIG.world.sizeY, sizeZ: meta.size });
     this.#world = world;
-    const generator = new TerrainGenerator({ seed: meta.seed, preset: meta.preset, size: meta.size });
-    generator.generate(world);
-    const spawn = generator.spawnPoint(world);
-    this.#spawn = { x: spawn.x, y: spawn.y, z: spawn.z, yaw: spawn.yaw };
+    let spawn = { x: meta.size / 2 + 0.5, y: 24, z: meta.size / 2 + 0.5, yaw: 0.7 };
+    if (meta.preset === 'normal') {
+      const chunked = new ChunkedWorld({ seed: meta.seed, preset: meta.preset });
+      this.#chunked = chunked;
+      this.#logic = chunked;
+      chunked.ensureChunksAround(0, 0, 4, 200);
+      // Spawn: first dry land column in a spiral scan around origin.
+      outer: for (let r = 0; r < 64; r++) {
+        for (let dx = -r; dx <= r; dx++) {
+          for (let dz = -r; dz <= r; dz++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+            const sy = chunked.surfaceY(dx + 0.5, dz + 0.5);
+            const surface = sy !== null ? chunked.get(dx, sy - 1, dz) : AIR;
+            const headroom = sy !== null && chunked.get(dx, sy, dz) === AIR && chunked.get(dx, sy + 1, dz) === AIR;
+            if (sy !== null && sy > CONFIG.world.waterLevel + 1 && surface === BLOCK.grass && headroom) {
+              spawn = { x: dx + 0.5, y: sy, z: dz + 0.5, yaw: 0.7 };
+              break outer;
+            }
+          }
+        }
+      }
+      this.#windowOrigin = {
+        x: Math.floor((spawn.x - meta.size / 2) / 16) * 16,
+        z: Math.floor((spawn.z - meta.size / 2) / 16) * 16,
+      };
+      this.#fillWindow();
+    } else {
+      this.#logic = world;
+      const generator = new TerrainGenerator({ seed: meta.seed, preset: meta.preset, size: meta.size });
+      generator.generate(world);
+      const point = generator.spawnPoint(world);
+      spawn = { x: point.x, y: point.y, z: point.z, yaw: point.yaw };
+    }
+    this.#spawn = { ...spawn };
+    this.#fluids = new FluidSim(this.#logic, this.#entities);
 
     const player = new Player(CONFIG.player, (x, y, z) => this.#isSolid(x, y, z));
     this.#player = player;
@@ -226,12 +322,16 @@ export class Game implements GamePort {
         loadOutcome = 'failure';
         loadDetail = classification.detail;
       }
-      if (snapshot && applySaveToWorld(world, snapshot)) {
+      if (snapshot && this.#applySnapshot(snapshot)) {
         loaded = true;
         player.pos = {
-          x: Math.min(world.sx - 0.5, Math.max(0.5, snapshot.player.pos.x)),
+          x: this.#chunked
+            ? Math.min(29_999, Math.max(-29_999, snapshot.player.pos.x))
+            : Math.min(world.sx - 0.5, Math.max(0.5, snapshot.player.pos.x)),
           y: Math.min(world.sy + 8, Math.max(1, snapshot.player.pos.y)),
-          z: Math.min(world.sz - 0.5, Math.max(0.5, snapshot.player.pos.z)),
+          z: this.#chunked
+            ? Math.min(29_999, Math.max(-29_999, snapshot.player.pos.z))
+            : Math.min(world.sz - 0.5, Math.max(0.5, snapshot.player.pos.z)),
         };
         player.yaw = snapshot.player.yaw;
         player.pitch = snapshot.player.pitch;
@@ -244,6 +344,16 @@ export class Game implements GamePort {
         this.#dead = restoredDeadState(snapshot, meta.mode);
         this.#clock.setTime(snapshot.timeOfDay);
         if (snapshot.objectives !== undefined) this.#objectives.restore(snapshot.objectives);
+        if (snapshot.entities !== undefined) this.#entities.load(snapshot.entities);
+        if (snapshot.armor) {
+          const slots = ['helmet', 'chestplate', 'leggings', 'boots'] as const;
+          slots.forEach((slot, i) => {
+            const stack = snapshot.armor?.[i];
+            if (stack) this.#armor = { ...this.#armor, [slot]: { ...stack } };
+          });
+        }
+        if (snapshot.bedSpawn) this.#bedSpawn = { ...snapshot.bedSpawn };
+        this.#fluids?.seedFromEntities();
         // Restore settings captured with the save (already sanitized by the
         // codec) before renderer/audio are built from them, and let the
         // shell adopt them so its settings UI/store agree with the game.
@@ -344,6 +454,7 @@ export class Game implements GamePort {
     this.#worldRenderer = new WorldRenderer(world, scene, {
       useWorkers: import.meta.env.VITE_SINGLE_FILE !== '1',
     });
+    this.#worldRenderer.group.position.set(this.#windowOrigin.x, 0, this.#windowOrigin.z);
     this.#sky = new Sky(scene);
     this.#particles = new Particles(scene);
     this.#viewModel = new ViewModel(camera);
@@ -375,7 +486,11 @@ export class Game implements GamePort {
         const was = this.#breakHeld;
         if (held) this.#breakSources.add(source);
         else this.#breakSources.delete(source);
-        if (held && !was) this.#attackOrStartBreak(source);
+        const selectedId = this.#hotbar[this.#selectedSlot];
+        if (selectedId === 'bow' && !this.#paused && !this.#dead) {
+          if (held && !was) this.#bowDrawStart = performance.now();
+          if (!held && this.#bowDrawStart !== null) this.#fireBow();
+        } else if (held && !was) this.#attackOrStartBreak(source);
         if (!this.#breakHeld) this.#crack = null;
       },
       setPlaceHeld: (held, source = 'hud') => {
@@ -414,6 +529,21 @@ export class Game implements GamePort {
 
     world.onChange(() => {
       this.#dirtySave = true;
+    });
+    this.#logic?.onChange((changes) => {
+      this.#dirtySave = true;
+      if (!this.#chunked || this.#mirroring) return;
+      this.#mirroring = true;
+      try {
+        for (const c of changes) {
+          const lx = c.x - this.#windowOrigin.x;
+          const lz = c.z - this.#windowOrigin.z;
+          if (lx >= 0 && lx < world.sx && lz >= 0 && lz < world.sz) world.set(lx, c.y, lz, c.next);
+          this.#fluids?.notifyChanged(c.x, c.y, c.z);
+        }
+      } finally {
+        this.#mirroring = false;
+      }
     });
 
     callbacks.onReady(this.#backend);
@@ -508,6 +638,19 @@ export class Game implements GamePort {
   }
 
   moveInventory(from: number, to: number, count?: number): boolean {
+    // Repair: dropping a damaged tool/armor onto its twin combines them.
+    const src = this.#inventory.slots[from];
+    const dst = this.#inventory.slots[to];
+    if (src && dst && src.itemId === dst.itemId && from !== to) {
+      const repaired = repairCombine(dst, src);
+      if (repaired) {
+        this.#inventory.slots[to] = repaired;
+        this.#inventory.slots[from] = null;
+        this.#dirtySave = true;
+        this.#emitHud(true);
+        return true;
+      }
+    }
     if (!this.#inventory.moveSlot(from, to, count)) return false;
     this.#dirtySave = true;
     this.#emitHud(true);
@@ -689,6 +832,10 @@ export class Game implements GamePort {
       settings: this.#settings,
       objectives: this.#objectives.serialize(),
       savedAt: Date.now(),
+      entities: this.#entities.serialize(),
+      armor: [this.#armor.helmet, this.#armor.chestplate, this.#armor.leggings, this.#armor.boots],
+      ...(this.#bedSpawn ? { bedSpawn: this.#bedSpawn } : {}),
+      ...(this.#chunked ? { chunkEdits: this.#chunked.serializeEdits(), omitDataRle: true } : {}),
     });
     try {
       await this.#args.store.save(this.#args.meta.id, encodeSave(snapshot));
@@ -733,25 +880,354 @@ export class Game implements GamePort {
 
   // --- internals -----------------------------------------------------------
 
-  #isSolid(x: number, y: number, z: number): boolean {
+  // --- Batch 1 helpers -----------------------------------------------------
+
+  #fillWindow(): void {
     const world = this.#world;
-    if (!world) return y < 0;
+    const chunked = this.#chunked;
+    if (!world || !chunked) return;
+    const cx0 = Math.floor(this.#windowOrigin.x / 16);
+    const cz0 = Math.floor(this.#windowOrigin.z / 16);
+    const chunks = Math.ceil(world.sx / 16);
+    chunked.ensureChunksAround(
+      this.#windowOrigin.x + world.sx / 2,
+      this.#windowOrigin.z + world.sz / 2,
+      Math.ceil(chunks / 2) + 1,
+      400,
+    );
+    const region = chunked.exportRegion(cx0, cz0, cx0 + chunks - 1, cz0 + chunks - 1);
+    // Region may be wider than the window when size is not a chunk multiple.
+    if (region.sx === world.sx && region.sz === world.sz) {
+      world.loadData(region.data);
+    } else {
+      const data = new Uint8Array(world.data.length);
+      for (let y = 0; y < world.sy; y++)
+        for (let z = 0; z < world.sz; z++)
+          for (let x = 0; x < world.sx; x++)
+            data[(y * world.sz + z) * world.sx + x] = region.data[(y * region.sz + z) * region.sx + x] ?? AIR;
+      world.loadData(data);
+    }
+    this.#worldRenderer?.group.position.set(this.#windowOrigin.x, 0, this.#windowOrigin.z);
+  }
+
+  #syncWindow(): void {
+    const world = this.#world;
+    const player = this.#player;
+    if (!world || !player || !this.#chunked) return;
+    const cx = this.#windowOrigin.x + world.sx / 2;
+    const cz = this.#windowOrigin.z + world.sz / 2;
+    if (Math.abs(player.pos.x - cx) < world.sx / 4 && Math.abs(player.pos.z - cz) < world.sz / 4) return;
+    this.#windowOrigin = {
+      x: Math.floor((player.pos.x - world.sx / 2) / 16) * 16,
+      z: Math.floor((player.pos.z - world.sz / 2) / 16) * 16,
+    };
+    this.#fillWindow();
+    this.#worldRenderer?.rebuild();
+  }
+
+  #applySnapshot(snapshot: Parameters<typeof applySaveToWorld>[1]): boolean {
+    const world = this.#world;
+    if (!world) return false;
+    if (this.#chunked) {
+      if (snapshot.chunkEdits !== undefined) {
+        if (!this.#chunked.loadEdits(snapshot.chunkEdits)) return false;
+      } else if (snapshot.dataRle !== undefined) {
+        // Legacy bounded save migrating into streaming: stamp its voxels
+        // at the origin; diffs vs generated base preserve them exactly.
+        if (!applySaveToWorld(world, snapshot)) return false;
+        this.#chunked.ensureChunksAround(world.sx / 2, world.sz / 2, 4, 400);
+        this.#chunked.transact(() => {
+          for (let y = 0; y < world.sy; y++)
+            for (let z = 0; z < world.sz; z++)
+              for (let x = 0; x < world.sx; x++) {
+                const id = world.get(x, y, z);
+                if (this.#chunked?.get(x, y, z) !== id) this.#chunked?.set(x, y, z, id);
+              }
+        });
+      } else {
+        return false;
+      }
+      this.#windowOrigin = {
+        x: Math.floor((snapshot.player.pos.x - world.sx / 2) / 16) * 16,
+        z: Math.floor((snapshot.player.pos.z - world.sz / 2) / 16) * 16,
+      };
+      this.#fillWindow();
+      return true;
+    }
+    return applySaveToWorld(world, snapshot);
+  }
+
+  #grant(itemId: string, count: number): void {
+    const left = this.#inventory.add(itemId, count);
+    if (left < count) this.#emit({ type: 'item-gained', itemId, count: count - left });
+    if (left > 0 && this.#player) {
+      this.#pickups.push({ pos: { ...this.#player.pos }, stack: { itemId, count: left } });
+    }
+    this.#dirtySave = true;
+  }
+
+  #consumeSelected(itemId: string): void {
+    if (this.#args.meta.mode === 'survival') this.#inventory.remove(itemId, 1);
+  }
+
+  /** Use-action on the aimed block / with the selected item. True = handled. */
+  #interact(): boolean {
+    const logic = this.#logic;
+    const player = this.#player;
+    if (!logic || !player) return false;
+    const itemId = this.#hotbar[this.#selectedSlot] ?? null;
+    // Bucket fill aims at liquid surface.
+    if (itemId === 'bucket') {
+      const hit = this.#aim((id) => id === BLOCK.water || id === BLOCK.lava);
+      if (hit && this.#fluids) {
+        const filled = this.#fluids.fillBucket({ x: hit.x, y: hit.y, z: hit.z });
+        if (filled) {
+          this.#consumeSelected('bucket');
+          this.#grant(filled, 1);
+          this.#emitHud(true);
+          return true;
+        }
+      }
+      return false;
+    }
+    const hit = this.#aim();
+    if (!hit) return false;
+    const def = blockDef(hit.blockId);
+    // Farming: hoe tills soil, seeds plant on farmland.
+    if (itemId && itemDef(itemId)?.tool === 'hoe' && till(logic, hit.x, hit.y, hit.z, itemId)) {
+      this.#damageSelectedTool();
+      this.#emitHud(true);
+      return true;
+    }
+    if (itemId && plant(logic, this.#entities, hit.x, hit.y, hit.z, itemId)) {
+      this.#consumeSelected(itemId);
+      this.#emitHud(true);
+      return true;
+    }
+    // Filled bucket pours at the placement cell.
+    if ((itemId === 'water-bucket' || itemId === 'lava-bucket') && this.#fluids) {
+      const dest = { x: hit.x + hit.nx, y: hit.y + hit.ny, z: hit.z + hit.nz };
+      if (this.#fluids.emptyBucket(dest, itemId === 'water-bucket' ? 'water' : 'lava')) {
+        this.#consumeSelected(itemId);
+        this.#grant('bucket', 1);
+        this.#emitHud(true);
+        return true;
+      }
+      return false;
+    }
+    if (!def?.interact) return false;
+    const pos = { x: hit.x, y: hit.y, z: hit.z };
+    switch (def.interact) {
+      case 'chest':
+        ensureChest(this.#entities, pos.x, pos.y, pos.z);
+        this.#panel = { kind: 'chest', pos };
+        break;
+      case 'furnace':
+        ensureFurnace(this.#entities, pos.x, pos.y, pos.z);
+        this.#panel = { kind: 'furnace', pos };
+        break;
+      case 'crafting-table':
+        this.#panel = { kind: 'crafting-table', pos };
+        break;
+      case 'sign':
+        ensureSign(this.#entities, pos.x, pos.y, pos.z);
+        this.#panel = { kind: 'sign', pos };
+        break;
+      case 'door': {
+        const open = toggleOpenable(this.#entities, pos.x, pos.y, pos.z, hit.blockId);
+        this.#logAction('place', open === null ? 'blocked' : 'success', `door ${open ? 'open' : 'closed'}`);
+        this.#dirtySave = true;
+        break;
+      }
+      case 'bed': {
+        const hostiles = this.#mobs
+          ? this.#mobs
+              .all()
+              .filter(
+                (m) =>
+                  m.def.temperament === 'hostile' && Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z) < 12,
+              ).length
+          : 0;
+        const decision = canSleep({ phase: this.#clock.phase, nearbyHostiles: hostiles });
+        this.#bedSpawn = { x: pos.x + 0.5, y: pos.y + 1, z: pos.z + 0.5, yaw: player.yaw };
+        if (decision.ok) {
+          this.#clock.setTime(decision.wakeTime);
+          this.#vitals.heal(4);
+          this.#emit({ type: 'day-phase', phase: 'dawn' });
+          this.#logAction('place', 'success', 'slept to dawn, spawn set');
+        } else {
+          this.#logAction('place', 'blocked', `bed: ${decision.message}; spawn set`);
+          this.#emit({ type: 'objective', id: 'bed', text: `${decision.message} Spawn point set.` });
+        }
+        this.#dirtySave = true;
+        break;
+      }
+    }
+    this.#emit({ type: 'ui-click' });
+    this.#emitHud(true);
+    return true;
+  }
+
+  // GamePort Batch 1 panel methods
+  openArmorPanel(): void {
+    this.#panel = { kind: 'armor', pos: null };
+    this.#emitHud(true);
+  }
+
+  closePanel(): void {
+    for (let i = 0; i < this.#grid.length; i++) {
+      const stack = this.#grid[i];
+      if (stack) this.#grant(stack.itemId, stack.count);
+      this.#grid[i] = null;
+    }
+    this.#panel = null;
+    this.#dirtySave = true;
+    this.#emitHud(true);
+  }
+
+  quickTransferChest(side: 'chest' | 'inventory', index: number): boolean {
+    if (this.#panel?.kind !== 'chest' || !this.#panel.pos) return false;
+    const chest = ensureChest(this.#entities, this.#panel.pos.x, this.#panel.pos.y, this.#panel.pos.z);
+    const ok =
+      side === 'chest'
+        ? quickMoveChestToPlayer(chest, index, this.#inventory)
+        : quickMovePlayerToChest(this.#inventory, index, chest);
+    if (ok) {
+      this.#dirtySave = true;
+      this.#emitHud(true);
+    }
+    return ok;
+  }
+
+  furnaceQuickMove(from: 'input' | 'fuel' | 'output' | 'inventory', inventoryIndex?: number): boolean {
+    if (this.#panel?.kind !== 'furnace' || !this.#panel.pos) return false;
+    const state = ensureFurnace(this.#entities, this.#panel.pos.x, this.#panel.pos.y, this.#panel.pos.z);
+    let ok = false;
+    if (from === 'inventory') {
+      const stack = inventoryIndex !== undefined ? this.#inventory.slots[inventoryIndex] : null;
+      if (!stack || inventoryIndex === undefined) return false;
+      const slot = smeltResult(stack.itemId) ? state.input : isFuel(stack.itemId) ? state.fuel : undefined;
+      if (slot === undefined) return false;
+      const target = smeltResult(stack.itemId) ? 'input' : 'fuel';
+      const current = state[target];
+      if (current && current.itemId !== stack.itemId) return false;
+      const room = (itemDef(stack.itemId)?.stack ?? 64) - (current?.count ?? 0);
+      const moved = Math.min(room, stack.count);
+      if (moved <= 0) return false;
+      state[target] = { itemId: stack.itemId, count: (current?.count ?? 0) + moved };
+      stack.count -= moved;
+      if (stack.count <= 0) this.#inventory.slots[inventoryIndex] = null;
+      ok = true;
+    } else {
+      const stack = state[from];
+      if (!stack) return false;
+      const left = this.#inventory.add(stack.itemId, stack.count);
+      if (left === stack.count) return false;
+      state[from] = left > 0 ? { itemId: stack.itemId, count: left } : null;
+      ok = true;
+    }
+    if (ok) {
+      this.#dirtySave = true;
+      this.#emitHud(true);
+    }
+    return ok;
+  }
+
+  placeCraftingGrid(gridIndex: number, inventoryIndex: number): boolean {
+    const stack = this.#inventory.slots[inventoryIndex];
+    if (!stack || gridIndex < 0 || gridIndex > 8) return false;
+    const cell = this.#grid[gridIndex];
+    if (cell && cell.itemId !== stack.itemId) return false;
+    this.#grid[gridIndex] = { itemId: stack.itemId, count: (cell?.count ?? 0) + 1 };
+    stack.count -= 1;
+    if (stack.count <= 0) this.#inventory.slots[inventoryIndex] = null;
+    this.#emitHud(true);
+    return true;
+  }
+
+  clearCraftingGridSlot(gridIndex: number): boolean {
+    const cell = this.#grid[gridIndex];
+    if (!cell) return false;
+    this.#grid[gridIndex] = null;
+    this.#grant(cell.itemId, cell.count);
+    this.#emitHud(true);
+    return true;
+  }
+
+  craftFromGrid(): boolean {
+    const match = matchGrid(this.#grid.map((c) => c?.itemId ?? null));
+    if (!match) return false;
+    for (let i = 0; i < 9; i++) {
+      const cell = this.#grid[i];
+      if (cell) {
+        cell.count -= 1;
+        if (cell.count <= 0) this.#grid[i] = null;
+      }
+    }
+    this.#grant(match.output, match.count);
+    this.#emit({ type: 'crafted', itemId: match.output, count: match.count });
+    this.#emitHud(true);
+    return true;
+  }
+
+  saveSignText(text: string): boolean {
+    if (this.#panel?.kind !== 'sign' || !this.#panel.pos) return false;
+    setSignText(this.#entities, this.#panel.pos.x, this.#panel.pos.y, this.#panel.pos.z, text);
+    this.#dirtySave = true;
+    this.#emitHud(true);
+    return true;
+  }
+
+  equipArmor(inventoryIndex: number): boolean {
+    const stack = this.#inventory.slots[inventoryIndex];
+    if (!stack) return false;
+    const result = equipArmor(this.#armor, stack);
+    if (!result.ok) return false;
+    this.#armor = result.armor;
+    this.#inventory.slots[inventoryIndex] = result.displaced ? { ...result.displaced } : null;
+    this.#dirtySave = true;
+    this.#emitHud(true);
+    return true;
+  }
+
+  unequipArmor(slot: ArmorSlot): boolean {
+    const result = unequipArmor(this.#armor, slot);
+    if (!result.removed) return false;
+    if (this.#inventory.add(result.removed.itemId, result.removed.count) > 0) return false;
+    this.#armor = result.armor;
+    this.#dirtySave = true;
+    this.#emitHud(true);
+    return true;
+  }
+
+  #isSolid(x: number, y: number, z: number): boolean {
+    const logic = this.#logic;
+    const world = this.#world;
+    if (!logic || !world) return y < 0;
     if (y < 0) return true;
-    if (x < 0 || x >= world.sx || z < 0 || z >= world.sz) return true;
-    if (y >= world.sy) return false;
-    return isSolidBlock(world.get(x, y, z));
+    if (y >= CONFIG.world.sizeY) return false;
+    if (this.#chunked) {
+      if (!this.#chunked.isLoaded(Math.floor(x / 16), Math.floor(z / 16))) return true;
+    } else if (x < 0 || x >= world.sx || z < 0 || z >= world.sz) return true;
+    const id = logic.get(x, y, z);
+    return isOpenableSolid(id, this.#entities.get(x, y, z));
   }
 
   #blockAt(pos: { x: number; y: number; z: number }): number {
-    return this.#world?.get(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z)) ?? AIR;
+    return this.#logic?.get(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z)) ?? AIR;
   }
 
   #respawn(announce: boolean): void {
     const player = this.#player;
     if (!player) return;
-    player.pos = { x: this.#spawn.x, y: this.#spawn.y + 0.01, z: this.#spawn.z };
+    const bed = this.#bedSpawn;
+    const bedValid =
+      bed !== null && this.#logic?.get(Math.floor(bed.x), Math.floor(bed.y) - 1, Math.floor(bed.z)) === BLOCK.bed;
+    const target = bedValid && bed ? bed : this.#spawn;
+    player.pos = { x: target.x, y: target.y + 0.01, z: target.z };
     player.vel = { x: 0, y: 0, z: 0 };
-    player.yaw = this.#spawn.yaw;
+    player.yaw = target.yaw;
+    this.#syncWindow();
     player.pitch = -0.15;
     this.#vitals.reset();
     this.#dead = false;
@@ -781,15 +1257,21 @@ export class Game implements GamePort {
     this.#viewModel?.setBlock(def?.blockId ?? null);
   }
 
-  #aim(): RaycastHit | null {
-    const world = this.#world;
+  #aim(selectable?: (blockId: number) => boolean): RaycastHit | null {
+    const world = this.#logic;
     const player = this.#player;
     if (!world || !player) return null;
     // Aim from player yaw/pitch, not the camera quaternion: the camera is
     // only synced in the render loop, so a tap/RMB between look input and
     // the next frame (or before the first frame) aimed at stale direction.
     const dir = lookDirection(player.yaw, player.pitch);
-    return raycastVoxel(world, player.eyePosition, dir, CONFIG.interact.reach);
+    return raycastVoxel(
+      world,
+      player.eyePosition,
+      dir,
+      CONFIG.interact.reach,
+      selectable ?? ((id) => id !== AIR && id !== BLOCK.water && id !== BLOCK.lava),
+    );
   }
 
   #mobInCrosshair(): Mob | null {
@@ -828,6 +1310,26 @@ export class Game implements GamePort {
     return best;
   }
 
+  #fireBow(): void {
+    const start = this.#bowDrawStart;
+    this.#bowDrawStart = null;
+    const player = this.#player;
+    if (start === null || !player) return;
+    const power = bowDrawPower((performance.now() - start) / 1000);
+    if (!bowCanFire(power)) return;
+    if (this.#args.meta.mode === 'survival') {
+      if (!this.#inventory.has('arrow')) {
+        this.#emit({ type: 'objective', id: 'bow', text: 'No arrows — craft some from sticks and gravel.' });
+        return;
+      }
+      this.#inventory.remove('arrow', 1);
+      this.#damageSelectedTool();
+    }
+    this.#arrows.push(createArrowFromLook(player.eyePosition, player.yaw, player.pitch, power, 'player'));
+    this.#viewModel?.swing();
+    this.#emitHud(true);
+  }
+
   #attackOrStartBreak(source = 'unknown'): void {
     if (this.#paused) {
       this.#logAction('break', 'paused', source);
@@ -847,7 +1349,7 @@ export class Game implements GamePort {
     if (mob && this.#mobs && this.#player) {
       this.#attackCooldown = 0.35;
       const tool = this.#selectedItem();
-      const damage = tool?.tool === 'sword' ? 3 + tool.tier * 2 : 2;
+      const damage = tool?.tool === 'sword' ? 3 + tool.tier * 2 : (tool?.damage ?? 2);
       const result = this.#mobs.hurt(mob.id, damage, this.#player.pos, this.#combatRng);
       this.#logAction('attack', result ? 'success' : 'blocked', `${source} ${mob.kind}`);
       if (result) {
@@ -885,16 +1387,27 @@ export class Game implements GamePort {
   }
 
   #completeBreak(hit: RaycastHit): void {
-    const world = this.#world;
+    const world = this.#logic;
     if (!world) return;
     const def = blockDef(hit.blockId);
     if (!def || !Number.isFinite(def.hardness)) return;
-    world.set(hit.x, hit.y, hit.z, AIR);
+    const cropDrops = isCropBlock(hit.blockId)
+      ? harvestCrop(world, this.#entities, hit.x, hit.y, hit.z, () => this.#rng.next())
+      : null;
+    if (!cropDrops) world.set(hit.x, hit.y, hit.z, AIR);
+    const spilled = onBlockBroken(this.#entities, hit.x, hit.y, hit.z);
+    this.#fluids?.notifyChanged(hit.x, hit.y, hit.z);
     this.#logAction('break', 'success', BLOCKS[hit.blockId]?.name ?? String(hit.blockId));
     this.#settleColumn(hit.x, hit.y + 1, hit.z);
     this.#particles?.burstBlock({ x: hit.x + 0.5, y: hit.y + 0.5, z: hit.z + 0.5 }, hit.blockId, 18);
     this.#emit({ type: 'block-broken', x: hit.x, y: hit.y, z: hit.z, blockId: hit.blockId });
-    if (this.#args.meta.mode === 'survival' && def.drop) {
+    if (this.#args.meta.mode === 'survival') {
+      for (const stack of spilled) this.#grant(stack.itemId, stack.count);
+      if (cropDrops) for (const stack of cropDrops) this.#grant(stack.itemId, stack.count);
+      const seed = seedDropForBreak(hit.blockId, () => this.#rng.next());
+      if (seed) this.#grant(seed.itemId, seed.count);
+    }
+    if (this.#args.meta.mode === 'survival' && def.drop && !cropDrops) {
       const tool = this.#selectedItem();
       const tierOk = canCollectDrop(def, tool);
       if (tierOk) {
@@ -977,13 +1490,14 @@ export class Game implements GamePort {
       this.#logAction('place', 'dead', source);
       return;
     }
-    const world = this.#world;
+    const world = this.#logic;
     const player = this.#player;
     if (!world || !player) {
       this.#logAction('place', 'blocked', `${source} not-started`);
       return;
     }
     this.#audio.unlock();
+    if (source !== 'held-repeat' && this.#interact()) return;
     const itemId = this.#hotbar[this.#selectedSlot] ?? null;
     const item = itemId ? itemDef(itemId) : undefined;
     const hit = this.#aim();
@@ -1020,14 +1534,15 @@ export class Game implements GamePort {
     this.#viewModel?.swing();
     this.#emit({ type: 'block-placed', x: plan.x, y: plan.y, z: plan.z, blockId: plan.blockId });
     if (plan.consume && itemId) this.#inventory.remove(itemId, 1);
+    this.#fluids?.notifyChanged(plan.x, plan.y, plan.z);
     this.#emitHud(true);
   }
 
   /** Sand/gravel gravity: settle a column downward after edits. */
   #settleColumn(x: number, startY: number, z: number): void {
-    const world = this.#world;
+    const world = this.#logic;
     if (!world) return;
-    for (let y = Math.max(1, startY); y < world.sy; y++) {
+    for (let y = Math.max(1, startY); y < CONFIG.world.sizeY; y++) {
       const id = world.get(x, y, z);
       if (!blockDef(id)?.gravity) continue;
       let target = y;
@@ -1116,7 +1631,7 @@ export class Game implements GamePort {
   #surfaceY(x: number, z: number): number | null {
     // World.surfaceY floors float world coords to the voxel column;
     // feeding floats to world.get() directly always reads AIR.
-    return this.#world?.surfaceY(x, z) ?? null;
+    return this.#logic?.surfaceY(x, z) ?? null;
   }
 
   #loop(t: number): void {
@@ -1135,22 +1650,25 @@ export class Game implements GamePort {
     if (this.#deviceLost) return;
     if (this.#paused && this.#pausedRendered) return; // static frame under overlay
 
-    if (!this.#paused && !this.#dead) {
+    if (!this.#paused && !this.#dead && !this.#panel) {
       const look = this.#input.consumeLook();
       player.yaw -= look.dx;
       player.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, player.pitch - look.dy));
 
       const feetBlock = this.#blockAt(player.pos);
       const eyeBlock = this.#blockAt(player.eyePosition);
-      const inLiquid = feetBlock === BLOCK.water || eyeBlock === BLOCK.water;
+      const inLiquid =
+        feetBlock === BLOCK.water || eyeBlock === BLOCK.water || feetBlock === BLOCK.lava || eyeBlock === BLOCK.lava;
+      const climbing = isClimbing(feetBlock, this.#blockAt({ x: player.pos.x, y: player.pos.y + 1, z: player.pos.z }));
       const wasGrounded = player.onGround;
       const jumpHeld = this.#input.jumpHeld;
       player.update(dt, this.#input.move, jumpHeld, {
         sprint: this.#input.sprintHeld,
         fly: this.#flying,
         downHeld: this.#input.downHeld,
-        inLiquid,
+        inLiquid: inLiquid && !climbing,
         headInLiquid: eyeBlock === BLOCK.water,
+        climbing,
       });
       if (jumpHeld && !wasGrounded && player.vel.y > 4) this.#emit({ type: 'jumped' });
       if (player.lastLandingImpact > 2) {
@@ -1166,7 +1684,7 @@ export class Game implements GamePort {
       player.distanceTravelled = 0;
       if (player.onGround && this.#stepDistance > 2.1) {
         this.#stepDistance = 0;
-        const below = this.#world?.get(
+        const below = this.#logic?.get(
           Math.floor(player.pos.x),
           Math.floor(player.pos.y) - 1,
           Math.floor(player.pos.z),
@@ -1209,12 +1727,15 @@ export class Game implements GamePort {
         const events = this.#mobs.update(dt, {
           isSolid: (x, y, z) => this.#isSolid(x, y, z),
           surfaceY: (x, z) => this.#surfaceY(x, z),
-          surfaceBlockId: (x, z) => this.#world?.surfaceBlockId(x, z) ?? null,
+          surfaceBlockId: (x, z) => this.#logic?.surfaceBlockId(x, z) ?? null,
           playerPos: player.pos,
           isNight: this.#clock.isNight,
           rng: this.#mobRng,
-          damagePlayer: (amount, _from, mob) => {
-            if (this.#args.meta.mode === 'survival') this.#hurt(amount, mob.kind);
+          damagePlayer: (amount, from, mob) => {
+            if (this.#args.meta.mode === 'survival') this.#hurt(amount, mob.kind, from);
+          },
+          shootArrow: (arrow) => {
+            this.#arrows.push(arrow);
           },
         });
         for (const event of events) {
@@ -1225,6 +1746,44 @@ export class Game implements GamePort {
         }
       }
 
+      // Batch 1 systems
+      this.#shieldCooldown = Math.max(0, this.#shieldCooldown - dt);
+      this.#fluids?.update(dt);
+      for (const [, state] of this.#entities.entries()) {
+        if (state.kind === 'furnace') tickFurnace(state, dt);
+      }
+      this.#farmTimer += dt;
+      if (this.#farmTimer >= 5) {
+        this.#farmTimer = 0;
+        if (this.#logic) tickAllCrops(this.#logic, this.#entities, () => this.#rng.next());
+      }
+      if (feetBlock === BLOCK.lava || eyeBlock === BLOCK.lava) {
+        this.#lavaTimer += dt;
+        if (this.#lavaTimer >= 0.5 && this.#args.meta.mode === 'survival') {
+          this.#lavaTimer = 0;
+          this.#hurt(2, 'lava');
+        }
+      } else this.#lavaTimer = 0;
+      this.#updateArrows(dt);
+      // Pickups (death drops / overflow): walk over to collect.
+      for (let i = this.#pickups.length - 1; i >= 0; i--) {
+        const pickup = this.#pickups[i];
+        if (!pickup) continue;
+        const d = Math.hypot(pickup.pos.x - player.pos.x, pickup.pos.y - player.pos.y, pickup.pos.z - player.pos.z);
+        if (d < 1.8) {
+          const left = this.#inventory.add(pickup.stack.itemId, pickup.stack.count);
+          if (left < pickup.stack.count)
+            this.#emit({ type: 'item-gained', itemId: pickup.stack.itemId, count: pickup.stack.count - left });
+          if (left <= 0) this.#pickups.splice(i, 1);
+          else pickup.stack = { itemId: pickup.stack.itemId, count: left };
+          this.#dirtySave = true;
+        }
+      }
+      if (this.#chunked) {
+        this.#chunked.ensureChunksAround(player.pos.x, player.pos.z, 4, 3);
+        this.#syncWindow();
+      }
+
       // Autosave
       this.#autosaveTimer += dt;
       if (this.#dirtySave && this.#autosaveTimer > 5) {
@@ -1233,6 +1792,12 @@ export class Game implements GamePort {
       }
     } else {
       this.#input.consumeLook();
+      if (this.#panel && !this.#paused && !this.#dead) {
+        this.#fluids?.update(dt);
+        for (const [, state] of this.#entities.entries()) {
+          if (state.kind === 'furnace') tickFurnace(state, dt);
+        }
+      }
     }
 
     // Camera + render (also while paused/dead so overlays sit over the world)
@@ -1286,9 +1851,72 @@ export class Game implements GamePort {
     }
   }
 
-  #hurt(amount: number, cause: string): void {
-    if (this.#dead) return;
-    const dealt = this.#vitals.damage(amount);
+  #updateArrows(dt: number): void {
+    if (this.#arrows.length === 0 || !this.#player) return;
+    const player = this.#player;
+    const next: ArrowProjectile[] = [];
+    for (const arrow of this.#arrows) {
+      const targets =
+        arrow.ownerId === 'player'
+          ? (this.#mobs?.all().map((m) => bodyTarget(m.id, m.pos, m.def.width, m.def.height)) ?? [])
+          : [bodyTarget('player', player.pos, CONFIG.player.width, CONFIG.player.height)];
+      const { arrow: moved, hit } = stepArrow(arrow, dt, {
+        isSolid: (x, y, z) => this.#isSolid(x, y, z),
+        targets,
+      });
+      if (!hit) {
+        next.push(moved);
+        continue;
+      }
+      if (hit.kind === 'target' && arrow.ownerId === 'player' && this.#mobs) {
+        const mob = this.#mobs.all().find((m) => m.id === hit.targetId);
+        const result = this.#mobs.hurt(hit.targetId as number, hit.damage, moved.pos, this.#combatRng);
+        if (result) {
+          for (const event of result.events) this.#emit(event);
+          if (result.died && mob) {
+            this.#emit({ type: 'mob-died', kind: mob.kind });
+            if (this.#args.meta.mode === 'survival')
+              for (const drop of result.drops) this.#grant(drop.itemId, drop.count);
+            this.#particles?.burst(mob.pos, 0xb85c4a, 18);
+          }
+        }
+      } else if (hit.kind === 'target' && this.#args.meta.mode === 'survival') {
+        this.#hurt(hit.damage, 'arrow', moved.pos);
+      }
+    }
+    this.#arrows = next;
+  }
+
+  #hurt(amount: number, cause: string, from?: { x: number; y: number; z: number }): void {
+    if (this.#dead || !this.#player) return;
+    let incoming = amount;
+    const selectedId = this.#hotbar[this.#selectedSlot];
+    if (from && selectedId === 'shield' && this.#placeHeld && this.#shieldCooldown <= 0) {
+      const shieldStack = this.#inventory.slots.find((st) => st?.itemId === 'shield') ?? { itemId: 'shield', count: 1 };
+      const result = resolveShieldBlock({
+        amount: incoming,
+        blocking: true,
+        shield: shieldStack,
+        defenderPos: this.#player.pos,
+        defenderFacing: facingFromYaw(this.#player.yaw),
+        attackerPos: from,
+        cooldownRemaining: this.#shieldCooldown,
+      });
+      if (result.blocked) {
+        const worn = damageTool(shieldStack, result.shieldDurabilityCost);
+        const idx = this.#inventory.slots.findIndex((st) => st?.itemId === 'shield');
+        if (idx >= 0) this.#inventory.slots[idx] = worn.stack;
+        this.#shieldCooldown = result.cooldownSeconds;
+        this.#emit({ type: 'ui-click' });
+        this.#emitHud(true);
+        return;
+      }
+    }
+    if (cause !== 'fall' && cause !== 'drowning' && cause !== 'starvation') {
+      incoming = damageAfterArmor(incoming, totalArmorPoints(this.#armor));
+      if (incoming < amount) this.#armor = damageArmorSet(this.#armor, 1).armor;
+    }
+    const dealt = this.#vitals.damage(incoming);
     if (dealt <= 0) return;
     this.#emit({ type: 'hurt', amount: dealt, cause });
     this.#emitHud(true);
@@ -1298,6 +1926,12 @@ export class Game implements GamePort {
   #die(cause: string): void {
     if (this.#dead) return;
     this.#log({ kind: 'note', message: `died: ${cause}` });
+    if (this.#args.meta.mode === 'survival' && this.#player) {
+      const plan = planDeathDrops(this.#inventory.slots, this.#armor, this.#settings.keepInventory ? 'keep' : 'drop');
+      for (const stack of plan.dropped) this.#pickups.push({ pos: { ...this.#player.pos }, stack });
+      this.#inventory = Inventory.deserialize(plan.keptSlots, 36);
+      this.#armor = plan.keptArmor;
+    }
     this.#dead = true;
     this.#touch?.reset();
     this.#desktop?.reset();
@@ -1308,6 +1942,53 @@ export class Game implements GamePort {
     this.#emit({ type: 'died', cause });
     void this.saveNow();
     this.#emitHud(true);
+  }
+
+  #panelState(): OpenPanelState | null {
+    const panel = this.#panel;
+    if (!panel) return null;
+    if (panel.kind === 'chest' && panel.pos) {
+      const chest = ensureChest(this.#entities, panel.pos.x, panel.pos.y, panel.pos.z);
+      return {
+        kind: 'chest',
+        pos: panel.pos,
+        chestSlots: chest.slots.map((st) => (st ? Object.assign({}, st) : null)),
+      };
+    }
+    if (panel.kind === 'furnace' && panel.pos) {
+      const f = ensureFurnace(this.#entities, panel.pos.x, panel.pos.y, panel.pos.z);
+      return {
+        kind: 'furnace',
+        pos: panel.pos,
+        furnace: {
+          input: f.input ? { ...f.input } : null,
+          fuel: f.fuel ? { ...f.fuel } : null,
+          output: f.output ? { ...f.output } : null,
+          progressSeconds: f.progress,
+          smeltTotalSeconds: SMELT_SECONDS,
+          burnLeftSeconds: f.burnLeft,
+          burnTotalSeconds: f.burnTotal,
+          lit: isFurnaceLit(f),
+        },
+      };
+    }
+    if (panel.kind === 'sign' && panel.pos) {
+      return {
+        kind: 'sign',
+        pos: panel.pos,
+        signText: getSignText(this.#entities, panel.pos.x, panel.pos.y, panel.pos.z),
+      };
+    }
+    if (panel.kind === 'crafting-table') {
+      const match = matchGrid(this.#grid.map((c) => c?.itemId ?? null));
+      return {
+        kind: 'crafting-table',
+        pos: panel.pos,
+        craftingGrid: this.#grid.map((c) => (c ? Object.assign({}, c) : null)),
+        craftingResult: match ? { itemId: match.output, count: match.count } : null,
+      };
+    }
+    return { kind: 'armor', pos: null };
   }
 
   #buildHud(hit?: RaycastHit | null): HudState {
@@ -1344,6 +2025,11 @@ export class Game implements GamePort {
       dead: this.#dead,
       saveFailed: this.#saveFailed,
       objectives: this.#objectives.all().map((o) => ({ id: o.id, text: o.description, done: o.complete })),
+      panel: this.#panelState(),
+      armor: this.#armor,
+      armorPoints: totalArmorPoints(this.#armor),
+      bowDraw: this.#bowDrawStart !== null ? bowDrawPower((performance.now() - this.#bowDrawStart) / 1000) : null,
+      keepInventory: this.#settings.keepInventory,
     };
   }
 

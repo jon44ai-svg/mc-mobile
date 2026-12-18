@@ -8,10 +8,20 @@ import { SALT, Lattice3, fbm2, hash2, hash3, noise2, saltedSeed } from './hash';
  *
  * Pipeline (each stage domain-separated by salt/stream, so tuning one
  * feature never reshuffles the others):
- *   heightmap (fbm value noise, preset shaping) -> climate/biome per column
+ *   heightmap (fbm value noise, preset shaping, swamp flattening, lake
+ *   depressions, river-valley carve) -> climate/biome per column
  *   -> column fill (bedrock/stone/sub-surface/surface) -> lattice-3D caves
  *   -> depth-banded ore veins -> static water fill -> trees/flowers/rocks
  *   -> 1-2 ruined structures -> spawn clearing.
+ *
+ * Batch 1 (#19/#20): jungle/swamp/savanna biomes from the existing
+ * temperature/moisture fields; rivers are the zero-crossing contour of a
+ * dedicated noise field carved into the heightmap itself (so heightAt,
+ * water fill, caves and spawn all agree), lakes are lowland depressions
+ * of a second field. All shaping is a pure function of (x, z, seed) for
+ * normal/mountains — no footprint dependence — so chunk streaming can
+ * reuse it at any offset. Flat is unchanged; island keeps its ocean
+ * falloff without river/lake carving.
  *
  * Pure domain: no Three/DOM. Generation builds a local voxel buffer, then
  * flushes through the IBlockSink contract inside world.transact() when the
@@ -23,7 +33,7 @@ import { SALT, Lattice3, fbm2, hash2, hash3, noise2, saltedSeed } from './hash';
  * produces identical bytes; bump GEN_VERSION if output ever changes.
  */
 
-export const GEN_VERSION = 2; // v2: diamond floor guarantee + flat starter grove/ores
+export const GEN_VERSION = 3; // v3: jungle/swamp/savanna biomes, rivers, lakes (v2: diamond floor + flat grove)
 
 /** Guaranteed minimum diamond-ore blocks for a footprint (progression floor). */
 export function minimumDiamondOre(sizeX: number, sizeZ: number): number {
@@ -32,7 +42,7 @@ export function minimumDiamondOre(sizeX: number, sizeZ: number): number {
 export const DEFAULT_WATER_LEVEL = 11;
 
 export type TerrainPreset = 'normal' | 'flat' | 'island' | 'mountains';
-export type Biome = 'plains' | 'forest' | 'desert' | 'snow' | 'beach' | 'ocean';
+export type Biome = 'plains' | 'forest' | 'desert' | 'snow' | 'beach' | 'ocean' | 'jungle' | 'swamp' | 'savanna';
 
 export interface TerrainOptions {
   readonly seed: number;
@@ -78,6 +88,7 @@ const GROUND_BLOCKS: ReadonlySet<number> = new Set([
   BLOCK.gravel,
   BLOCK.sandstone,
   BLOCK.clay,
+  BLOCK.mud,
 ]);
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
@@ -168,8 +179,19 @@ export class TerrainGenerator implements IWorldGenerator {
       for (let dx = -1; dx <= 1; dx++) {
         for (let dz = -1; dz <= 1; dz++) {
           for (let y = spawn.y; y <= spawn.y + 1; y++) {
+            // Never clear at/below a column's terrain height: a canopy
+            // leaf can sit at a hillside neighbour's surface level, and
+            // the surface block must survive (heightAt invariant).
+            if (y <= (heights[(gz + dz) * sx + (gx + dx)] ?? 0)) continue;
             const id = get(gx + dx, y, gz + dz);
-            if (id === BLOCK.leaves || id === BLOCK.flower || id === BLOCK.torch) set(gx + dx, y, gz + dz, AIR);
+            if (
+              id === BLOCK.leaves ||
+              id === BLOCK.jungleLeaves ||
+              id === BLOCK.acaciaLeaves ||
+              id === BLOCK.flower ||
+              id === BLOCK.torch
+            )
+              set(gx + dx, y, gz + dz, AIR);
           }
         }
       }
@@ -207,7 +229,7 @@ export class TerrainGenerator implements IWorldGenerator {
     };
   }
 
-  #height(x: number, z: number, dims: Dims): number {
+  #height(x: number, z: number, dims: Dims, climate?: { temp: number; moist: number }): number {
     const wl = this.waterLevel;
     const cap = Math.max(4, dims.sy - 8);
     if (this.preset === 'flat') return clamp(wl + 1, 4, cap);
@@ -228,28 +250,93 @@ export class TerrainGenerator implements IWorldGenerator {
       const falloff = clamp(1.35 - 1.5 * (dx * dx + dz * dz), 0, 1);
       const floor = wl - 5;
       h = Math.floor(floor + (h + 1 - floor) * falloff);
+      return clamp(h, 3, cap);
     }
+    h = this.#shapeWaterFeatures(x, z, h, climate);
     return clamp(h, 3, cap);
   }
 
-  #biome(x: number, z: number, h: number): Biome {
-    const wl = this.waterLevel;
-    if (this.preset === 'flat') return 'plains';
-    if (h < wl) return 'ocean';
-    if (h <= wl + 1) return 'beach';
-    if (h >= wl + 13) return 'snow'; // snow caps, whatever the climate
-    const temp =
-      fbm2(x, z, saltedSeed(this.seed, SALT.temp), [
+  /** Raw climate fields in [0, 1]; #biome applies the altitude lapse. */
+  #climate(x: number, z: number): { temp: number; moist: number } {
+    return {
+      temp: fbm2(x, z, saltedSeed(this.seed, SALT.temp), [
         { freq: 0.03, amp: 0.7 },
         { freq: 0.09, amp: 0.3 },
-      ]) -
-      Math.max(0, h - wl) * 0.014;
-    const moist = fbm2(x, z, saltedSeed(this.seed, SALT.moist), [
-      { freq: 0.04, amp: 0.7 },
-      { freq: 0.11, amp: 0.3 },
-    ]);
+      ]),
+      moist: fbm2(x, z, saltedSeed(this.seed, SALT.moist), [
+        { freq: 0.04, amp: 0.7 },
+        { freq: 0.11, amp: 0.3 },
+      ]),
+    };
+  }
+
+  /** Swamp-eligible climate (warm, very wet); shared by height + biome. */
+  #isSwampClimate(temp: number, moist: number): boolean {
+    return moist > 0.66 && temp >= 0.36 && temp <= 0.6;
+  }
+
+  /**
+   * Water-feature height shaping for normal/mountains (never raises h):
+   * swamp lowlands flatten to wl+2 with shallow pools at wl-1, lake blobs
+   * depress lowland terrain below water level, and the river contour
+   * carves a valley whose bed sits at wl-2 so the static fill leaves a
+   * 2-deep channel with sand/clay banks (beach/ocean column fill).
+   */
+  #shapeWaterFeatures(x: number, z: number, baseH: number, climate?: { temp: number; moist: number }): number {
+    const wl = this.waterLevel;
+    let h = baseH;
+
+    // Swamp: flatten wet lowlands; pool noise dips patches under water.
+    if (h <= wl + 5) {
+      const { temp, moist } = climate ?? this.#climate(x, z);
+      if (this.#isSwampClimate(temp, moist)) {
+        const pool = fbm2(x, z, saltedSeed(this.seed, SALT.lake + 7), [{ freq: 0.09, amp: 1 }]);
+        h = Math.min(h, pool > 0.6 ? wl - 1 : wl + 2);
+      }
+    }
+
+    // Lakes: smooth depressions, faded out as terrain rises so a blob on
+    // a hillside shallows instead of cliff-cutting it.
+    const lake = fbm2(x, z, saltedSeed(this.seed, SALT.lake), [{ freq: 0.045, amp: 1 }]);
+    if (lake > 0.75 && h > wl - 2) {
+      const depth = clamp((lake - 0.75) / 0.08, 0, 1); // 0 at rim, 1 in core
+      const target = wl + 1 - Math.round(depth * 3); // rim wl+1, core wl-2
+      const strength = clamp((wl + 8 - h) / 4, 0, 1); // lowland only
+      if (strength > 0 && target < h) h = Math.round(h + (target - h) * strength);
+    }
+
+    // Rivers: valley along the r = 0.5 contour. d is distance in field
+    // units; the core (d <= 0.012, ~2-3 blocks wide) reaches the bed,
+    // banks blend back to the surrounding height by d = 0.035.
+    if (h > wl + 1) {
+      const r = fbm2(x, z, saltedSeed(this.seed, SALT.river), [{ freq: 0.04, amp: 1 }]);
+      const d = Math.abs(r - 0.5);
+      if (d < 0.035) {
+        const t = clamp((0.035 - d) / 0.023, 0, 1);
+        const smoothT = t * t * (3 - 2 * t);
+        const desired = wl + 1 - 3 * smoothT; // bank wl+1 -> bed wl-2
+        if (desired < h) h = Math.round(h + (desired - h) * smoothT);
+      }
+    }
+    return h;
+  }
+
+  #biome(x: number, z: number, h: number, knownClimate?: { temp: number; moist: number }): Biome {
+    const wl = this.waterLevel;
+    if (this.preset === 'flat') return 'plains';
+    if (h >= wl + 13) return 'snow'; // snow caps, whatever the climate
+    const climate = knownClimate ?? this.#climate(x, z);
+    const temp = climate.temp - Math.max(0, h - wl) * 0.014;
+    const moist = climate.moist;
+    // Swamp claims its pools too (h down to wl-1), so it precedes the
+    // beach/ocean derivation; deep water stays ocean.
+    if (h >= wl - 2 && h <= wl + 4 && this.#isSwampClimate(climate.temp, moist)) return 'swamp';
+    if (h < wl) return 'ocean';
+    if (h <= wl + 1) return 'beach';
     if (temp < 0.32) return 'snow';
+    if (temp > 0.54 && moist > 0.6) return 'jungle'; // hot + very wet
     if (temp > 0.56 && moist < 0.5) return 'desert';
+    if (temp > 0.5 && moist < 0.54) return 'savanna'; // warm, dry-ish
     if (moist > 0.54) return 'forest';
     return 'plains';
   }
@@ -265,8 +352,11 @@ export class TerrainGenerator implements IWorldGenerator {
     const wl = this.waterLevel;
     for (let x = 0; x < dims.sx; x++) {
       for (let z = 0; z < dims.sz; z++) {
-        const h = this.#height(x, z, dims);
-        const biome = this.#biome(x, z, h);
+        // One climate sample per column feeds both height shaping and
+        // biome selection (generation perf budget).
+        const climate = this.preset === 'flat' ? undefined : this.#climate(x, z);
+        const h = this.#height(x, z, dims, climate);
+        const biome = this.#biome(x, z, h, climate);
         heights[z * dims.sx + x] = h;
         biomes[z * dims.sx + x] = biome;
         const rocky = h >= wl + 10 && biome !== 'snow' && biome !== 'desert';
@@ -286,17 +376,25 @@ export class TerrainGenerator implements IWorldGenerator {
                 ? BLOCK.sand
                 : biome === 'snow'
                   ? BLOCK.snow
-                  : rocky
-                    ? hash2(x, z, saltedSeed(this.seed, SALT.gravel)) < 0.3
-                      ? BLOCK.gravel
-                      : BLOCK.stone
-                    : BLOCK.grass;
+                  : biome === 'swamp'
+                    ? BLOCK.mud
+                    : biome === 'savanna' && hash2(x, z, saltedSeed(this.seed, SALT.decor + 11)) < 0.35
+                      ? BLOCK.sand // dry savanna patches in the grass
+                      : rocky
+                        ? hash2(x, z, saltedSeed(this.seed, SALT.gravel)) < 0.3
+                          ? BLOCK.gravel
+                          : BLOCK.stone
+                        : BLOCK.grass;
           } else if (y >= h - 3) {
             // Sub-surface: beaches/water floors mix sand + clay (+ gravel),
             // desert is sand over sandstone, elsewhere dirt.
             const roll = hash3(x >> 1, y, z >> 1, saltedSeed(this.seed, SALT.decor + 7));
             if (biome === 'beach' || biome === 'ocean') {
               id = roll < 0.45 ? BLOCK.clay : roll < 0.85 ? BLOCK.sand : BLOCK.gravel;
+            } else if (biome === 'swamp') {
+              id = roll < 0.55 ? BLOCK.mud : BLOCK.dirt;
+            } else if (biome === 'savanna') {
+              id = roll < 0.3 ? BLOCK.sand : BLOCK.dirt;
             } else if (biome === 'desert') {
               id = y === h - 3 ? BLOCK.sandstone : BLOCK.sand;
             } else if (rocky) {
@@ -463,7 +561,7 @@ export class TerrainGenerator implements IWorldGenerator {
       const z = cz + dz;
       if (x < 3 || z < 3 || x >= dims.sx - 3 || z >= dims.sz - 3) continue;
       const h = heights[z * dims.sx + x] ?? this.waterLevel + 1;
-      this.#tree(x, h, z, false, dims, get, set);
+      this.#tree(x, h, z, 'oak', dims, get, set);
     }
     const decorSeed = saltedSeed(this.seed, SALT.decor);
     for (let x = 1; x < dims.sx - 1; x++) {
@@ -505,14 +603,33 @@ export class TerrainGenerator implements IWorldGenerator {
         const z = cellZ * 4 + Math.floor(hash2(cellX, cellZ, treeSeed + 1) * 4);
         if (x < 3 || z < 3 || x >= dims.sx - 3 || z >= dims.sz - 3) continue;
         const biome = biomes[z * dims.sx + x] ?? 'plains';
-        const density = biome === 'forest' ? 0.55 : biome === 'plains' ? 0.18 : biome === 'snow' ? 0.22 : 0;
+        const density =
+          biome === 'jungle'
+            ? 0.85
+            : biome === 'forest'
+              ? 0.55
+              : biome === 'swamp'
+                ? 0.3
+                : biome === 'savanna'
+                  ? 0.22
+                  : biome === 'snow'
+                    ? 0.22
+                    : biome === 'plains'
+                      ? 0.18
+                      : 0;
         if (density === 0 || hash2(x, z, treeSeed + 2) >= density) continue;
         const h = heights[z * dims.sx + x] ?? 0;
         const surface = get(x, h, z);
-        if (h <= this.waterLevel + 1 || (surface !== BLOCK.grass && surface !== BLOCK.snow)) continue;
+        const surfaceOk =
+          surface === BLOCK.grass ||
+          surface === BLOCK.snow ||
+          (biome === 'swamp' && surface === BLOCK.mud) ||
+          (biome === 'savanna' && surface === BLOCK.sand);
+        if (h <= this.waterLevel + 1 || !surfaceOk) continue;
         const dx = x - cx;
         const dz = z - cz;
         if (dx * dx + dz * dz < 25) continue; // spawn clearing
+        const maxSlope = biome === 'jungle' ? 2 : 1; // jungle climbs hillsides
         let slopeOk = true;
         for (const [nx, nz] of [
           [x + 1, z],
@@ -520,23 +637,42 @@ export class TerrainGenerator implements IWorldGenerator {
           [x, z + 1],
           [x, z - 1],
         ] as const) {
-          if (Math.abs((heights[nz * dims.sx + nx] ?? h) - h) > 1) slopeOk = false;
+          if (Math.abs((heights[nz * dims.sx + nx] ?? h) - h) > maxSlope) slopeOk = false;
         }
         if (!slopeOk) continue;
-        this.#tree(x, h, z, biome === 'snow', dims, get, set);
+        const kind =
+          biome === 'jungle'
+            ? 'jungle'
+            : biome === 'savanna'
+              ? 'acacia'
+              : biome === 'swamp'
+                ? 'swamp'
+                : biome === 'snow'
+                  ? 'pine'
+                  : 'oak';
+        this.#tree(x, h, z, kind, dims, get, set);
       }
     }
 
-    // Flowers and rocks: per-column hash at low density.
+    // Flowers and rocks: per-column hash at low density. Swamp pools get
+    // lily-ish flowers floating on the water surface instead.
     const decorSeed = saltedSeed(this.seed, SALT.decor);
     for (let x = 0; x < dims.sx; x++) {
       for (let z = 0; z < dims.sz; z++) {
         const h = heights[z * dims.sx + x] ?? 0;
-        if (h <= this.waterLevel || get(x, h + 1, z) !== AIR) continue;
         const biome = biomes[z * dims.sx + x] ?? 'plains';
+        if (biome === 'swamp' && h === this.waterLevel - 1 && get(x, this.waterLevel + 1, z) === AIR) {
+          // Lily/reed flower floating just above the pool surface; the
+          // water cell itself stays water (fill invariant).
+          if (hash2(x, z, decorSeed + 3) < 0.1) set(x, this.waterLevel + 1, z, BLOCK.flower);
+          continue;
+        }
+        if (h <= this.waterLevel || get(x, h + 1, z) !== AIR) continue;
         const surface = get(x, h, z);
         const roll = hash2(x, z, decorSeed);
-        if (surface === BLOCK.grass && roll < (biome === 'forest' ? 0.02 : 0.035)) {
+        const flowerChance =
+          biome === 'jungle' ? 0.06 : biome === 'forest' ? 0.02 : biome === 'savanna' ? 0.015 : 0.035;
+        if ((surface === BLOCK.grass || surface === BLOCK.mud) && roll < flowerChance) {
           set(x, h + 1, z, BLOCK.flower);
         } else if (surface === BLOCK.sand && biome === 'desert' && roll < 0.008) {
           set(x, h + 1, z, BLOCK.sandstone); // desert boulder
@@ -551,42 +687,79 @@ export class TerrainGenerator implements IWorldGenerator {
     x: number,
     h: number,
     z: number,
-    pine: boolean,
+    kind: 'oak' | 'pine' | 'jungle' | 'acacia' | 'swamp',
     dims: Dims,
     get: (x: number, y: number, z: number) => number,
     set: (x: number, y: number, z: number, id: number) => void,
   ): void {
     const roll = hash2(x, z, saltedSeed(this.seed, SALT.tree + 3));
-    const trunk = pine ? 6 + Math.floor(roll * 3) : 4 + Math.floor(roll * 3);
+    // Jungle towers (7-10), acacia mid-height under a flat top, swamp
+    // oaks low and droopy, pine/oak unchanged from v2.
+    const trunk =
+      kind === 'jungle'
+        ? 7 + Math.floor(roll * 4)
+        : kind === 'acacia'
+          ? 5 + Math.floor(roll * 2)
+          : kind === 'pine'
+            ? 6 + Math.floor(roll * 3)
+            : 4 + Math.floor(roll * 3);
     const top = h + trunk;
     if (top + 2 >= dims.sy) return;
+    const logId = kind === 'jungle' ? BLOCK.jungleLog : kind === 'acacia' ? BLOCK.acaciaLog : BLOCK.log;
+    const leafId = kind === 'jungle' ? BLOCK.jungleLeaves : kind === 'acacia' ? BLOCK.acaciaLeaves : BLOCK.leaves;
     // Canopy first (air only), trunk overwrites the centre column.
-    const layers: readonly (readonly [number, number])[] = pine
-      ? [
-          [top - 4, 2],
-          [top - 3, 1],
-          [top - 2, 2],
-          [top - 1, 1],
-          [top, 1],
-          [top + 1, 0],
-        ]
-      : [
-          [top - 2, 2],
-          [top - 1, 2],
-          [top, 1],
-          [top + 1, 1],
-        ];
+    const layers: readonly (readonly [number, number])[] =
+      kind === 'pine'
+        ? [
+            [top - 4, 2],
+            [top - 3, 1],
+            [top - 2, 2],
+            [top - 1, 1],
+            [top, 1],
+            [top + 1, 0],
+          ]
+        : kind === 'jungle'
+          ? [
+              [top - 2, 3],
+              [top - 1, 2],
+              [top, 2],
+              [top + 1, 1],
+            ]
+          : kind === 'acacia'
+            ? [
+                [top, 3],
+                [top + 1, 2],
+              ]
+            : kind === 'swamp'
+              ? [
+                  [top - 2, 2],
+                  [top - 1, 2],
+                  [top, 1],
+                ]
+              : [
+                  [top - 2, 2],
+                  [top - 1, 2],
+                  [top, 1],
+                  [top + 1, 1],
+                ];
     for (const [y, radius] of layers) {
       for (let dx = -radius; dx <= radius; dx++) {
         for (let dz = -radius; dz <= radius; dz++) {
           if (dx === 0 && dz === 0 && y <= top) continue;
           const corner = Math.abs(dx) === radius && Math.abs(dz) === radius && radius > 0;
           if (corner && hash3(x + dx, y, z + dz, saltedSeed(this.seed, SALT.tree + 4)) < 0.6) continue;
-          if (get(x + dx, y, z + dz) === AIR) set(x + dx, y, z + dz, BLOCK.leaves);
+          // Flat acacia/jungle crowns keep their rim: only round the
+          // outermost ring's corners harder via the same hash.
+          if (get(x + dx, y, z + dz) === AIR) set(x + dx, y, z + dz, leafId);
         }
       }
     }
-    for (let y = h + 1; y <= top; y++) set(x, y, z, BLOCK.log);
+    for (let y = h + 1; y <= top; y++) set(x, y, z, logId);
+    if (kind === 'acacia') {
+      // One diagonal branch log under the crown, direction from the roll.
+      const bx = roll < 0.5 ? 1 : -1;
+      if (get(x + bx, top - 1, z) === AIR || get(x + bx, top - 1, z) === leafId) set(x + bx, top - 1, z, logId);
+    }
   }
 
   #placeStructures(
@@ -685,10 +858,25 @@ export class TerrainGenerator implements IWorldGenerator {
     get: (x: number, y: number, z: number) => number,
     set: (x: number, y: number, z: number, id: number) => void,
   ): void {
-    const ground = heights[cz * dims.sx + cx] ?? this.waterLevel + 1;
+    // Ground = highest footprint column: flattening then only fills a
+    // skirt under the structure, never cuts a column below its terrain
+    // height (which would leave AIR at heightAt, breaking the surface
+    // invariant river/lake reshaping exposed).
+    let ground = this.waterLevel + 1;
+    for (let x = cx - 2; x <= cx + 2; x++) {
+      for (let z = cz - 2; z <= cz + 2; z++) {
+        ground = Math.max(ground, heights[z * dims.sx + x] ?? ground);
+      }
+    }
     const biome = biomes[cz * dims.sx + cx] ?? 'plains';
     const groundBlock =
-      biome === 'desert' || biome === 'beach' ? BLOCK.sand : biome === 'snow' ? BLOCK.snow : BLOCK.grass;
+      biome === 'desert' || biome === 'beach'
+        ? BLOCK.sand
+        : biome === 'snow'
+          ? BLOCK.snow
+          : biome === 'swamp'
+            ? BLOCK.mud
+            : BLOCK.grass;
     // Flatten the 5x5 footprint (fill/cut) and clear trees/cave mouths above.
     for (let x = cx - 2; x <= cx + 2; x++) {
       for (let z = cz - 2; z <= cz + 2; z++) {

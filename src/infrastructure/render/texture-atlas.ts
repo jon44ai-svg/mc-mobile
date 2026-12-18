@@ -181,6 +181,57 @@ const PAINTERS: Readonly<Record<TileName, Painter>> = {
     return shade(rgb(0xd8c894), 0.94 + noise(3) * 0.1 + (py % 4 === 0 ? -0.05 : 0));
   },
   clay: (_px, py, noise) => shade(rgb(0x98a0b0), 0.95 + noise(2) * 0.09 + (py % 6 === 5 ? -0.06 : 0)),
+  chest: (px, py, noise) => {
+    const border = px < 2 || py < 2 || px > 13 || py > 13 || py === 7;
+    return shade(rgb(border ? 0x6b4f2a : 0xa87f49), 0.9 + noise(2) * 0.2);
+  },
+  furnace: (px, py, noise) => {
+    const mouth = px >= 5 && px <= 10 && py >= 8 && py <= 12;
+    return shade(rgb(mouth ? 0x2b2b2b : 0x5c5c5c), 0.9 + noise(2) * 0.2);
+  },
+  door: (px, py, noise) => {
+    const win = px >= 4 && px <= 11 && py >= 2 && py <= 6;
+    return shade(rgb(win ? 0x3a2d1c : 0x8a6a3e), 0.9 + noise(2) * 0.2);
+  },
+  bed: (_px, py, noise) => shade(rgb(py < 5 ? 0xf2f2f2 : 0xc23b3b), 0.92 + noise(2) * 0.16),
+  ladder: (px, py, noise) => {
+    const rail = px === 3 || px === 12;
+    const rung = py % 4 === 1 && px > 3 && px < 12;
+    return rail || rung ? shade(rgb(0xa87f49), 0.9 + noise(2) * 0.2) : [0, 0, 0, 0];
+  },
+  crafting_table: (px, py, noise) => {
+    const grid = px % 5 === 0 || py % 5 === 0;
+    return shade(rgb(grid ? 0x6b4f2a : 0xb28a50), 0.9 + noise(2) * 0.2);
+  },
+  farmland: (_px, py, noise) => shade(rgb(py % 4 === 2 ? 0x45301e : 0x5c4028), 0.9 + noise(2) * 0.2),
+  wheat: (px, py, noise) => {
+    if (py >= 6 && (px === 7 || px === 8)) return shade(rgb(0xb89a3a), 0.9 + noise(2) * 0.2);
+    if (py < 7 && Math.abs(px - 7.5) < 3) return shade(rgb(0xd8b84f), 0.9 + noise(3) * 0.2);
+    return [0, 0, 0, 0];
+  },
+  carrot_crop: (px, py, noise) => {
+    if (py >= 9 && px >= 6 && px <= 9) return shade(rgb(0xe07b2e), 0.9 + noise(2) * 0.2);
+    if (py < 10 && Math.abs(px - 7.5) < 4) return shade(rgb(0x4c9140), 0.9 + noise(3) * 0.2);
+    return [0, 0, 0, 0];
+  },
+  potato_crop: (px, py, noise) => {
+    if (py >= 10 && px >= 6 && px <= 9) return shade(rgb(0xc8a86a), 0.9 + noise(2) * 0.2);
+    if (py < 11 && Math.abs(px - 7.5) < 4) return shade(rgb(0x4c9140), 0.9 + noise(3) * 0.2);
+    return [0, 0, 0, 0];
+  },
+  lava: (_px, _py, noise) => shade(rgb(noise(9) > 0.7 ? 0xffc84f : 0xf06a1e), 0.9 + noise(2) * 0.25),
+  sign: (px, py, noise) => {
+    const board = py >= 2 && py <= 9;
+    const post = px >= 7 && px <= 8 && py > 9;
+    return board || post ? shade(rgb(0xc8a86a), 0.9 + noise(2) * 0.2) : [0, 0, 0, 0];
+  },
+  mud: (_px, _py, noise) => shade(rgb(0x4f3d2e), 0.88 + noise(2) * 0.24),
+  jungle_log: (px, py, noise) => shade(rgb(0x5c4a2a), (px % 4 === 0 ? 0.68 : 0.95) * (0.9 + noise(4 + py) * 0.2)),
+  jungle_leaves: (_px, _py, noise) =>
+    noise(31) < 0.14 ? [0, 0, 0, 0] : pick([rgb(0x1f5c24), rgb(0x276b2b), rgb(0x2e7d32)], noise(32)),
+  acacia_log: (px, py, noise) => shade(rgb(0x7a6a5c), (px % 4 === 0 ? 0.7 : 0.98) * (0.9 + noise(4 + py) * 0.2)),
+  acacia_leaves: (_px, _py, noise) =>
+    noise(31) < 0.18 ? [0, 0, 0, 0] : pick([rgb(0x4c7a2a), rgb(0x5c8a32), rgb(0x6a9a3a)], noise(32)),
 };
 
 /** Deterministic hash noise in [0,1): tile + pixel + salt. */

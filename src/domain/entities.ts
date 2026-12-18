@@ -11,6 +11,7 @@
  * no Math.random / Date.now anywhere in this module.
  */
 
+import { ARROW_GRAVITY, arrowSpeed, createArrow, type ArrowProjectile } from './combat';
 import type { GameEvent, ISolidityProbe, Vec3 } from './contracts';
 import { Rng } from './rng';
 
@@ -40,6 +41,10 @@ export interface MobDef {
   readonly attackDamage: number;
   readonly attackRange: number;
   readonly attackCooldown: number;
+  /** Ranged attack reach (blocks); 0 = melee only. Skeletons shoot arrows. */
+  readonly rangedRange: number;
+  /** Seconds between ranged shots. */
+  readonly rangedCooldown: number;
   /** Hostile aggro radius (blocks, horizontal). */
   readonly perceptionRadius: number;
   readonly gravityScale: number;
@@ -59,6 +64,8 @@ function def(
     attackDamage: 0,
     attackRange: 1.8,
     attackCooldown: 1,
+    rangedRange: 0,
+    rangedCooldown: 2,
     perceptionRadius: 16,
     gravityScale: 1,
     terminalVelocity: -32,
@@ -128,7 +135,9 @@ export const MOB_DEFS: Readonly<Record<MobKind, MobDef>> = Object.freeze({
     maxHealth: 16,
     attackDamage: 2,
     attackCooldown: 0.8,
-    drops: [drop('coal', 1, 0.5), drop('stick', 1, 0.5)],
+    rangedRange: 16,
+    rangedCooldown: 2,
+    drops: [drop('arrow', 2, 0.5), drop('string', 1, 0.5)],
   }),
 });
 
@@ -423,6 +432,14 @@ export interface MobUpdateContext {
    * apply damage in exactly one of the two places, never both.
    */
   readonly damagePlayer?: (amount: number, from: Vec3, mob: Mob) => void;
+  /**
+   * Ranged-attack sink (skeleton arrows, #9): called once per loosed arrow.
+   * The caller owns the projectile from here — step it with combat.stepArrow
+   * against the player AABB / solidity probe and apply damage on hit (so a
+   * raised shield / armor can intervene). When omitted, ranged mobs fall
+   * back to melee, preserving pre-Batch-1 behaviour.
+   */
+  readonly shootArrow?: (arrow: ArrowProjectile, mob: Mob) => void;
 }
 
 export interface HurtResult {
@@ -645,7 +662,27 @@ export class MobSystem {
       }
       if (mob.state === 'chase' || mob.state === 'attack') {
         mob.targetYaw = yawToward(dx, dz);
-        if (dist <= mob.def.attackRange && Math.abs(dy) <= 2) {
+        if (mob.def.rangedRange > 0 && ctx.shootArrow && dist <= mob.def.rangedRange && Math.abs(dy) <= 5) {
+          // Ranged (#9): hold position at bow range, back away when crowded,
+          // loose an arrow on cooldown. Aim is gravity-compensated so shots
+          // land on the player's torso at range; power (hence damage) scales
+          // with distance but caps below a player's full draw.
+          mob.state = 'attack';
+          speed = dist < 6 ? -mob.def.speed * 0.8 : 0;
+          if (mob.attackCooldown <= 0) {
+            mob.attackCooldown = mob.def.rangedCooldown;
+            const power = 0.35 + 0.25 * Math.min(1, dist / mob.def.rangedRange);
+            const flight = dist / Math.max(1, arrowSpeed(power));
+            const gravityDrop = 0.5 * ARROW_GRAVITY * flight * flight * 1.15;
+            const origin: Vec3 = { x: mob.pos.x, y: mob.pos.y + 1.62, z: mob.pos.z };
+            const aim: Vec3 = {
+              x: ctx.playerPos.x - origin.x,
+              y: ctx.playerPos.y + 1.2 + gravityDrop - origin.y,
+              z: ctx.playerPos.z - origin.z,
+            };
+            ctx.shootArrow(createArrow(origin, aim, power, mob.id), mob);
+          }
+        } else if (dist <= mob.def.attackRange && Math.abs(dy) <= 2) {
           mob.state = 'attack';
           if (mob.attackCooldown <= 0) {
             mob.attackCooldown = mob.def.attackCooldown;

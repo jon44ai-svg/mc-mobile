@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import type { GamePort, HudState } from '../../application/ports';
 import { RECIPES, itemDef, type ItemDef } from '../../config/items';
 import { halfStackCount, type ItemStack } from '../../domain/inventory';
+import { ArmorPanel } from './Batch1Panels';
 import { countInInventory, visibleRecipeStatuses } from './crafting';
 import { PALETTE_TABS, itemDetail, paletteItems, stackLabel, stackName, type PaletteTab } from './inventory-model';
 import { ItemIcon } from './ui';
@@ -395,6 +396,12 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
 
   const bagTab = (): ReactNode => (
     <>
+      {hud.armor ? (
+        <>
+          <h3 className="b1-section-title">Armor</h3>
+          <ArmorPanel hud={hud} game={game} toast={toast} />
+        </>
+      ) : null}
       <div className="inv-toolbar">
         <span>
           {usedSlots}/{hud.inventory.length} slots used

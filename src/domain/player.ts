@@ -12,6 +12,8 @@ export interface PlayerConfig {
   readonly swimSpeed?: number;
   readonly terminalVelocity?: number;
   readonly stepHeight?: number;
+  /** Ladder climb speed (blocks/s); defaults to CLIMB_SPEED. */
+  readonly climbSpeed?: number;
 }
 
 export interface MoveOptions {
@@ -20,6 +22,38 @@ export interface MoveOptions {
   readonly downHeld?: boolean;
   readonly inLiquid?: boolean;
   readonly headInLiquid?: boolean;
+  /**
+   * On a ladder (see interact.ts isClimbing): gravity is suspended,
+   * jump climbs, downHeld descends, pushing forward climbs slower,
+   * idle hangs in place. Horizontal movement still collides.
+   */
+  readonly climbing?: boolean;
+}
+
+/** Default ladder climb/descent speed in blocks per second. */
+export const CLIMB_SPEED = 3.2;
+
+export interface ClimbIntent {
+  readonly jump?: boolean;
+  readonly down?: boolean;
+  /** Pushing into the ladder (forward move intent), -1..1 or boolean. */
+  readonly forward?: boolean | number;
+}
+
+/**
+ * Pure ladder vertical-velocity decision, shared by Player physics and
+ * the interact domain so UI hints and movement never disagree.
+ * Jump+down cancel; forward-only climbs at 80% speed; idle hangs (0)
+ * instead of sliding, which is friendlier on touch controls.
+ */
+export function climbVelocity(intent: ClimbIntent, speed: number = CLIMB_SPEED): number {
+  const climb = Number.isFinite(speed) && speed > 0 ? speed : CLIMB_SPEED;
+  if (intent.jump && intent.down) return 0;
+  if (intent.jump) return climb;
+  if (intent.down) return -climb;
+  const forward = typeof intent.forward === 'number' ? intent.forward : intent.forward ? 1 : 0;
+  if (forward > 0.3) return climb * 0.8;
+  return 0;
 }
 
 type Axis = 'x' | 'y' | 'z';
@@ -158,7 +192,9 @@ export class Player {
       ? (this.#cfg.flySpeed ?? 10)
       : opts.inLiquid
         ? (this.#cfg.swimSpeed ?? 3.2)
-        : this.#cfg.speed * (opts.sprint ? (this.#cfg.sprintMultiplier ?? 1.65) : 1);
+        : opts.climbing
+          ? this.#cfg.speed * 0.7
+          : this.#cfg.speed * (opts.sprint ? (this.#cfg.sprintMultiplier ?? 1.65) : 1);
     const sy = Math.sin(this.yaw);
     const cy = Math.cos(this.yaw);
     const dx = (f * -sy + r * cy) * baseSpeed;
@@ -173,6 +209,17 @@ export class Player {
         this.onGround = false;
         this.moveAxis('y', this.vel.y * sdt);
         this.onGround = false;
+        this.lastLandingImpact = 0;
+      } else if (opts.climbing) {
+        // Ladder: no gravity, direct vertical control. Descending onto
+        // the floor still registers onGround (so the player can step
+        // off at the base) but never counts as a fall.
+        this.vel.y = climbVelocity(
+          { jump: jumpHeld, down: opts.downHeld ?? false, forward: f },
+          this.#cfg.climbSpeed ?? CLIMB_SPEED,
+        );
+        this.onGround = false;
+        this.moveAxis('y', this.vel.y * sdt);
         this.lastLandingImpact = 0;
       } else if (opts.inLiquid) {
         const target = jumpHeld ? 3.4 : opts.downHeld ? -3.2 : -0.6;

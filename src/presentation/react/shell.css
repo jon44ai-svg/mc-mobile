@@ -1414,3 +1414,235 @@ html.reduced-motion *::after {
 .inventory-grid__slot .item-icon__count {
   font-size: 11px;
 }
+
+/* ------------------------------------------------------- Batch 1 panels */
+/* Chest/furnace/crafting/sign/armor sheets. Slots reuse
+   .inventory-grid__slot but are >=44px touch targets (6-wide grids). */
+
+.b1-sheet {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.b1-content {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+.b1-hint {
+  color: var(--shell-muted);
+  margin: 0 0 10px;
+}
+
+.b1-section-title {
+  margin: 14px 0 8px;
+  font-size: 15px;
+}
+
+.b1-grid {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.b1-slot {
+  min-height: 44px;
+  min-width: 44px;
+  touch-action: manipulation;
+}
+
+.b1-furnace,
+.b1-crafting {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.b1-furnace__col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 120px;
+}
+
+.b1-furnace__col .b1-slot,
+.b1-result {
+  width: 64px;
+  height: 64px;
+  aspect-ratio: auto;
+}
+
+.b1-result {
+  display: flex;
+  padding: 3px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.b1-furnace__label {
+  color: var(--shell-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.b1-furnace__arrow {
+  font-size: 28px;
+  align-self: center;
+  color: var(--shell-muted);
+}
+
+.b1-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.b1-bar__fill {
+  display: block;
+  height: 100%;
+  transition: width 0.2s linear;
+}
+
+.b1-bar__fill--smelt {
+  background: #7ee787;
+}
+
+.b1-bar__fill--burn {
+  background: #ff9f43;
+}
+
+.b1-crafting__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  gap: 6px;
+}
+
+.b1-crafting__grid .b1-slot {
+  width: 56px;
+  height: 56px;
+  aspect-ratio: auto;
+}
+
+.b1-craft-btn {
+  min-height: 44px;
+  width: 100%;
+}
+
+.b1-sign-label {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.b1-sign-text {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 110px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 2px solid var(--shell-border);
+  background: rgba(2, 6, 23, 0.6);
+  color: var(--shell-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.b1-armor__slots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  max-width: 420px;
+}
+
+.b1-armor__slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.b1-armor__slot .b1-slot {
+  width: 100%;
+  max-width: 72px;
+}
+
+.b1-equip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.b1-equip-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--shell-border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.b1-equip-row__icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+
+.b1-equip-row__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+}
+
+.b1-equip-row__text small {
+  color: var(--shell-muted);
+  font-weight: 400;
+}
+
+.b1-equip-btn {
+  min-height: 44px;
+  min-width: 72px;
+}
+
+/* Armor points + bow draw in the HUD. */
+.hud__armor {
+  align-self: center;
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(10, 15, 26, 0.55);
+  color: #cbd5e1;
+  font-weight: 700;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.bow-draw {
+  display: block;
+  width: 72px;
+  height: 8px;
+  margin: 6px auto 0;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.bow-draw__fill {
+  display: block;
+  height: 100%;
+  background: #ffd94d;
+}

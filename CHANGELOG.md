@@ -6,6 +6,32 @@ Media for each release is actual gameplay footage (see
 `release-assets/<version>/manifest.json` for provenance; capture forces the
 WebGL2 backend via `?webgl`, disclosed there).
 
+## [0.3.0] — 2026-12-18 (Batch 1: top-20)
+
+Jo's Batch 1 press (feature-prioritization board) implemented all 20
+features in milestone order M1→M6. Plan/evidence: `docs/BATCH1-PLAN.md`.
+
+### Added
+
+- **Dynamic lighting:** flood-fill block + sky light baked into chunk
+  meshes; torches/lava light caves and nights, relight on edit.
+- **Chests, furnace & smelting, crafting table 3×3 grid** (tap crafting
+  retained), doors/trapdoors/fence gates, beds (sleep to dawn + spawn
+  point), ladders & climbing, signs with editable text.
+- **Armor & damage reduction, bow & arrows** (skeletons shoot back),
+  **shield & blocking**, tool durability & repair (combine twins),
+  death drops with keep-inventory option + walk-over pickups.
+- **Buckets & flowing water/lava** (sources, spread, drain, cobble on
+  contact), **farming** (till/plant/grow/harvest wheat/carrot/potato),
+  **rivers & lakes**, **jungle/swamp/savanna biomes**.
+- **Infinite chunk streaming** for normal worlds: chunk-map world,
+  negative coordinates, deterministic chunk generation, edit-diff
+  saves; flat/island/mountains keep bounded worlds. Legacy bounded
+  normal saves migrate into streaming.
+- **Stairs, slabs & fences** as partial-box shapes.
+- Ore drops are now raw iron/gold, smelted in the furnace (also
+  sand→glass, cobble→stone, meat/potato cooking, charcoal).
+
 ## [0.2.0] — 2026-12-18 (wave 2)
 
 ### Fixed

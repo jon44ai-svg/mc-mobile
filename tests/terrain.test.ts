@@ -37,7 +37,7 @@ test('columns are layered: bedrock base, biome surface, air above', () => {
     expect(h, `height ${h} in range`).toBeLessThanOrEqual(DIMS.sizeY - 6);
     expect(w.get(x, 0, z), 'bedrock at y=0').toBe(20);
     // Surface block depends on biome (grass/sand/snow/...), never air/water.
-    expect([1, 3, 5, 10, 13, 21]).toContain(w.get(x, h, z));
+    expect([1, 3, 5, 10, 13, 21, 40]).toContain(w.get(x, h, z));
     // h <= sizeY - 6 (asserted above), so h + 1 is always in bounds.
     expect(w.get(x, h + 1, z), 'air above the surface').toBe(0);
   }
