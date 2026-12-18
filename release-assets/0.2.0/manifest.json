@@ -1,0 +1,192 @@
+{
+  "game": "Voxel Sandbox",
+  "version": "0.2.0",
+  "commit": "aca5a3d137f1dd5f5232ee125d2eb8517d5712c8201140061b8dba058a905d26",
+  "dirtyWorkingTree": false,
+  "capturedAt": "2026-12-18T01:17:30.649Z",
+  "captureCommand": "bun run media:capture -- --version 0.2.0 --seed 12345",
+  "backend": "webgl (forced via ?webgl; headless WebGPU is a black canvas under SwiftShader in VMs — same renderer/materials, software rendering)",
+  "seed": 12345,
+  "world": {
+    "name": "Meadow Valley",
+    "size": 48,
+    "preset": "normal",
+    "modes": [
+      "creative",
+      "survival"
+    ]
+  },
+  "staging": "Time of day, mob placement and camera position staged via window.__voxel hooks; gameplay actions driven through real keyboard/mouse/HUD input. Feature videos sped up per-clip to offset software-render time dilation.",
+  "screenshots": [
+    {
+      "file": "screenshots/01-title.png",
+      "description": "Title screen",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 69340,
+      "lumaRange": 218
+    },
+    {
+      "file": "screenshots/02-hud-desktop.png",
+      "description": "In-game HUD on desktop (creative, spawn view)",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 525744,
+      "lumaRange": 199
+    },
+    {
+      "file": "screenshots/03-day.png",
+      "description": "Daytime terrain from a flying camera (creative)",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 1016638,
+      "lumaRange": 195
+    },
+    {
+      "file": "screenshots/04-structure.png",
+      "description": "Procedurally placed ruined structure",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 779317,
+      "lumaRange": 203
+    },
+    {
+      "file": "screenshots/05-biome.png",
+      "description": "Desert biome (sand/sandstone)",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 1075747,
+      "lumaRange": 203
+    },
+    {
+      "file": "screenshots/06-mobs-day.png",
+      "description": "Passive mobs (pig, sheep, chicken, bunny) in daylight",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 755222,
+      "lumaRange": 197
+    },
+    {
+      "file": "screenshots/07-night.png",
+      "description": "Night with stars and moon",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 828625,
+      "lumaRange": 213
+    },
+    {
+      "file": "screenshots/08-mobile-portrait.png",
+      "description": "Mobile portrait HUD with touch controls",
+      "viewport": "412x915 @2x touch",
+      "size": {
+        "width": 412,
+        "height": 915
+      },
+      "width": 824,
+      "height": 1830,
+      "bytes": 854430,
+      "lumaRange": 194
+    },
+    {
+      "file": "screenshots/09-mobile-landscape.png",
+      "description": "Mobile landscape HUD with touch controls",
+      "viewport": "915x412 @2x touch",
+      "size": {
+        "width": 915,
+        "height": 412
+      },
+      "width": 1830,
+      "height": 824,
+      "bytes": 1073972,
+      "lumaRange": 195
+    },
+    {
+      "file": "screenshots/10-inventory.png",
+      "description": "Inventory after chopping logs and crafting planks/sticks (survival)",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 54256,
+      "lumaRange": 206
+    },
+    {
+      "file": "screenshots/11-crafting.png",
+      "description": "Crafting recipe list (survival)",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 74374,
+      "lumaRange": 207
+    },
+    {
+      "file": "screenshots/12-survival-night.png",
+      "description": "Survival at night: zombie and skeleton approach, hearts/hunger HUD",
+      "viewport": "1280x720 desktop",
+      "width": 1280,
+      "height": 720,
+      "bytes": 464332,
+      "lumaRange": 209
+    }
+  ],
+  "videos": [
+    {
+      "file": "videos/01-place-break.mp4",
+      "webm": "videos/01-place-break.webm",
+      "gif": "videos/01-place-break.gif",
+      "description": "Creative: walk, break blocks, place planks/brick/glass, look around",
+      "durationSeconds": 5.7,
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "bytes": 2882916,
+      "captureFps": 4,
+      "speedup": 5
+    },
+    {
+      "file": "videos/02-crafting.mp4",
+      "webm": "videos/02-crafting.webm",
+      "gif": "videos/02-crafting.gif",
+      "description": "Survival: chop logs, open inventory, craft planks/sticks, place a plank",
+      "durationSeconds": 15.9,
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "bytes": 1498660,
+      "captureFps": 6,
+      "speedup": 3.3
+    },
+    {
+      "file": "videos/03-survival-mobs.mp4",
+      "webm": "videos/03-survival-mobs.webm",
+      "gif": "videos/03-survival-mobs.gif",
+      "description": "Survival at night: zombie and skeleton approach, player retreats and fights back",
+      "durationSeconds": 4.2,
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "bytes": 2142651,
+      "captureFps": 3,
+      "speedup": 6
+    },
+    {
+      "file": "videos/04-day-night-timelapse.mp4",
+      "webm": "videos/04-day-night-timelapse.webm",
+      "gif": "videos/04-day-night-timelapse.gif",
+      "description": "Full day-night cycle timelapse from a flying camera (time stepped via staging hook)",
+      "durationSeconds": 3.8,
+      "width": 1280,
+      "height": 720,
+      "codec": "h264",
+      "bytes": 3673733,
+      "captureFps": 3,
+      "speedup": 6
+    }
+  ]
+}
