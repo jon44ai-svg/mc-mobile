@@ -35,7 +35,7 @@ describe('Batch 1 save fields', () => {
       entities: { '1,2,3': { kind: 'sign', text: 'hi' } },
       armor: [{ itemId: 'iron-helmet', count: 1 }, null, null, null],
       bedSpawn: { x: 5.5, y: 12, z: 6.5, yaw: 1 },
-      chunkEdits: { '0,0': [[0, 3]] },
+      chunkEdits: { version: 1, seed: 42, preset: 'normal', chunks: [{ cx: 0, cz: 0, edits: [[0, 3]] }] },
       omitDataRle: true,
     });
     expect(snapshot.dataRle).toBeUndefined();
@@ -43,7 +43,12 @@ describe('Batch 1 save fields', () => {
     expect(decoded?.entities).toEqual({ '1,2,3': { kind: 'sign', text: 'hi' } });
     expect(decoded?.armor?.[0]?.itemId).toBe('iron-helmet');
     expect(decoded?.bedSpawn?.x).toBe(5.5);
-    expect(decoded?.chunkEdits).toEqual({ '0,0': [[0, 3]] });
+    expect(decoded?.chunkEdits).toEqual({
+      version: 1,
+      seed: 42,
+      preset: 'normal',
+      chunks: [{ cx: 0, cz: 0, edits: [[0, 3]] }],
+    });
   });
 
   it('legacy saves without Batch 1 fields still decode', () => {

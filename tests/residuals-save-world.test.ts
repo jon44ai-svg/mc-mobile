@@ -5,6 +5,7 @@ import { BLOCK, isSolidBlock } from '../src/config/blocks';
 import { MobSystem } from '../src/domain/entities';
 import { Rng } from '../src/domain/rng';
 import {
+  MAX_EXPORT_CODE_CHARS,
   MAX_SAVE_CHARS,
   classifySave,
   decodeSave,
@@ -381,7 +382,7 @@ describe('export format unification (canonical VOXEL1., legacy import)', () => {
     expect(await repo.importWorld('VOXEL1.!!!')).toBeNull();
     expect(await repo.importWorld(encodeWorldExport(meta, 'blocks!'))).toBeNull();
     expect(await repo.importWorld('x'.repeat(MAX_SAVE_CHARS + 1))).toBeNull();
-    expect(parseWorldImport(`VOXEL1.${'A'.repeat(MAX_SAVE_CHARS)}`)).toBeNull();
+    expect(parseWorldImport(`VOXEL1.${'A'.repeat(MAX_EXPORT_CODE_CHARS)}`)).toBeNull();
     // Snapshot voxels for 48 but meta claims 72: reject, do not coerce.
     const mismatched = JSON.parse(playedText()) as Record<string, unknown>;
     const { checksum: _c, ...rest } = mismatched;
