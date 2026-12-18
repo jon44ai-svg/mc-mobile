@@ -1,7 +1,7 @@
 import { APP_VERSION } from '../../config/config';
 import type { DiagnosticLogPort, LogEventInput } from '../../domain/logging';
-import { encodeLogCode } from './codec';
 import type { EventLog } from './event-log';
+import { serializeLogExport } from './log-export';
 
 /**
  * Browser seam for diagnostics: coarse device summary, error capture, and
@@ -129,14 +129,11 @@ export const downloadTextFile: DownloadSink = (filename, contents) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-/** Explicit user action: download the JSON export. */
+/**
+ * Explicit user action: download the JSON export. The payload is the
+ * shared `serializeLogExport` text, identical to the clipboard copy.
+ * Copy actions live in `log-export.ts`.
+ */
 export function downloadLogExport(log: EventLog, download: DownloadSink = downloadTextFile): void {
-  download(logExportFilename(log), JSON.stringify(log.exportEnvelope(APP_VERSION), null, 2));
-}
-
-/** Explicit user action: copy the compact bug-report code. Returns the code. */
-export async function copyLogCode(log: EventLog): Promise<string> {
-  const code = await encodeLogCode(log.exportEnvelope(APP_VERSION));
-  await navigator.clipboard.writeText(code);
-  return code;
+  download(logExportFilename(log), serializeLogExport(log));
 }

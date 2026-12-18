@@ -2,17 +2,16 @@ import { useSelector } from '@tanstack/react-store';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import type { StoredLogEvent } from '../../domain/logging';
-import { copyLogCode, downloadLogExport } from '../../infrastructure/logging/browser';
+import { downloadLogExport } from '../../infrastructure/logging/browser';
+import type { ClipboardCopyResult } from '../../infrastructure/logging/clipboard';
+import { copyLogCode, copyLogExport } from '../../infrastructure/logging/log-export';
 import { updateSettings } from '../settings-store';
 import { useShell } from './deps';
 import { TOAST_MS, pushToast } from './stores';
 
 /**
- * Settings → Diagnostics & bug reports.
- *
- * The log lives in memory on this device only. Nothing is uploaded:
- * "Download logs" / "Copy bug-report code" are the only ways data leaves,
- * both explicit clicks, and the viewer shows exactly what would be sent.
+ * Settings → Diagnostics & bug reports. The log is memory-only on this
+ * device; download/copy below are the only ways it leaves, by click.
  */
 
 const VIEWER_LIMIT = 50;
@@ -59,10 +58,20 @@ export function LogPanel(): ReactNode {
   // oxlint-disable-next-line unicorn/no-array-reverse -- slice() copy, newest first for the viewer
   visible.reverse();
 
-  const onCopy = (): void => {
-    copyLogCode(deps.log).then(
-      () => pushToast(deps.toasts, 'Bug-report code copied — paste it to us', 'success', TOAST_MS.standard),
-      () => pushToast(deps.toasts, 'Copy failed — use Download logs instead', 'error', TOAST_MS.standard),
+  const reportCopyResult = (result: ClipboardCopyResult, successMessage: string): void => {
+    const copied = result.status === 'copied';
+    pushToast(
+      deps.toasts,
+      copied ? successMessage : 'Copy failed — use Download logs instead',
+      copied ? 'success' : 'error',
+      TOAST_MS.standard,
+    );
+  };
+
+  const onCopy = (copy: () => Promise<ClipboardCopyResult>, successMessage: string): void => {
+    copy().then(
+      (result) => reportCopyResult(result, successMessage),
+      () => reportCopyResult({ status: 'failed' }, successMessage),
     );
   };
 
@@ -94,8 +103,19 @@ export function LogPanel(): ReactNode {
         >
           Report bug: download logs
         </button>
-        <button type="button" className="btn" onClick={onCopy}>
-          Copy bug-report code
+        <button
+          type="button"
+          className="btn"
+          onClick={() => onCopy(() => copyLogExport(deps.log), 'Logs copied to clipboard — paste them to us')}
+        >
+          Copy logs to clipboard
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => onCopy(() => copyLogCode(deps.log), 'Bug-report code copied — paste it to us')}
+        >
+          Copy bug-report code (compact)
         </button>
         <button
           type="button"
