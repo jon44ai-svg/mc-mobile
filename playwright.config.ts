@@ -16,7 +16,10 @@ import { defineConfig, devices } from '@playwright/test';
  * The spec asserts hud.backend matches the project, so a silent WebGL
  * fallback in the WebGPU project fails instead of passing vacuously.
  */
-const PORT = 4173;
+// E2E_PORT lets parallel worktrees/agents run e2e without colliding on (or
+// silently reusing) another checkout's preview server on the default port.
+const parsedPort = Number(process.env['E2E_PORT']);
+const PORT = Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort < 65536 ? parsedPort : 4173;
 // Optional override (e.g. reuse Puppeteer's Chrome where the Playwright
 // browser download is unavailable); normally unset after `bun run setup:browsers`.
 const executablePath = process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH'];
@@ -87,7 +90,7 @@ export default defineConfig({
   webServer: {
     command: webServerCommand,
     url: `http://127.0.0.1:${PORT}`,
-    reuseExistingServer: !isCi,
+    reuseExistingServer: !isCi && process.env['E2E_PORT'] === undefined,
     timeout: 120_000,
   },
 });
