@@ -40,27 +40,30 @@ describe('resolvePanel: derivation + normalisation', () => {
 
   it('chest slots padded/truncated to 27', () => {
     const short = resolvePanel({ panel: { kind: 'chest', chestSlots: [{ itemId: 'block:dirt', count: 1 }] } });
-    expect(short?.chestSlots).toHaveLength(27);
-    expect(short?.chestSlots?.[0]?.itemId).toBe('block:dirt');
-    expect(short?.chestSlots?.[26]).toBeNull();
+    expect(short?.kind === 'chest' ? short.chestSlots : []).toHaveLength(27);
+    expect(short?.kind === 'chest' ? short.chestSlots[0]?.itemId : null).toBe('block:dirt');
+    expect(short?.kind === 'chest' ? short.chestSlots[26] : 'x').toBeNull();
     const long = resolvePanel({
       panel: { kind: 'chest', chestSlots: Array.from({ length: 40 }, () => null) },
     });
-    expect(long?.chestSlots).toHaveLength(27);
-    expect(resolvePanel({ panel: { kind: 'chest' } })?.chestSlots).toHaveLength(27);
+    expect(long?.kind === 'chest' ? long.chestSlots : []).toHaveLength(27);
+    const emptyChest = resolvePanel({ panel: { kind: 'chest' } });
+    expect(emptyChest?.kind === 'chest' ? emptyChest.chestSlots : []).toHaveLength(27);
   });
 
   it('crafting grid padded to 9, result defaults null', () => {
     const panel = resolvePanel({ panel: { kind: 'crafting-table', craftingGrid: [null, null] } });
-    expect(panel?.craftingGrid).toHaveLength(9);
-    expect(panel?.craftingResult).toBeNull();
+    expect(panel?.kind === 'crafting-table' ? panel.craftingGrid : []).toHaveLength(9);
+    expect(panel?.kind === 'crafting-table' ? panel.craftingResult : 'x').toBeNull();
   });
 
   it('furnace/sign payloads default to renderable empties, sign clamped', () => {
-    expect(resolvePanel({ panel: { kind: 'furnace' } })?.furnace?.lit).toBe(false);
-    expect(resolvePanel({ panel: { kind: 'sign' } })?.signText).toBe('');
+    const furnacePanel = resolvePanel({ panel: { kind: 'furnace' } });
+    expect(furnacePanel?.kind === 'furnace' ? furnacePanel.furnace.lit : true).toBe(false);
+    const signPanel = resolvePanel({ panel: { kind: 'sign' } });
+    expect(signPanel?.kind === 'sign' ? signPanel.signText : 'x').toBe('');
     const long = resolvePanel({ panel: { kind: 'sign', signText: 'x'.repeat(500) } });
-    expect(long?.signText).toHaveLength(MAX_SIGN_CHARS);
+    expect(long?.kind === 'sign' ? long.signText : '').toHaveLength(MAX_SIGN_CHARS);
   });
 
   it('armor panel passes through', () => {

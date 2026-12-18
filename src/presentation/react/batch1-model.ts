@@ -1,22 +1,8 @@
-import {
-  ARMOR_SLOTS,
-  type ArmorSlot,
-  type ArmorState,
-  type Batch1PanelKind,
-  type FurnaceHudState,
-  type HudState,
-  type OpenPanelState,
-} from '../../application/ports';
-import { itemDef } from '../../config/items';
+import type { Batch1PanelKind, FurnaceHudState, HudState, OpenPanelState } from '../../application/ports';
 import { MAX_SIGN_CHARS } from '../../domain/block-entities';
 import type { ItemStack } from '../../domain/inventory';
 
-/**
- * Pure view-model helpers for the Batch 1 panels (chest / furnace /
- * crafting grid / sign / armor / bow). No React, no game state —
- * unit-tested in tests/batch1-ui.test.ts. Panels render from these so
- * clamping/derivation rules live in exactly one place.
- */
+// Pure panel view-model helpers; derivation rules live here only.
 
 export { MAX_SIGN_CHARS };
 
@@ -36,29 +22,42 @@ export function percent01(value: number): number {
 const PANEL_KINDS: ReadonlySet<Batch1PanelKind> = new Set(['chest', 'furnace', 'crafting-table', 'sign', 'armor']);
 
 /**
- * The panel to render for a HUD snapshot, or null. Validates the kind
- * (a future/unknown kind renders nothing instead of crashing) and
- * normalises the payload: chest slots padded/truncated to 27, grid to
- * 9, missing furnace/sign payloads become empty-but-renderable.
+ * Normalised panel: discriminated by kind with required payloads, so
+ * panels never re-derive defaults with `??` chains. The application
+ * OpenPanelState stays optional-fielded (flag: make it discriminated
+ * there and this normalisation shrinks to validation only).
  */
-export function resolvePanel(hud: Pick<HudState, 'panel'>): OpenPanelState | null {
+export type ResolvedPanel =
+  | { readonly kind: 'chest'; readonly pos: OpenPanelState['pos']; readonly chestSlots: readonly (ItemStack | null)[] }
+  | { readonly kind: 'furnace'; readonly pos: OpenPanelState['pos']; readonly furnace: FurnaceHudState }
+  | {
+      readonly kind: 'crafting-table';
+      readonly pos: OpenPanelState['pos'];
+      readonly craftingGrid: readonly (ItemStack | null)[];
+      readonly craftingResult: ItemStack | null;
+    }
+  | { readonly kind: 'sign'; readonly pos: OpenPanelState['pos']; readonly signText: string }
+  | { readonly kind: 'armor'; readonly pos: OpenPanelState['pos'] };
+
+export function resolvePanel(hud: Pick<HudState, 'panel'>): ResolvedPanel | null {
   const panel = hud.panel;
   if (!panel || !PANEL_KINDS.has(panel.kind)) return null;
   switch (panel.kind) {
     case 'chest':
-      return { ...panel, chestSlots: padSlots(panel.chestSlots, CHEST_PANEL_SLOTS) };
+      return { kind: 'chest', pos: panel.pos, chestSlots: padSlots(panel.chestSlots, CHEST_PANEL_SLOTS) };
     case 'crafting-table':
       return {
-        ...panel,
+        kind: 'crafting-table',
+        pos: panel.pos,
         craftingGrid: padSlots(panel.craftingGrid, CRAFTING_GRID_CELLS),
         craftingResult: panel.craftingResult ?? null,
       };
     case 'furnace':
-      return { ...panel, furnace: panel.furnace ?? emptyFurnace() };
+      return { kind: 'furnace', pos: panel.pos, furnace: panel.furnace ?? emptyFurnace() };
     case 'sign':
-      return { ...panel, signText: (panel.signText ?? '').slice(0, MAX_SIGN_CHARS) };
+      return { kind: 'sign', pos: panel.pos, signText: (panel.signText ?? '').slice(0, MAX_SIGN_CHARS) };
     case 'armor':
-      return panel;
+      return { kind: 'armor', pos: panel.pos };
   }
 }
 
@@ -102,64 +101,4 @@ export function furnaceStatusText(furnace: FurnaceHudState): string {
   return 'Tap a smeltable item or fuel in your bag';
 }
 
-/** Total armor points from equipped pieces (unknown/mismatched = 0). */
-export function armorPointsTotal(armor: ArmorState | undefined): number {
-  if (!armor) return 0;
-  let total = 0;
-  for (const slot of ARMOR_SLOTS) {
-    const stack = armor[slot];
-    if (!stack || stack.count <= 0) continue;
-    const def = itemDef(stack.itemId);
-    if (def?.armorSlot === slot) total += def.armorPoints;
-  }
-  return total;
-}
-
-/** HUD armor points: the game's number when sent, else derived. */
-export function hudArmorPoints(hud: Pick<HudState, 'armor' | 'armorPoints'>): number {
-  if (typeof hud.armorPoints === 'number' && Number.isFinite(hud.armorPoints)) {
-    return Math.max(0, Math.floor(hud.armorPoints));
-  }
-  return armorPointsTotal(hud.armor);
-}
-
-export const ARMOR_SLOT_LABELS: Readonly<Record<ArmorSlot, string>> = Object.freeze({
-  helmet: 'Helmet',
-  chestplate: 'Chestplate',
-  leggings: 'Leggings',
-  boots: 'Boots',
-});
-
-/** Armor pieces sitting in the bag, with their inventory index (equip list). */
-export function equippableArmor(
-  inventory: readonly (ItemStack | null)[],
-): readonly { readonly index: number; readonly stack: ItemStack; readonly slot: ArmorSlot }[] {
-  const out: { index: number; stack: ItemStack; slot: ArmorSlot }[] = [];
-  inventory.forEach((stack, index) => {
-    if (!stack || stack.count <= 0) return;
-    const slot = itemDef(stack.itemId)?.armorSlot;
-    if (slot) out.push({ index, stack, slot });
-  });
-  return out;
-}
-
-/** Bow draw 0..1 for the indicator, null when not drawing. */
-export function bowDraw01(hud: Pick<HudState, 'bowDraw'>): number | null {
-  if (hud.bowDraw === null || hud.bowDraw === undefined) return null;
-  return clamp01(hud.bowDraw);
-}
-
-export function signCharsLeft(text: string): number {
-  return Math.max(0, MAX_SIGN_CHARS - text.length);
-}
-
-export function craftingGridFilled(grid: readonly (ItemStack | null)[] | undefined): number {
-  return (grid ?? []).filter((s) => s !== null && s.count > 0).length;
-}
-
-/** Effective death rule copy for the death/pause screens. */
-export function deathRuleText(keepInventory: boolean): string {
-  return keepInventory
-    ? 'Keep inventory is on — your items stay with you.'
-    : 'Your items dropped where you died. Turn on Keep inventory in Settings to change this.';
-}
+export * from './batch1-armor-model';

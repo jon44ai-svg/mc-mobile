@@ -4,7 +4,6 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  useParams,
   type RouterHistory,
 } from '@tanstack/react-router';
 import { useEffect, type ReactNode } from 'react';
@@ -39,11 +38,6 @@ function RootLayout({ deps }: { deps: ShellDeps }): ReactNode {
   );
 }
 
-function GameRouteComponent(): ReactNode {
-  const params = useParams({ strict: false }) as { worldId?: string };
-  return <GameScreen worldId={params.worldId ?? ''} />;
-}
-
 export function createShellRouter(deps: ShellDeps, history: RouterHistory = createHashHistory()) {
   const rootRoute = createRootRoute({
     component: () => <RootLayout deps={deps} />,
@@ -59,7 +53,11 @@ export function createShellRouter(deps: ShellDeps, history: RouterHistory = crea
   const gameRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/game/$worldId',
-    component: GameRouteComponent,
+    // Typed params from the route definition — no cast, no strict:false.
+    component: function GameRouteComponent(): ReactNode {
+      const params = gameRoute.useParams();
+      return <GameScreen worldId={params.worldId} />;
+    },
   });
   const settingsRoute = createRoute({
     getParentRoute: () => rootRoute,

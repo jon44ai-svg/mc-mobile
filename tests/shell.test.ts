@@ -7,6 +7,7 @@ import { decodeSave, encodeSave, snapshotFromWorld } from '../src/domain/save';
 import { World } from '../src/domain/world';
 import { canCraftRecipe, compassLabel, countInInventory, recipeStatus } from '../src/presentation/react/crafting';
 import { createShellDeps } from '../src/presentation/react/deps';
+import { capabilitiesForMode } from '../src/presentation/react/mode-capabilities';
 import { ROUTE_PATHS, createShellRouter } from '../src/presentation/react/router';
 import {
   createHudStore,
@@ -175,11 +176,11 @@ describe('crafting helpers', () => {
     expect(planks).toBeDefined();
     expect(pickaxe).toBeDefined();
     if (!planks || !pickaxe) return;
-    expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 1 }], 'survival')).toBe(true);
-    expect(canCraftRecipe(planks, [], 'survival')).toBe(false);
-    expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 9 }], 'creative')).toBe(false);
+    expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 1 }], capabilitiesForMode('survival'))).toBe(true);
+    expect(canCraftRecipe(planks, [], capabilitiesForMode('survival'))).toBe(false);
+    expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 9 }], capabilitiesForMode('creative'))).toBe(false);
     // Full inventory: output has nowhere to go -> disabled, not fail-on-click.
-    expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 2 }], 'survival')).toBe(false);
+    expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 2 }], capabilitiesForMode('survival'))).toBe(false);
     expect(
       canCraftRecipe(
         pickaxe,
@@ -187,14 +188,14 @@ describe('crafting helpers', () => {
           { itemId: 'block:planks', count: 3 },
           { itemId: 'stick', count: 1 },
         ],
-        'survival',
+        capabilitiesForMode('survival'),
       ),
     ).toBe(false);
   });
 
   it('recipeStatus reports have/need per ingredient', () => {
     if (!pickaxe) return;
-    const status = recipeStatus(pickaxe, [{ itemId: 'block:planks', count: 5 }], 'survival');
+    const status = recipeStatus(pickaxe, [{ itemId: 'block:planks', count: 5 }], capabilitiesForMode('survival'));
     expect(status.outputName).toBe('Wood Pickaxe');
     expect(status.canCraft).toBe(false);
     expect(status.ingredients).toContainEqual(expect.objectContaining({ itemId: 'stick', have: 0, need: 2 }));
@@ -307,6 +308,15 @@ describe('stub game factory', () => {
     const game = await deps.gameFactory({
       canvas,
       layer: {} as HTMLElement,
+      controls: {
+        joystickBase: null,
+        joystickKnob: null,
+        place: null,
+        break: null,
+        jump: null,
+        down: null,
+      },
+      log: deps.log,
       meta,
       settings: deps.settings.get(),
       callbacks: {

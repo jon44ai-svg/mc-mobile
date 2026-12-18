@@ -5,7 +5,7 @@ import type { StoredLogEvent } from '../../domain/logging';
 import { copyLogCode, downloadLogExport } from '../../infrastructure/logging/browser';
 import { updateSettings } from '../settings-store';
 import { useShell } from './deps';
-import { pushToast } from './stores';
+import { TOAST_MS, pushToast } from './stores';
 
 /**
  * Settings → Diagnostics & bug reports.
@@ -44,7 +44,7 @@ function describe(event: StoredLogEvent): string {
 
 export function LogPanel(): ReactNode {
   const deps = useShell();
-  const settings = useSelector(deps.settings, (s) => s);
+  const diagnosticsEnabled = useSelector(deps.settings, (s) => s.diagnosticsEnabled);
   const [, setTick] = useState(0);
   const [filter, setFilter] = useState('');
   const [showViewer, setShowViewer] = useState(false);
@@ -61,8 +61,8 @@ export function LogPanel(): ReactNode {
 
   const onCopy = (): void => {
     copyLogCode(deps.log).then(
-      () => pushToast(deps.toasts, 'Bug-report code copied — paste it to us', 'success', 4000),
-      () => pushToast(deps.toasts, 'Copy failed — use Download logs instead', 'error', 4000),
+      () => pushToast(deps.toasts, 'Bug-report code copied — paste it to us', 'success', TOAST_MS.standard),
+      () => pushToast(deps.toasts, 'Copy failed — use Download logs instead', 'error', TOAST_MS.standard),
     );
   };
 
@@ -78,7 +78,7 @@ export function LogPanel(): ReactNode {
       <label className="toggle-row">
         <input
           type="checkbox"
-          checked={settings.diagnosticsEnabled}
+          checked={diagnosticsEnabled}
           onChange={(e) => updateSettings(deps.settings, { diagnosticsEnabled: e.target.checked })}
         />
         <span>Record diagnostic log (turning off clears it)</span>
@@ -89,7 +89,7 @@ export function LogPanel(): ReactNode {
           className="btn"
           onClick={() => {
             downloadLogExport(deps.log);
-            pushToast(deps.toasts, 'Log downloaded — attach it to your bug report', 'success', 4000);
+            pushToast(deps.toasts, 'Log downloaded — attach it to your bug report', 'success', TOAST_MS.standard);
           }}
         >
           Report bug: download logs
