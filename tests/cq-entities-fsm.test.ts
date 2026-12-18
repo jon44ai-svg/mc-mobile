@@ -91,3 +91,20 @@ test('MobSystem.hurt rejects NaN/Infinity damage instead of making the mob immor
   expect(pig.state).toBe('flee');
   expect(pig.fsm.kind).toBe('flee');
 });
+
+test('arrow does not hit a target through a wall corner in the same sub-step', async () => {
+  const { bodyTarget, createArrow, stepArrow } = await import('../src/domain/combat');
+  // Wall voxel at x=1 (only z<0 half is irrelevant; voxel is solid), target
+  // just behind it. Arrow crosses the voxel boundary before the target box.
+  const isSolid = (x: number, y: number, _z: number): boolean => x === 1 && y === 0;
+  const arrow = createArrow({ x: 0.9, y: 0.5, z: 0.5 }, { x: 1, y: 0, z: 0 }, 1, 'player');
+  const target = bodyTarget(7, { x: 1.6, y: 0, z: 0.5 }, 0.6, 1.8);
+  let current = arrow;
+  let hit = null as ReturnType<typeof stepArrow>['hit'];
+  for (let i = 0; i < 10 && !hit; i++) {
+    const stepped = stepArrow(current, 1 / 60, { isSolid, targets: [target] });
+    current = stepped.arrow;
+    hit = stepped.hit;
+  }
+  expect(hit?.kind).toBe('block');
+});

@@ -304,14 +304,14 @@ describe('#17 death drops & respawn', () => {
 
   it('respawn prefers a valid bed, else world spawn, vitals full', () => {
     const worldSpawn: Vec3 = { x: 24, y: 20, z: 24 };
-    expect(planRespawn({ bedSpawn: { x: 1, y: 12, z: 2 }, worldSpawn })).toEqual({
+    expect(planRespawn({ bedSpawn: { x: 1, y: 12, z: 2 }, bedValid: true, worldSpawn })).toEqual({
       pos: { x: 1, y: 12, z: 2 },
       source: 'bed',
       health: 20,
       hunger: 20,
     });
     expect(planRespawn({ bedSpawn: { x: 1, y: 12, z: 2 }, bedValid: false, worldSpawn }).source).toBe('world');
-    expect(planRespawn({ bedSpawn: null, worldSpawn }).pos).toEqual(worldSpawn);
+    expect(planRespawn({ bedSpawn: null, bedValid: false, worldSpawn }).pos).toEqual(worldSpawn);
   });
 });
 
