@@ -215,3 +215,17 @@ requirement changes, append a new entry that supersedes the old one.
   60 fps, frame 16.6ms, render 11.6ms, 720x1608 @dpr2.00, mesh
   9 chunks 468.0ms (max chunk 117.6ms), 9177 quads, adapter
   arm valhall Mali-G68 MC4 Vulkan. Both spike APKs launched.
+- `2026-12-19T01:25+02:00` — Jo: "Land v0.3.1 fix branch
+  (PR + merge when green)".
+- `2026-12-19T01:27+02:00` — Jo clarified "one chunk": world is
+  only ~48 blocks across; expected at least 1024 in x/z and 96
+  in y.
+- `2026-12-19T01:29+02:00` — Jo approved world-size defaults:
+  playable extent 1024x96x1024 hard border; render distance
+  64/96/128/192 default 128 fog matched; streaming radius =
+  render distance + 1 chunk, worker meshing centre-out budgeted;
+  height 96 terrain ~y32; old 48x40 saves migrate to centre with
+  edits preserved; before Batch 2. Also: "Also let me test next
+  apk versions" — every release ships a sideloadable test APK
+  (WebView wrapper, same throwaway package/debug signing) until
+  the React Native path is decided.

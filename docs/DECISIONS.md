@@ -1191,3 +1191,15 @@ Status (decided/open), Who (Jo/Jewel).
   look finger cancels look/break), no conflict. Native mesh time
   red flag: 117.6ms max chunk on Hermes JS thread vs web worker
   meshing — native streaming needs budgeted/worklet/native mesher.
+
+## 2026-12-19 01:29 IST — land v0.3.1, world size, test APKs
+- **Decision (Jo):** land v0.3.1 via PR, merge only on fully
+  green CI + React Doctor; then world-size wave (1024x96x1024
+  extent, render distance decoupled, default 128) before Batch 2;
+  every release ships test APK until RN path decided.
+- **Landing:** `fix/screenshot-bugs-land` from `1c81f17` merged
+  with main `fd98978` (clean merge, no conflicts). Original
+  `fix/screenshot-bugs-2026-12-19` untouched for flicker wave
+  (`feat/fd-*`) to rebase onto new main.
+- **Estimate:** Job 1 median 25m (p10 15, p90 60); Job 2 median
+  60m (p10 30, p90 150), model-adjusted x0.25 class.
