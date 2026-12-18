@@ -1,142 +1,26 @@
-import type { Settings } from '../application/ports';
 import type { ActionHooks } from '../domain/contracts';
 import type { InputState } from './input-state';
 
-/**
- * Touch adapter (plan 06 §3.7/3.10/3.11/3.12/3.22).
- *
- * Gesture model — at most one joystick finger and one look finger:
- *  - Joystick zone: left 45% of the viewport (right 45% when leftHanded).
- *    Floating origin at touch point, 0.12 deadzone with rescaling, sprint
- *    while pinned near full tilt. A second touch in the joystick zone while
- *    the joystick is active is ignored (never reinterpreted as look).
- *  - Look zone: drag to look (sensitivity + invertY from settings).
- *    Near-stationary tap released before break engages -> placeBlock()
- *    (no dead zone between tapTime and breakDelay: the effective tap
- *    window is max(tapTime, breakDelay), and tap duration is measured
- *    from event timestamps so a janky frame delaying the touchend handler
- *    cannot turn a quick tap into a break). Hold past breakDelay ->
- *    setBreakHeld(true); dragging beyond the tap threshold cancels the hold
- *    (setBreakHeld(false)) so aiming while holding cannot tunnel. Release
- *    ends the hold. The game owns break/place repeat cadence; this adapter
- *    only reports held state and discrete taps.
- *  - A quick near-stationary tap in the joystick zone also places (the
- *    zone covers the left 45% of the screen; tapping there used to do
- *    nothing at all). Dragging from the same touch still moves.
- *  - Pinch guard: a second look-zone touch cancels the active look gesture
- *    and blocks new look gestures until every look-zone touch has ended.
- *  - touchcancel is cleanup ONLY — it never places a block (B07).
- *  - More than 3 simultaneous touches (palm/face) cancels everything.
- *
- * DOM-light and injectable: the layer and joystick visuals are passed in
- * (no global document lookups), and viewport width / DPR / clock / settings
- * are getters so tests and the React shell can drive it without a browser.
- *
- * Joystick visual contract: base element gets `display:block` and
- * `left/top` set to (centreX - 64, centreY - 64) px (128px base), hidden
- * with `display:none` on release; knob gets
- * `transform: translate(dx, dy)` clamped to the joystick radius.
- */
+// Touch adapter: writes only the 'touch' slice. One joystick finger +
+// one look finger; touchcancel never places; pinch/palm cancels.
+// Gesture detail belongs in docs (see report), invariants stay here.
 
-export interface TouchControlsConfig {
-  /** Ms a look touch must be held before break starts. <= 0 means "use default" (350). */
-  readonly breakDelay: number;
-  /** Legacy: repeat cadence now owned by the game. Accepted for config compatibility. */
-  readonly breakRepeat?: number;
-  /** Max ms for a tap to count as tap-place. */
-  readonly tapTime: number;
-  /**
-   * Tap/drag displacement threshold in CSS px at DPR 3 (the tuned reference
-   * density). Converted per gesture: clamp(tapMove * 3 / dpr, 8, 20) CSS px.
-   */
-  readonly tapMove: number;
-  /** Radians of look per CSS px dragged, before settings.sensitivity. */
-  readonly lookSens: number;
-}
-
-export type TouchSettings = Pick<Settings, 'sensitivity' | 'invertY' | 'leftHanded'>;
-
-export interface TouchPointLike {
-  readonly identifier: number;
-  readonly clientX: number;
-  readonly clientY: number;
-}
-
-export interface TouchEventLike {
-  readonly changedTouches: Iterable<TouchPointLike>;
-  readonly touches: { readonly length: number };
-  /** Event creation time (ms, performance timeline) when the DOM provides it. */
-  readonly timeStamp?: number;
-  preventDefault(): void;
-}
-
-/** Minimal event-target surface; a real HTMLElement satisfies this. */
-export interface TouchLayer {
-  addEventListener(type: string, listener: (e: TouchEventLike) => void, options?: AddEventListenerOptions): void;
-  removeEventListener(type: string, listener: (e: TouchEventLike) => void, options?: EventListenerOptions): void;
-}
-
-/** Minimal style surface for the joystick base/knob visuals. */
-export interface JoystickElement {
-  readonly style: {
-    display: string;
-    left: string;
-    top: string;
-    transform: string;
-  };
-}
-
-export interface TouchControlsOptions {
-  /** Live settings getter; read per gesture/event so changes apply immediately. */
-  readonly settings?: () => TouchSettings;
-  readonly joystickBase?: JoystickElement | null;
-  readonly joystickKnob?: JoystickElement | null;
-  /** Viewport width in CSS px. Default: globalThis.innerWidth. */
-  readonly viewportWidth?: () => number;
-  /** Device pixel ratio for tap-threshold scaling. Default: globalThis.devicePixelRatio. */
-  readonly devicePixelRatio?: () => number;
-  /** Clock in ms for tap timing. Default: performance.now. */
-  readonly now?: () => number;
-  /** Joystick deadzone as a fraction of radius. Default 0.12. */
-  readonly deadzone?: number;
-  /** Rescaled joystick magnitude at/above which sprint engages. Default 0.92. */
-  readonly sprintThreshold?: number;
-  /** Joystick radius in CSS px. Default 52. */
-  readonly radius?: number;
-  /** Overrides cfg.breakDelay when set (including 0 for instant break). */
-  readonly breakDelayMs?: number;
-}
-
-const DEFAULT_BREAK_DELAY_MS = 350;
-const DEFAULT_DEADZONE = 0.12;
-const DEFAULT_SPRINT_THRESHOLD = 0.92;
-const DEFAULT_RADIUS = 52;
-const JOYSTICK_ZONE_FRACTION = 0.45;
-const BASE_HALF_PX = 64;
-
-export interface JoystickVector {
-  readonly x: number;
-  readonly z: number;
-  /** Rescaled magnitude in [0, 1] after deadzone. */
-  readonly magnitude: number;
-}
-
-/**
- * Pure joystick mapping: deadzone + rescale so the usable range starts at
- * the deadzone edge and still reaches exactly 1 at full deflection.
- * Knob up (dy < 0) is forward (+z); knob right is strafe right (+x).
- */
-export function joystickVector(dx: number, dy: number, radius: number, deadzone: number): JoystickVector {
-  const dist = Math.hypot(dx, dy);
-  if (dist === 0 || radius <= 0) return { x: 0, z: 0, magnitude: 0 };
-  const raw = Math.min(dist / radius, 1);
-  if (raw < deadzone) return { x: 0, z: 0, magnitude: 0 };
-  const magnitude = (raw - deadzone) / (1 - deadzone);
-  const ux = dx / dist;
-  const uz = -dy / dist;
-  // `+ 0` normalises -0 so consumers/tests never see negative zero.
-  return { x: ux * magnitude + 0, z: uz * magnitude + 0, magnitude };
-}
+export * from './touch-types';
+import {
+  BASE_HALF_PX,
+  DEFAULT_BREAK_DELAY_MS,
+  DEFAULT_DEADZONE,
+  DEFAULT_RADIUS,
+  DEFAULT_SPRINT_THRESHOLD,
+  JOYSTICK_ZONE_FRACTION,
+  joystickVector,
+  type TouchControlsConfig,
+  type TouchEventLike,
+  type TouchPointLike,
+  type TouchControlsOptions,
+  type TouchLayer,
+  type TouchSettings,
+} from './touch-types';
 
 interface LookEntry {
   readonly id: number;

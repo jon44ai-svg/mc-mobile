@@ -1,120 +1,24 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 
-import type { GameCallbacks, GamePort, HudState, WorldMeta } from '../../application/ports';
-import { itemDef } from '../../config/items';
-import type { GameEvent } from '../../domain/contracts';
-import { downloadLogExport } from '../../infrastructure/logging/browser';
-import { updateSettings } from '../settings-store';
-import { bowDraw01, deathRuleText, hudArmorPoints, resolvePanel } from './batch1-model';
+import type { GamePort, HudState, WorldMeta } from '../../application/ports';
+import { bowDraw01, hudArmorPoints, resolvePanel } from './batch1-model';
 import { Batch1PanelOverlay } from './Batch1Panels';
 import { compassLabel, formatCoords } from './crafting';
 import { useShell } from './deps';
 import { FullscreenButton } from './fullscreen-button';
 import { stackLabel } from './inventory-model';
 import { InventorySheet } from './InventorySheet';
-import { HelpPanel, SettingsPanel, useLoadWorlds } from './screens';
+import { createGameCallbacks } from './game-callbacks';
+import { Minimap, Vitals, useCoarsePointer } from './game-hud-widgets';
+import { GameOverlays } from './game-overlays';
+import { useLoadWorlds } from './screens';
 import { adaptGamePort } from './game-port';
 import { capabilitiesForMode } from './mode-capabilities';
 import { canSave, overlayOf, panelVisible, quitArmedOf, type OpenOverlay, type Overlay } from './shell-fsm';
-import { dispatchShell, pushToast, setBackend, setFatal, setHud, upsertWorld } from './stores';
+import { dispatchShell, pushToast, setHud, upsertWorld } from './stores';
 import { ItemIcon, itemName } from './ui';
-
-/** True on coarse pointers (touch); touch UI hides on fine pointers (mouse). */
-function useCoarsePointer(): boolean {
-  const [coarse, setCoarse] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia('(pointer: coarse)');
-    const onChange = (event: MediaQueryListEvent): void => setCoarse(event.matches);
-    setCoarse(query.matches);
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
-  }, []);
-  return coarse;
-}
-
-function Vitals({ health, hunger }: { health: number; hunger: number }): ReactNode {
-  const hearts = Array.from({ length: 10 }, (_, i) => (health >= (i + 1) * 2 ? '♥' : health >= i * 2 + 1 ? '½' : '♡'));
-  const food = Array.from({ length: 10 }, (_, i) => (hunger >= (i + 1) * 2 ? '●' : '○'));
-  return (
-    <div className="vitals">
-      <span
-        className="vitals__row vitals__row--health"
-        role="meter"
-        aria-label="Health"
-        aria-valuenow={health}
-        aria-valuemin={0}
-        aria-valuemax={20}
-      >
-        <span aria-hidden="true">{hearts.join('')}</span>
-        <span className="visually-hidden">{health} of 20</span>
-      </span>
-      <span
-        className="vitals__row vitals__row--hunger"
-        role="meter"
-        aria-label="Hunger"
-        aria-valuenow={hunger}
-        aria-valuemin={0}
-        aria-valuemax={20}
-      >
-        <span aria-hidden="true">{food.join('')}</span>
-        <span className="visually-hidden">{hunger} of 20</span>
-      </span>
-    </div>
-  );
-}
-
-/** Schematic minimap: compass ring + player arrow (HudState carries no terrain). */
-function Minimap({ yaw }: { yaw: number }): ReactNode {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    const size = canvas.width;
-    const center = size / 2;
-    ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = 'rgba(20,32,20,0.72)';
-    ctx.beginPath();
-    ctx.arc(center, center, center - 1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-    for (const r of [center * 0.45, center * 0.75]) {
-      ctx.beginPath();
-      ctx.arc(center, center, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#fff';
-    ctx.font = `700 ${Math.round(size * 0.2)}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText('N', center, size * 0.22);
-    // Player arrow, rotated by yaw (0 = north = up).
-    ctx.save();
-    ctx.translate(center, center);
-    ctx.rotate(-yaw);
-    ctx.fillStyle = '#ffd94d';
-    ctx.beginPath();
-    ctx.moveTo(0, -center * 0.42);
-    ctx.lineTo(center * 0.24, center * 0.3);
-    ctx.lineTo(-center * 0.24, center * 0.3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }, [yaw]);
-  return (
-    <canvas
-      ref={canvasRef}
-      className="minimap"
-      width={72}
-      height={72}
-      role="img"
-      aria-label={`Minimap, facing ${compassLabel(yaw)}`}
-    />
-  );
-}
 
 export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const deps = useShell();
@@ -215,91 +119,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     let cancelled = false;
     dispatchShell(deps.session, { type: 'LOAD_START', worldId: meta.id });
 
-    const callbacks: GameCallbacks = {
-      onEvent(event: GameEvent): void {
-        switch (event.type) {
-          case 'saved':
-            pushToast(deps.toasts, 'World saved', 'success', 2000);
-            break;
-          case 'save-failed':
-            pushToast(
-              deps.toasts,
-              `Could not save world (${event.message}). Progress may be lost — free up storage and save again.`,
-              'error',
-              8000,
-            );
-            break;
-          case 'crafted': {
-            const name = itemDef(event.itemId)?.name ?? event.itemId;
-            pushToast(deps.toasts, `Crafted ${event.count} × ${name}`, 'success', 2500);
-            break;
-          }
-          case 'item-gained': {
-            const name = itemDef(event.itemId)?.name ?? event.itemId;
-            pushToast(deps.toasts, `+${event.count} ${name}`, 'info', 2000);
-            break;
-          }
-          case 'objective':
-            pushToast(deps.toasts, `Objective: ${event.text}`, 'success', 5000);
-            break;
-          case 'died':
-            pushToast(deps.toasts, 'You died', 'error', 5000);
-            break;
-          case 'place-blocked': {
-            const name = event.itemId ? (itemDef(event.itemId)?.name ?? event.itemId) : null;
-            const message =
-              event.reason === 'out-of-stock'
-                ? `No ${name ?? 'blocks'} left — break blocks to collect more`
-                : event.reason === 'no-target'
-                  ? 'Aim at a block within reach to place'
-                  : event.reason === 'too-close'
-                    ? 'Too close to place there — step back'
-                    : event.reason === 'blocked'
-                      ? 'That space is occupied'
-                      : event.reason === 'out-of-bounds'
-                        ? "Can't place outside the world"
-                        : event.reason === 'not-placeable'
-                          ? `${name ?? 'That item'} can't be placed — select a block`
-                          : 'Select a block in the hotbar to place';
-            pushToast(deps.toasts, message, 'info', 2500);
-            break;
-          }
-          default:
-            break;
-        }
-      },
-      onHud(state): void {
-        if (cancelled) return;
-        setHud(deps.hud, state);
-        const panelOpen = resolvePanel(state) !== null;
-        if (state.dead) dispatchShell(deps.session, { type: 'HUD_DEAD' });
-        else if (uiRef.current.kind === 'dead') dispatchShell(deps.session, { type: 'HUD_ALIVE', panelOpen });
-        else dispatchShell(deps.session, { type: panelOpen ? 'PANEL_OPEN' : 'PANEL_CLOSE' });
-      },
-      onSettingsRestored(restored): void {
-        updateSettings(deps.settings, restored);
-      },
-      onSaveRecovery(info): void {
-        pushToast(
-          deps.toasts,
-          `This world's save could not be loaded (${info.reason}). It was quarantined, not overwritten — ` +
-            'export, delete or start fresh from the Worlds screen. Saving is paused until you choose.',
-          'error',
-          12_000,
-        );
-      },
-      onPauseRequest(): void {
-        if (cancelled) return;
-        dispatchShell(deps.session, { type: 'PAUSE_REQUEST' });
-        gameRef.current?.pause();
-      },
-      onReady(backend): void {
-        setBackend(deps.session, backend);
-      },
-      onFatal(error): void {
-        setFatal(deps.session, error instanceof Error ? error.message : String(error));
-      },
-    };
+    const callbacks = createGameCallbacks({
+      deps,
+      isCancelled: () => cancelled,
+      currentUi: () => uiRef.current,
+      pauseGame: () => gameRef.current?.pause(),
+    });
 
     void (async (): Promise<void> => {
       try {
@@ -634,105 +459,24 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         </div>
       </div>
 
-      {loading ? (
-        <div className="overlay" role="status">
-          <div className="panel">
-            <h2>Generating world…</h2>
-            <p>{meta.name}</p>
-          </div>
-        </div>
-      ) : null}
-
-      {dead ? (
-        <div className="overlay overlay--death" role="alertdialog" aria-modal="true" aria-labelledby="death-title">
-          <div className="panel">
-            <h2 id="death-title">You died</h2>
-            <p>{deathRuleText(hudKeepInventory ?? settingsKeepInventory)}</p>
-            <div className="button-column">
-              <button type="button" className="btn btn--primary btn--large" onClick={() => gameRef.current?.respawn()}>
-                Respawn
-              </button>
-              <button type="button" className="btn btn--large" onClick={() => void saveAndQuit()}>
-                {quitLabel}
-              </button>
-            </div>
-            {quitArmed ? (
-              <p className="notice" role="alert">
-                Saving failed. Quitting now may lose progress since the last successful save.
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {overlay === 'pause' ? (
-        <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-          <div className="panel">
-            <h2 id="pause-title">Paused</h2>
-            <div className="button-column">
-              <button type="button" className="btn btn--primary btn--large" onClick={() => closeOverlay()}>
-                Resume
-              </button>
-              <FullscreenButton onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)} />
-              <button type="button" className="btn btn--large" onClick={() => openOverlay('settings')}>
-                Settings
-              </button>
-              <button type="button" className="btn btn--large" onClick={() => openOverlay('help')}>
-                Help
-              </button>
-              <button
-                type="button"
-                className="btn btn--large"
-                onClick={() => {
-                  if (canSave(ui)) void adaptGamePort(gameRef.current).saveNow().catch(() => false);
-                }}
-              >
-                Save now
-              </button>
-              <button
-                type="button"
-                className="btn btn--large"
-                onClick={() => {
-                  downloadLogExport(deps.log);
-                  pushToast(deps.toasts, 'Log downloaded — attach it to your bug report', 'success', 4000);
-                }}
-              >
-                Report bug / export logs
-              </button>
-              <button type="button" className="btn btn--large" onClick={() => void saveAndQuit()}>
-                {quitLabel}
-              </button>
-            </div>
-            {saveFailed || quitArmed ? (
-              <p className="notice" role="alert">
-                Saving failed. Quitting now may lose progress since the last successful save.
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {overlay === 'settings' || overlay === 'help' ? (
-        <div
-          className="overlay overlay--sheet"
-          role="dialog"
-          aria-modal="true"
-          aria-label={overlay === 'settings' ? 'Settings' : 'Help'}
-        >
-          <div className="panel panel--sheet">
-            <div className="sheet__header">
-              <h2>{overlay === 'settings' ? 'Settings' : 'Help'}</h2>
-              <button type="button" className="btn" onClick={() => openOverlay('pause')}>
-                Back
-              </button>
-              <button type="button" className="btn btn--primary" onClick={() => closeOverlay()}>
-                Resume game
-              </button>
-            </div>
-            {overlay === 'settings' ? <SettingsPanel /> : <HelpPanel />}
-          </div>
-        </div>
-      ) : null}
+      <GameOverlays
+        deps={deps}
+        worldName={meta.name}
+        loading={loading}
+        dead={dead}
+        overlay={overlay}
+        quitArmed={quitArmed}
+        saveFailed={saveFailed}
+        keepInventory={hudKeepInventory ?? settingsKeepInventory}
+        quitLabel={quitLabel}
+        onOpenOverlay={openOverlay}
+        onCloseOverlay={() => closeOverlay()}
+        onRespawn={() => gameRef.current?.respawn()}
+        onSaveNow={() => {
+          if (canSave(ui)) void adaptGamePort(gameRef.current).saveNow().catch(() => false);
+        }}
+        onSaveAndQuit={() => void saveAndQuit()}
+      />
 
       {overlay === 'inventory' ? (
         <InventorySheet
