@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 
-import { ATLAS_COLS, ATLAS_ROWS, TILE_INDEX, TILE_NAMES, TILE_PX, tileUvRect } from './mesher-kernel';
-import type { TileName, TileUvRect } from './mesher-kernel';
+import { ATLAS_COLS, ATLAS_ROWS, TILE_INDEX, TILE_NAMES, TILE_PX, tileUvRect } from './mesher-tiles';
+import type { TileName, TileUvRect } from './mesher-tiles';
 
 export { ATLAS_COLS, ATLAS_ROWS, TILE_INDEX, TILE_NAMES, TILE_PX, tileUvRect };
 export type { TileName, TileUvRect };

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 
 import { AIR, blockDef } from '../../config/blocks';
-import { TILE_INDEX, tileUvRect } from './mesher-kernel';
+import { TILE_INDEX, tileUvRect } from './mesher-tiles';
 import { createAtlasTexture } from './texture-atlas';
 
 /**
