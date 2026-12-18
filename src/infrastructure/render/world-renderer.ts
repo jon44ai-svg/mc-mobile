@@ -4,8 +4,13 @@ import { BLOCKS } from '../../config/blocks';
 import type { BlockChange } from '../../domain/contracts';
 import { buildLightTable, computeLighting } from '../../domain/lighting';
 import type { LightTable, LightingResult } from '../../domain/lighting';
+import { chunkKeysAroundVoxel, createChunkRecords, totalChunkStats } from './chunk-grid';
+import type { ChunkRecord } from './chunk-grid';
+import { chunkKeysWithChangedLight } from './chunk-lighting';
+import { disposeChunkMesh, installChunkMesh } from './chunk-mesh';
+import { buildMesherJob } from './mesher-job';
 import { buildBlockTable, meshChunk } from './mesher-kernel';
-import type { BlockTable, ChunkMesh, MeshBuffers } from './mesher-kernel';
+import type { BlockTable, ChunkMesh } from './mesher-kernel';
 import { MesherPool } from './mesher-pool';
 import type { MesherError, MesherJob, MesherResult } from './mesher-worker';
 import { createAtlasTexture } from './texture-atlas';
@@ -57,27 +62,11 @@ export interface WorldRendererStats {
   readonly lightingMs: number;
 }
 
-type ChunkMeshObject = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial>;
-
-interface ChunkRecord {
-  readonly key: string;
-  readonly cx: number;
-  readonly cy: number;
-  readonly cz: number;
-  opaqueMesh: ChunkMeshObject | null;
-  translucentMesh: ChunkMeshObject | null;
-  quadsOpaque: number;
-  quadsTranslucent: number;
-  dirty: boolean;
-  /** Bumped per dispatch/edit; stale worker results are discarded. */
-  version: number;
-  inFlight: boolean;
-  /** Job currently owning this chunk; stale replies carry another id. */
-  currentJobId: number;
-  meshed: boolean;
-}
-
 export const DEFAULT_CHUNK_SIZE = 16;
+const MAX_WORKERS = 4;
+const DEFAULT_SYNC_BUDGET_PER_UPDATE = 8;
+const SYNC_TIME_BUDGET_MS = 4;
+const WORKER_JOB_TIMEOUT_MS = 5000;
 
 export class WorldRenderer {
   readonly group: THREE.Group;
@@ -104,17 +93,18 @@ export class WorldRenderer {
   constructor(world: WorldLike, scene: THREE.Scene, options: WorldRendererOptions = {}) {
     this.#world = world;
     this.#chunkSize =
-      Number.isFinite(options.chunkSize) && (options.chunkSize ?? 0) > 0
-        ? Math.floor(options.chunkSize as number)
+      options.chunkSize !== undefined && Number.isFinite(options.chunkSize) && options.chunkSize > 0
+        ? Math.floor(options.chunkSize)
         : DEFAULT_CHUNK_SIZE;
     this.#table = buildBlockTable(BLOCKS);
     this.#lightTable = buildLightTable(BLOCKS);
     this.#lighting = this.#computeLighting();
     this.#ownsAtlas = options.atlas === undefined;
     this.#atlas = options.atlas ?? createAtlasTexture();
-    this.#syncBudget = Number.isFinite(options.syncBudgetPerUpdate)
-      ? Math.max(1, Math.floor(options.syncBudgetPerUpdate as number))
-      : 8;
+    this.#syncBudget =
+      options.syncBudgetPerUpdate !== undefined && Number.isFinite(options.syncBudgetPerUpdate)
+        ? Math.max(1, Math.floor(options.syncBudgetPerUpdate))
+        : DEFAULT_SYNC_BUDGET_PER_UPDATE;
 
     // One TSL node-material path for both backends. Vertex colours carry
     // baked shade/AO/emissive; material colour is the day/night tint.
@@ -134,29 +124,7 @@ export class WorldRenderer {
     this.group.name = 'world-chunks';
     scene.add(this.group);
 
-    const cs = this.#chunkSize;
-    for (let cz = 0; cz * cs < world.sz; cz++) {
-      for (let cy = 0; cy * cs < world.sy; cy++) {
-        for (let cx = 0; cx * cs < world.sx; cx++) {
-          const key = `${cx},${cy},${cz}`;
-          this.#chunks.set(key, {
-            key,
-            cx,
-            cy,
-            cz,
-            opaqueMesh: null,
-            translucentMesh: null,
-            quadsOpaque: 0,
-            quadsTranslucent: 0,
-            dirty: true,
-            version: 0,
-            inFlight: false,
-            currentJobId: 0,
-            meshed: false,
-          });
-        }
-      }
-    }
+    for (const [key, record] of createChunkRecords(world, this.#chunkSize)) this.#chunks.set(key, record);
 
     if (options.useWorkers !== false) this.#spawnPool(options.maxWorkers);
 
@@ -169,25 +137,9 @@ export class WorldRenderer {
   }
 
   get stats(): WorldRendererStats {
-    let dirty = 0;
-    let pending = 0;
-    let meshed = 0;
-    let quadsOpaque = 0;
-    let quadsTranslucent = 0;
-    for (const chunk of this.#chunks.values()) {
-      if (chunk.dirty) dirty++;
-      if (chunk.inFlight) pending++;
-      if (chunk.meshed) meshed++;
-      quadsOpaque += chunk.quadsOpaque;
-      quadsTranslucent += chunk.quadsTranslucent;
-    }
     return {
       chunks: this.#chunks.size,
-      dirtyChunks: dirty,
-      pendingJobs: pending,
-      meshedChunks: meshed,
-      quadsOpaque,
-      quadsTranslucent,
+      ...totalChunkStats(this.#chunks.values()),
       workerCount: this.#pool?.size ?? 0,
       usingWorkers: (this.#pool?.size ?? 0) > 0,
       lastMeshMs: this.#lastMeshMs,
@@ -242,12 +194,12 @@ export class WorldRenderer {
     if (this.#lightingDirty) this.#recomputeLighting();
     if (this.#pool !== null && this.#pool.size > 0) {
       // Watchdog: a hung worker is retired+respawned, pool keeps going.
-      this.#pool.checkWatchdog(performance.now(), 5000);
+      this.#pool.checkWatchdog(performance.now(), WORKER_JOB_TIMEOUT_MS);
       this.#dispatch();
       if (this.#pool !== null && this.#pool.size > 0) return;
     }
     let budget = this.#syncBudget;
-    const deadline = performance.now() + 4; // time budget, min 1 chunk
+    const deadline = performance.now() + SYNC_TIME_BUDGET_MS; // min 1 chunk
     for (const chunk of this.#chunks.values()) {
       if (budget <= 0) break;
       if (!chunk.dirty) continue;
@@ -263,10 +215,7 @@ export class WorldRenderer {
     this.#unsubscribe();
     this.#pool?.dispose();
     this.#pool = null;
-    for (const chunk of this.#chunks.values()) {
-      chunk.opaqueMesh?.geometry.dispose();
-      chunk.translucentMesh?.geometry.dispose();
-    }
+    for (const chunk of this.#chunks.values()) disposeChunkMesh(chunk);
     this.#chunks.clear();
     this.group.removeFromParent();
     this.#opaqueMaterial.dispose();
@@ -297,18 +246,11 @@ export class WorldRenderer {
    */
   #recomputeLighting(): void {
     this.#lightingDirty = false;
-    const prev = this.#lighting;
+    const previous = this.#lighting;
     const next = this.#computeLighting();
     this.#lighting = next;
-    const { sx, sz } = this.#world;
-    const cs = this.#chunkSize;
-    const n = Math.min(prev.block.length, next.block.length);
-    for (let idx = 0; idx < n; idx++) {
-      if (prev.block[idx] === next.block[idx] && prev.sky[idx] === next.sky[idx]) continue;
-      const x = idx % sx;
-      const z = Math.floor(idx / sx) % sz;
-      const y = Math.floor(idx / (sx * sz));
-      const chunk = this.#chunks.get(`${Math.floor(x / cs)},${Math.floor(y / cs)},${Math.floor(z / cs)}`);
+    for (const key of chunkKeysWithChangedLight(previous, next, this.#world, this.#chunkSize)) {
+      const chunk = this.#chunks.get(key);
       if (!chunk) continue;
       chunk.dirty = true;
       if (chunk.inFlight) chunk.version++;
@@ -320,8 +262,8 @@ export class WorldRenderer {
   #spawnPool(maxWorkers: number | undefined): void {
     if (typeof Worker === 'undefined') return;
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
-    const requested = Number.isFinite(maxWorkers) ? Math.floor(maxWorkers as number) : 4;
-    const size = Math.max(1, Math.min(requested, cores - 1, 4));
+    const requested = maxWorkers !== undefined && Number.isFinite(maxWorkers) ? Math.floor(maxWorkers) : MAX_WORKERS;
+    const size = Math.max(1, Math.min(requested, cores - 1, MAX_WORKERS));
     const pool = new MesherPool({
       size,
       callbacks: {
@@ -356,31 +298,15 @@ export class WorldRenderer {
       chunk.inFlight = true;
       chunk.dirty = false;
       chunk.version++;
-      // Transferable snapshot: the whole world is ~92KB at default size,
-      // cheaper than halo extraction and always border-correct.
-      const snapshot = this.#world.data.slice();
-      const blockLight = this.#lighting.block.slice();
-      const skyLight = this.#lighting.sky.slice();
-      const cs = this.#chunkSize;
-      const job: MesherJob = {
+      const { job, transfer } = buildMesherJob({
         jobId: ++this.#jobSeq,
-        key: chunk.key,
-        version: chunk.version,
-        data: snapshot,
-        blockLight,
-        skyLight,
-        sx: this.#world.sx,
-        sy: this.#world.sy,
-        sz: this.#world.sz,
-        originX: chunk.cx * cs,
-        originY: chunk.cy * cs,
-        originZ: chunk.cz * cs,
-        sizeX: cs,
-        sizeY: cs,
-        sizeZ: cs,
-      };
+        chunk,
+        chunkSize: this.#chunkSize,
+        world: this.#world,
+        lighting: this.#lighting,
+      });
       chunk.currentJobId = job.jobId;
-      if (!this.#pool.dispatch(job, [snapshot.buffer, blockLight.buffer, skyLight.buffer])) {
+      if (!this.#pool.dispatch(job, transfer)) {
         // Post failed; that worker was retired+respawned by the pool.
         this.#requeue(job);
       }
@@ -417,13 +343,13 @@ export class WorldRenderer {
       chunk.dirty = true;
       return;
     }
-    this.#installMesh(chunk, { opaque: result.opaque, translucent: result.translucent });
+    this.#install(chunk, { opaque: result.opaque, translucent: result.translucent });
   }
 
   // ---------------------------------------------------------------- sync
 
   #meshSync(chunk: ChunkRecord): void {
-    const cs = this.#chunkSize;
+    const chunkSize = this.#chunkSize;
     const t0 = performance.now();
     let mesh: ChunkMesh;
     try {
@@ -432,12 +358,12 @@ export class WorldRenderer {
         sx: this.#world.sx,
         sy: this.#world.sy,
         sz: this.#world.sz,
-        originX: chunk.cx * cs,
-        originY: chunk.cy * cs,
-        originZ: chunk.cz * cs,
-        sizeX: cs,
-        sizeY: cs,
-        sizeZ: cs,
+        originX: chunk.cx * chunkSize,
+        originY: chunk.cy * chunkSize,
+        originZ: chunk.cz * chunkSize,
+        sizeX: chunkSize,
+        sizeY: chunkSize,
+        sizeZ: chunkSize,
         table: this.#table,
         blockLight: this.#lighting.block,
         skyLight: this.#lighting.sky,
@@ -449,58 +375,18 @@ export class WorldRenderer {
     this.#lastMeshMs = performance.now() - t0;
     chunk.dirty = false;
     chunk.version++;
-    this.#installMesh(chunk, mesh);
+    this.#install(chunk, mesh);
   }
 
-  // -------------------------------------------------------------- meshes
-
-  #installMesh(chunk: ChunkRecord, mesh: ChunkMesh): void {
-    chunk.meshed = true;
-    chunk.quadsOpaque = mesh.opaque.quadCount;
-    chunk.quadsTranslucent = mesh.translucent.quadCount;
-    chunk.opaqueMesh = this.#swapMesh(chunk, chunk.opaqueMesh, mesh.opaque, this.#opaqueMaterial, 0);
-    chunk.translucentMesh = this.#swapMesh(
+  #install(chunk: ChunkRecord, mesh: ChunkMesh): void {
+    const chunkSize = this.#chunkSize;
+    installChunkMesh(
       chunk,
-      chunk.translucentMesh,
-      mesh.translucent,
-      this.#translucentMaterial,
-      1,
+      this.group,
+      mesh,
+      { opaque: this.#opaqueMaterial, translucent: this.#translucentMaterial },
+      { x: chunk.cx * chunkSize, y: chunk.cy * chunkSize, z: chunk.cz * chunkSize },
     );
-  }
-
-  #swapMesh(
-    chunk: ChunkRecord,
-    existing: ChunkMeshObject | null,
-    buffers: MeshBuffers,
-    material: THREE.MeshBasicNodeMaterial,
-    renderOrder: number,
-  ): ChunkMeshObject | null {
-    if (buffers.quadCount === 0) {
-      if (existing) {
-        existing.removeFromParent();
-        existing.geometry.dispose();
-      }
-      return null;
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(buffers.positions, 3));
-    geometry.setAttribute('uv', new THREE.BufferAttribute(buffers.uvs, 2));
-    geometry.setAttribute('color', new THREE.BufferAttribute(buffers.colors, 3));
-    geometry.setIndex(new THREE.BufferAttribute(buffers.indices, 1));
-    geometry.computeBoundingSphere();
-    if (existing) {
-      existing.geometry.dispose();
-      existing.geometry = geometry;
-      return existing;
-    }
-    const cs = this.#chunkSize;
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(chunk.cx * cs, chunk.cy * cs, chunk.cz * cs);
-    mesh.renderOrder = renderOrder;
-    mesh.matrixAutoUpdate = false;
-    mesh.updateMatrix();
-    this.group.add(mesh);
-    return mesh;
   }
 
   // --------------------------------------------------------------- dirty
@@ -511,27 +397,12 @@ export class WorldRenderer {
    * diagonally-adjacent chunks at edges/corners.
    */
   #markDirtyAround(x: number, y: number, z: number): void {
-    const cs = this.#chunkSize;
-    const axisOffsets = (v: number): number[] => {
-      const local = ((v % cs) + cs) % cs;
-      const offsets = [0];
-      if (local === 0) offsets.push(-1);
-      if (local === cs - 1) offsets.push(1);
-      return offsets;
-    };
-    const cx = Math.floor(x / cs);
-    const cy = Math.floor(y / cs);
-    const cz = Math.floor(z / cs);
-    for (const dx of axisOffsets(x)) {
-      for (const dy of axisOffsets(y)) {
-        for (const dz of axisOffsets(z)) {
-          const chunk = this.#chunks.get(`${cx + dx},${cy + dy},${cz + dz}`);
-          if (!chunk) continue;
-          chunk.dirty = true;
-          // Invalidate any in-flight result for this chunk.
-          if (chunk.inFlight) chunk.version++;
-        }
-      }
+    for (const key of chunkKeysAroundVoxel(x, y, z, this.#chunkSize)) {
+      const chunk = this.#chunks.get(key);
+      if (!chunk) continue;
+      chunk.dirty = true;
+      // Invalidate any in-flight result for this chunk.
+      if (chunk.inFlight) chunk.version++;
     }
   }
 }
