@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_SETTINGS } from '../src/application/ports';
 import { RECIPES } from '../src/config/items';
-import { encodeSave, snapshotFromWorld } from '../src/domain/save';
+import { decodeSave, encodeSave, snapshotFromWorld } from '../src/domain/save';
 import { World } from '../src/domain/world';
 import { canCraftRecipe, compassLabel, countInInventory, recipeStatus } from '../src/presentation/react/crafting';
 import { createShellDeps } from '../src/presentation/react/deps';
@@ -171,13 +171,13 @@ describe('crafting helpers', () => {
     expect(countInInventory(inventory, 'diamond')).toBe(0);
   });
 
-  it('canCraft respects inputs in survival and bypasses in creative', () => {
+  it('canCraft respects inputs in survival; creative uses the palette, not crafting', () => {
     expect(planks).toBeDefined();
     expect(pickaxe).toBeDefined();
     if (!planks || !pickaxe) return;
     expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 1 }], 'survival')).toBe(true);
     expect(canCraftRecipe(planks, [], 'survival')).toBe(false);
-    expect(canCraftRecipe(planks, [], 'creative')).toBe(true);
+    expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 9 }], 'creative')).toBe(false);
     // Full inventory: output has nowhere to go -> disabled, not fail-on-click.
     expect(canCraftRecipe(planks, [{ itemId: 'block:log', count: 2 }], 'survival')).toBe(false);
     expect(
@@ -200,11 +200,18 @@ describe('crafting helpers', () => {
     expect(status.ingredients).toContainEqual(expect.objectContaining({ itemId: 'stick', have: 0, need: 2 }));
   });
 
-  it('compass labels wrap', () => {
+  it('compass labels match facing (-sin yaw, -cos yaw) and the minimap arrow', () => {
+    // North = -Z, east = +X. Minimap arrow rotates by -yaw (canvas
+    // clockwise-positive), so yaw -PI/2 points the arrow right = east.
     expect(compassLabel(0)).toBe('N');
+    expect(compassLabel(-Math.PI / 4)).toBe('NE');
+    expect(compassLabel(-Math.PI / 2)).toBe('E');
+    expect(compassLabel(-Math.PI)).toBe('S');
     expect(compassLabel(Math.PI)).toBe('S');
-    expect(compassLabel(-Math.PI / 2)).toBe('W');
+    expect(compassLabel(Math.PI / 2)).toBe('W');
+    expect(compassLabel(Math.PI / 4)).toBe('NW');
     expect(compassLabel(Math.PI * 4)).toBe('N');
+    expect(compassLabel(-Math.PI * 4)).toBe('N');
   });
 });
 
@@ -249,10 +256,15 @@ describe('worlds repository + export/import', () => {
     expect(repo2.listWorlds().map((w) => w.id)).toEqual(['w3']);
 
     const code = await repo2.exportWorld(meta);
+    expect(code.startsWith('VOXEL1.')).toBe(true); // canonical format
     const imported = await repo2.importWorld(code, 20);
     expect(imported?.id).not.toBe('w3');
     expect(imported?.name).toContain('imported');
-    expect(await worldStore.load(imported?.id ?? '')).toBe(saveData);
+    // Stored snapshot is re-encoded under the final meta (ids agree).
+    const stored = decodeSave((await worldStore.load(imported?.id ?? '')) ?? '');
+    expect(stored?.meta.id).toBe(imported?.id);
+    expect(stored?.meta.name).toContain('imported');
+    expect(stored?.dataRle).toBe(decodeSave(saveData)?.dataRle);
     // Corrupt save payload inside an otherwise valid export is rejected.
     expect(await repo2.importWorld(encodeWorldExport(meta, 'blocks!'))).toBeNull();
 
@@ -322,7 +334,7 @@ describe('stub game factory', () => {
     game.resume();
     game.toggleFly();
     expect(game.hud.flying).toBe(true);
-    await game.saveNow();
+    expect(await game.saveNow()).toBe(true);
     game.dispose();
     game.dispose(); // idempotent
   });

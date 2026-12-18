@@ -23,7 +23,12 @@ import { SALT, Lattice3, fbm2, hash2, hash3, noise2, saltedSeed } from './hash';
  * produces identical bytes; bump GEN_VERSION if output ever changes.
  */
 
-export const GEN_VERSION = 1;
+export const GEN_VERSION = 2; // v2: diamond floor guarantee + flat starter grove/ores
+
+/** Guaranteed minimum diamond-ore blocks for a footprint (progression floor). */
+export function minimumDiamondOre(sizeX: number, sizeZ: number): number {
+  return Math.max(6, Math.ceil((sizeX * sizeZ) / 384));
+}
 export const DEFAULT_WATER_LEVEL = 11;
 
 export type TerrainPreset = 'normal' | 'flat' | 'island' | 'mountains';
@@ -147,10 +152,10 @@ export class TerrainGenerator implements IWorldGenerator {
     };
 
     this.#fillColumns(dims, heights, biomes, set);
-    if (this.preset !== 'flat') {
-      this.#carveCaves(dims, heights, get, set);
-      this.#placeOres(dims, get, set);
-    }
+    if (this.preset !== 'flat') this.#carveCaves(dims, heights, get, set);
+    // Ores run for flat too: a flat survival world with no coal/iron/diamond
+    // underground is a progression soft-lock, however clean the plot looks.
+    this.#placeOres(dims, get, set);
     this.#fillWater(dims, heights, set);
     if (this.preset !== 'flat') {
       this.#decorate(dims, heights, biomes, get, set);
@@ -168,7 +173,10 @@ export class TerrainGenerator implements IWorldGenerator {
           }
         }
       }
+    } else {
+      this.#flatStarterGrove(dims, heights, get, set);
     }
+    this.#guaranteeDiamonds(dims, get, set);
 
     // Flush: reconcile every voxel (air included) so regen clears stale
     // blocks. When the sink is also a source, unchanged voxels are skipped
@@ -370,6 +378,100 @@ export class TerrainGenerator implements IWorldGenerator {
               }
             }
           }
+        }
+      }
+    }
+  }
+
+  /**
+   * Diamond progression floor. Natural veins are Poisson-ish: ~25% of
+   * 48x48 worlds rolled zero diamond ore, making the diamond tier
+   * unreachable through no fault of the player. Top up deterministically
+   * (own RNG stream, stone-only, same y<=6 depth band) to
+   * minimumDiamondOre(); worlds already above the floor are untouched.
+   */
+  #guaranteeDiamonds(
+    dims: Dims,
+    get: (x: number, y: number, z: number) => number,
+    set: (x: number, y: number, z: number, id: number) => void,
+  ): void {
+    const minimum = minimumDiamondOre(dims.sx, dims.sz);
+    let count = 0;
+    for (let y = 1; y <= 6; y++)
+      for (let z = 0; z < dims.sz; z++)
+        for (let x = 0; x < dims.sx; x++) if (get(x, y, z) === BLOCK.diamondOre) count++;
+    if (count >= minimum) return;
+    const rng = new Rng(this.seed).stream('diamond-guarantee');
+    const cluster = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 0, 1],
+      [0, 1, 0],
+    ] as const;
+    for (let attempt = 0; attempt < 600 && count < minimum; attempt++) {
+      const x = rng.int(1, Math.max(1, dims.sx - 3));
+      const z = rng.int(1, Math.max(1, dims.sz - 3));
+      const y = rng.int(2, 5);
+      for (const [dx, dy, dz] of cluster) {
+        if (count >= minimum) break;
+        if (get(x + dx, y + dy, z + dz) === BLOCK.stone) {
+          set(x + dx, y + dy, z + dz, BLOCK.diamondOre);
+          count++;
+        }
+      }
+    }
+    // Deterministic fallback scan: the guarantee is absolute wherever
+    // deep stone exists (all shipped presets/sizes), never best-effort.
+    for (let y = 2; y <= 6 && count < minimum; y++) {
+      for (let z = 0; z < dims.sz && count < minimum; z++) {
+        for (let x = 0; x < dims.sx && count < minimum; x++) {
+          if (get(x, y, z) === BLOCK.stone) {
+            set(x, y, z, BLOCK.diamondOre);
+            count++;
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Flat-preset starter resources. Flat used to be grass/dirt/stone only:
+   * no wood (no planks/sticks/tools), no leaves (no apples), no ores — a
+   * survival soft-lock. A small deterministic grove away from spawn plus
+   * sparse flowers keeps the plot readable while making wood/food/tool
+   * progression possible; underground ores + the diamond floor do the rest.
+   * Passive mobs already spawn on flat grass for meat/eggs.
+   */
+  #flatStarterGrove(
+    dims: Dims,
+    heights: Int16Array,
+    get: (x: number, y: number, z: number) => number,
+    set: (x: number, y: number, z: number, id: number) => void,
+  ): void {
+    const cx = Math.floor(dims.sx / 2);
+    const cz = Math.floor(dims.sz / 2);
+    const offsets = [
+      [-10, -8],
+      [-7, -11],
+      [9, -9],
+      [11, 7],
+      [-11, 9],
+      [8, 11],
+    ] as const;
+    for (const [dx, dz] of offsets) {
+      const x = cx + dx;
+      const z = cz + dz;
+      if (x < 3 || z < 3 || x >= dims.sx - 3 || z >= dims.sz - 3) continue;
+      const h = heights[z * dims.sx + x] ?? this.waterLevel + 1;
+      this.#tree(x, h, z, false, dims, get, set);
+    }
+    const decorSeed = saltedSeed(this.seed, SALT.decor);
+    for (let x = 1; x < dims.sx - 1; x++) {
+      for (let z = 1; z < dims.sz - 1; z++) {
+        if (Math.abs(x - cx) <= 2 && Math.abs(z - cz) <= 2) continue; // spawn clearing
+        const h = heights[z * dims.sx + x] ?? this.waterLevel + 1;
+        if (get(x, h, z) === BLOCK.grass && get(x, h + 1, z) === AIR && hash2(x, z, decorSeed) < 0.012) {
+          set(x, h + 1, z, BLOCK.flower);
         }
       }
     }

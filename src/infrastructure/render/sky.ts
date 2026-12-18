@@ -134,7 +134,9 @@ export class Sky {
   readonly #tmpScale = new THREE.Vector3();
   #disposed = false;
   #prevFog: THREE.Scene['fog'] = null;
-  #lastElevation = Number.NaN;
+  // -Infinity, not NaN: `Math.abs(elevation - NaN) > eps` is always false,
+  // which would leave the dome vertex colours at their zero (black) init.
+  #lastElevation = Number.NEGATIVE_INFINITY;
 
   constructor(scene?: THREE.Scene, options: SkyOptions = {}) {
     this.#radius = options.radius ?? 220;

@@ -12,12 +12,22 @@ import type { InputState } from './input-state';
  *    honoured while pointer-locked, or in drag-look fallback mode (below).
  *  - LMB hold -> setBreakHeld, RMB hold -> setPlaceHeld (button-specific
  *    release; the game owns repeat cadence). Context menu prevented.
- *  - KeyF -> onToggleFly, KeyE -> onInventory, Escape -> onPause.
- *  - Pointer lock: clicking the layer while unlocked requests lock and does
- *    not fire an action. The request promise is always caught (B05) — a
- *    rejection (Esc cooldown, unsupported) never becomes an unhandled
- *    rejection; instead the adapter enters drag-look fallback: hold a mouse
- *    button and drag past a small threshold to look around.
+ *  - KeyF -> onToggleFly, KeyE -> onInventory. Escape is NOT handled here:
+ *    the shell owns overlay keys (Escape/E/digits toggle overlays), and a
+ *    second Escape handler here double-fired with the shell's — the shell
+ *    saw the just-opened pause overlay and closed it in the same keydown.
+ *    Pointer-lock exit (below) still fires onPause.
+ *  - Pointer lock: clicking the layer while unlocked requests lock. A
+ *    left-click capture does not fire break (it is the focus gesture), but
+ *    a right-click is unambiguous place intent, so it places immediately
+ *    as well as requesting lock — previously the first RMB did nothing and
+ *    placing looked broken until a second click. The request promise is
+ *    always caught (B05) — a rejection (Esc cooldown, unsupported) never
+ *    becomes an unhandled rejection; instead the adapter enters drag-look
+ *    fallback: hold a mouse button and drag past a small threshold to look
+ *    around. Browsers that fail lock silently (no promise, no lock event)
+ *    are detected too: a request still unlocked after 500ms on the next
+ *    mousedown engages the same fallback.
  *  - Mouse look only while pointer-locked (movementX/Y), or via drag-look
  *    fallback. Sensitivity + invertY come from the settings getter.
  *  - Stuck-input reset (B08): window blur, pagehide, tab hidden, and
@@ -75,7 +85,7 @@ export interface DesktopDocument extends DesktopEventTarget {
 export interface DesktopControlsOptions {
   /** Live settings getter; read per event so changes apply immediately. */
   readonly settings?: () => DesktopSettings;
-  /** Pause request (Escape while unlocked, or pointer-lock exit). Must be idempotent. */
+  /** Pause request (pointer-lock exit only; shell owns Escape). Must be idempotent. */
   readonly onPause?: () => void;
   readonly onToggleFly?: () => void;
   readonly onInventory?: () => void;
@@ -85,6 +95,8 @@ export interface DesktopControlsOptions {
   readonly window?: DesktopEventTarget;
   /** Allow drag-look when pointer lock is unavailable/rejected. Default true. */
   readonly dragLookFallback?: boolean;
+  /** Clock in ms for silent lock-failure detection. Default: performance.now. */
+  readonly now?: () => number;
 }
 
 const WHEEL_STEP_PX = 40; // Firefox line-mode notch = 3 lines x 16px = 48
@@ -111,6 +123,8 @@ export class DesktopControls {
   #wheelAcc = 0;
   /** True after a lock request failed; enables drag-look + unlocked wheel. */
   #lockFailed = false;
+  /** When the outstanding lock request was made, for silent-failure detection. */
+  #lockPendingSince: number | null = null;
   #wasLocked = false;
   #drag: { button: number; startX: number; startY: number; lastX: number; lastY: number; active: boolean } | null =
     null;
@@ -151,6 +165,7 @@ export class DesktopControls {
    * Listeners stay attached. Idempotent.
    */
   reset(): void {
+    this.#lockPendingSince = null;
     this.#keys.clear();
     this.#wheelAcc = 0;
     this.#drag = null;
@@ -210,7 +225,12 @@ export class DesktopControls {
     this.#actions.setPlaceHeld(held, 'desktop');
   }
 
+  #now(): number {
+    return this.#options.now?.() ?? performance.now();
+  }
+
   #requestLock(): void {
+    this.#lockPendingSince = this.#now();
     try {
       const result = this.#layer.requestPointerLock();
       if (result !== undefined && typeof result.catch === 'function') {
@@ -218,16 +238,24 @@ export class DesktopControls {
         // drag-look instead of surfacing a fatal unhandled rejection (B05).
         result.catch(() => {
           this.#lockFailed = true;
+          this.#lockPendingSince = null;
         });
       }
     } catch {
       this.#lockFailed = true;
+      this.#lockPendingSince = null;
     }
   }
 
   #onMouseDown = (e: DesktopEventLike): void => {
     const button = e.button ?? 0;
     if (!this.#locked()) {
+      // Silent lock failure (no promise rejection, never locked): after a
+      // grace period, treat as failed so clicks act via drag-look fallback
+      // instead of being swallowed as capture clicks forever.
+      if (this.#lockPendingSince !== null && this.#now() - this.#lockPendingSince > 500) {
+        this.#lockFailed = true;
+      }
       const wasLockFailed = this.#lockFailed;
       this.#requestLock();
       if (this.#options.dragLookFallback !== false) {
@@ -235,10 +263,12 @@ export class DesktopControls {
         const y = e.clientY ?? 0;
         this.#drag = { button, startX: x, startY: y, lastX: x, lastY: y, active: false };
       }
-      // In drag-look fallback (lock already rejected once), holding the
-      // button breaks/places until a drag turns it into look. The first
-      // capture click still never fires an action.
-      if (wasLockFailed) {
+      // In drag-look fallback (lock already failed), holding the button
+      // breaks/places until a drag turns it into look. A right-click
+      // capture places immediately too: RMB is never the focus gesture,
+      // and swallowing it made placing look broken. LMB capture still
+      // never breaks (clicking to focus must not mine the crosshair block).
+      if (wasLockFailed || button === 2) {
         if (button === 0) this.#setBreakHeld(true);
         else if (button === 2) this.#setPlaceHeld(true);
       }
@@ -303,7 +333,7 @@ export class DesktopControls {
   #onKeyDown = (e: DesktopEventLike): void => {
     const code = e.code ?? '';
     // Keys belong to overlay controls (sliders/buttons/inputs) when focused
-    // there; only Escape still reaches the game. Prevents Space/arrows being
+    // there; Escape is shell-owned and ignored here. Prevents Space/arrows being
     // stolen from settings UI while an overlay is open.
     if (code !== 'Escape' && isFormControlTarget(e.target)) return;
     if (PREVENT_DEFAULT_CODES.has(code)) e.preventDefault();
@@ -318,9 +348,8 @@ export class DesktopControls {
       this.#options.onToggleFly?.();
     } else if (code === 'KeyE') {
       this.#options.onInventory?.();
-    } else if (code === 'Escape' && !this.#locked()) {
-      this.#options.onPause?.();
     }
+    // Escape: shell-owned (see header); lock exit fires onPause instead.
   };
 
   #onKeyUp = (e: DesktopEventLike): void => {
@@ -358,6 +387,7 @@ export class DesktopControls {
     const locked = this.#locked();
     if (locked) {
       this.#lockFailed = false;
+      this.#lockPendingSince = null;
       this.#drag = null;
     } else if (this.#wasLocked) {
       // Esc / lock loss is the user's "stop" gesture: full reset + pause.

@@ -41,3 +41,31 @@ coordinator predictions remain far too pessimistic across classes, not just
 parallel work. Future predictions should use the kanban `predict` action.
 Kanban `mc-mobile-kanban` actions confirmed available; statuses synced at
 this milestone (workstreams done, integration done).
+
+## Wave 2 summary (2026-12-18, from kanban tasks)
+
+Predicted vs actual minutes per workstream. Actuals are estimates from
+kanban task records; workstreams ran largely in parallel, so wall-clock
+for the wave is far less than the sum of actuals, and individual actuals
+overlap. Predictions were raw (pre-model-adjustment) and again ran high
+for parallel-agent work, consistent with the earlier posterior.
+
+| Workstream                    | Predicted min | Actual min (est.) |     Ratio |
+| ----------------------------- | ------------: | ----------------: | --------: |
+| Plan                          |            31 |                12 |      0.39 |
+| Place-block fixes             |            65 |               ~40 |     ~0.62 |
+| Inventory overhaul            |            90 |                34 |      0.38 |
+| Vanilla catalogue             |            51 |                 3 |      0.06 |
+| Diagnostic logging + analyzer |            77 |                12 |      0.16 |
+| Media capture                 |            74 |                57 |      0.77 |
+| Residuals (combined)          |           108 |               ~39 |     ~0.36 |
+| Fullscreen                    |            25 |                13 |      0.52 |
+| 1,000 ideas → top 100         |            68 |                 4 |      0.06 |
+| **Total**                     |       **589** |          **~214** | **~0.36** |
+
+Notes: catalogue/ideas work (research/writing, highly parallelizable)
+came in at ~0.06 of prediction; media capture (serial, headless
+software rendering, review loops) was closest to prediction at 0.77.
+Improvement: apply the kanban model multiplier (~x0.285 overall at last
+reconcile) to raw predictions, with a wider interval / higher multiplier
+for serial capture-and-review work.

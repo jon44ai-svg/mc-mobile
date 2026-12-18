@@ -4,10 +4,14 @@ import { BLOCKS, type ToolKind } from './blocks';
  * Item registry: blocks-as-items plus non-block items (tools, food, materials).
  * Data-driven so crafting/inventory/HUD never hard-code item behaviour.
  */
+/** Creative-palette grouping; derived from the def, never hand-listed per item. */
+export type ItemCategory = 'blocks' | 'tools' | 'food' | 'materials';
+
 export interface ItemDef {
   readonly id: string;
   readonly name: string;
   readonly ui: string;
+  readonly category: ItemCategory;
   /** Block id placed when used, if this item is a block. */
   readonly blockId: number | null;
   readonly tool: ToolKind;
@@ -23,16 +27,20 @@ export interface ItemDef {
 }
 
 function item(partial: Partial<ItemDef> & Pick<ItemDef, 'id' | 'name' | 'ui'>): ItemDef {
-  return Object.freeze({
+  const def = {
     blockId: null,
-    tool: 'none',
+    tool: 'none' as ToolKind,
     tier: 0,
     speed: 1,
     durability: Infinity,
     food: 0,
     stack: 64,
     ...partial,
-  });
+  };
+  const category: ItemCategory =
+    partial.category ??
+    (def.blockId !== null ? 'blocks' : def.tool !== 'none' ? 'tools' : def.food > 0 ? 'food' : 'materials');
+  return Object.freeze({ ...def, category });
 }
 
 const blockItems: Record<string, ItemDef> = {};

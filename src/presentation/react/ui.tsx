@@ -4,24 +4,49 @@ import { useEffect, type ReactNode } from 'react';
 import { itemDef } from '../../config/items';
 import type { ItemStack } from '../../domain/inventory';
 import { useShell } from './deps';
+import { durabilityFraction, stackName } from './inventory-model';
 import { dismissToast, pruneToasts, setFatal } from './stores';
 
-/** Item icon: procedural UI color swatch + label + count (no image assets). */
-export function ItemIcon({ stack, showCount = true }: { stack: ItemStack | null; showCount?: boolean }): ReactNode {
+/**
+ * Item icon: procedural UI color swatch + label + count (no image assets).
+ * Count 1 is hidden (Minecraft convention); count 0 is shown explicitly and
+ * dimmed so an exhausted hotbar shortcut never looks stocked. Damaged
+ * tools get a durability bar (green -> red).
+ */
+export function ItemIcon({
+  stack,
+  showCount = true,
+  showLabel = true,
+}: {
+  stack: ItemStack | null;
+  showCount?: boolean;
+  showLabel?: boolean;
+}): ReactNode {
   if (!stack) return <span className="item-icon item-icon--empty" aria-hidden="true" />;
   const def = itemDef(stack.itemId);
+  const fraction = durabilityFraction(stack);
   return (
-    <span className="item-icon" aria-hidden="true">
+    <span className={`item-icon${stack.count <= 0 ? ' item-icon--zero' : ''}`} aria-hidden="true">
       <span className="item-icon__swatch" style={{ background: def?.ui ?? '#888888' }} />
-      <span className="item-icon__label">{def?.name ?? stack.itemId}</span>
-      {showCount && stack.count > 1 ? <span className="item-icon__count">{stack.count}</span> : null}
+      {showLabel ? <span className="item-icon__label">{def?.name ?? stack.itemId}</span> : null}
+      {showCount && stack.count !== 1 ? <span className="item-icon__count">{Math.max(0, stack.count)}</span> : null}
+      {fraction !== null ? (
+        <span className="item-icon__durability">
+          <span
+            className="item-icon__durability-fill"
+            style={{
+              width: `${Math.round(fraction * 100)}%`,
+              background: fraction > 0.5 ? '#7ee787' : fraction > 0.25 ? '#ffd94d' : '#ff6b5e',
+            }}
+          />
+        </span>
+      ) : null}
     </span>
   );
 }
 
 export function itemName(stack: ItemStack | null): string {
-  if (!stack) return 'Empty slot';
-  return itemDef(stack.itemId)?.name ?? stack.itemId;
+  return stackName(stack);
 }
 
 /** Toast viewport: aria-live announcements, dismissible, auto-expiring. */

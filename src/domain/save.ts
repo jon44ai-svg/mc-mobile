@@ -1,7 +1,7 @@
-import type { Settings, WorldMeta, WorldPreset } from '../application/ports';
+import { sanitizeSettings, type Settings, type WorldMeta, type WorldPreset } from '../application/ports';
 import { isKnownBlockId } from '../config/blocks';
 import { itemDef } from '../config/items';
-import type { GameMode } from './contracts';
+import type { GameMode, IWorldStore } from './contracts';
 import { Inventory, type ItemStack } from './inventory';
 import type { World } from './world';
 
@@ -29,6 +29,13 @@ import type { World } from './world';
 
 export const SAVE_VERSION = 1;
 export const EXPORT_PREFIX = 'VOXEL1.';
+/**
+ * Hard cap on stored/imported save text. A 96x96 export code is ~85k
+ * chars, so 1M is >10x headroom while bounding parse/RLE work from a
+ * hostile or accidental paste.
+ */
+export const MAX_SAVE_CHARS = 1_000_000;
+const MAX_EDITS = 96 * 96 * 40; // one edit per voxel of the largest world
 
 export interface SavePlayer {
   readonly pos: { readonly x: number; readonly y: number; readonly z: number };
@@ -46,6 +53,13 @@ export interface SaveSnapshot {
   readonly inventory: readonly (ItemStack | null)[];
   readonly health: number;
   readonly hunger: number;
+  /**
+   * Death state at save time. Absent in pre-2026-12-18 saves, where
+   * health <= 0 implies it (see restoredDeadState). Persisting it means
+   * death -> quit/reload restores the death screen instead of a
+   * zero-health-but-alive player.
+   */
+  readonly dead?: boolean;
   /** Day fraction in [0, 1). */
   readonly timeOfDay: number;
   /** Optional device/world settings captured with the save. */
@@ -70,6 +84,7 @@ export interface SnapshotInput {
   readonly inventory: readonly (ItemStack | null)[];
   readonly health: number;
   readonly hunger: number;
+  readonly dead?: boolean;
   readonly timeOfDay: number;
   readonly settings?: Settings;
   readonly objectives?: unknown;
@@ -179,8 +194,20 @@ export function decodeRle(text: string, expectedLength?: number): Uint8Array | n
 
 // --- snapshot build / apply --------------------------------------------------
 
-function checksumOf(snapshot: Omit<SaveSnapshot, 'checksum'>): string {
-  const text = JSON.stringify([
+function fnv1a(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Checksum over every payload field, settings/objectives/savedAt included
+ * (they used to be tamper-invisible). `legacy` reproduces the pre-2026-12-18
+ * field list so saves written before the widening still verify; they are
+ * re-encoded with the full checksum on next save.
+ */
+function checksumOf(snapshot: Omit<SaveSnapshot, 'checksum'>, legacy = false): string {
+  const fields: unknown[] = [
     snapshot.version,
     snapshot.meta,
     snapshot.player,
@@ -192,10 +219,18 @@ function checksumOf(snapshot: Omit<SaveSnapshot, 'checksum'>): string {
     snapshot.timeOfDay,
     snapshot.edits ?? null,
     snapshot.dataRle ?? null,
-  ]);
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(16).padStart(8, '0');
+    // Only appended when present so checksums of saves written before
+    // `dead` existed still verify byte-for-byte.
+    ...(snapshot.dead !== undefined ? [snapshot.dead] : []),
+  ];
+  if (!legacy) fields.push(snapshot.settings ?? null, snapshot.objectives ?? null, snapshot.savedAt ?? null);
+  let text: string;
+  try {
+    text = JSON.stringify(fields);
+  } catch {
+    text = 'unserializable-payload';
+  }
+  return fnv1a(text);
 }
 
 function withChecksum(snapshot: Omit<SaveSnapshot, 'checksum'>): SaveSnapshot {
@@ -224,6 +259,7 @@ export function snapshotFromWorld(world: World, input: SnapshotInput): SaveSnaps
     inventory: input.inventory.map((s) => (s ? { ...s } : null)),
     health: input.health,
     hunger: input.hunger,
+    ...(input.dead !== undefined ? { dead: input.dead } : {}),
     timeOfDay: input.timeOfDay,
     ...(input.settings ? { settings: input.settings } : {}),
     ...(input.objectives !== undefined ? { objectives: input.objectives } : {}),
@@ -260,6 +296,16 @@ export function applySaveToWorld(world: World, snapshot: SaveSnapshot): boolean 
   return false;
 }
 
+/**
+ * Whether loading `snapshot` should restore the death state. Explicit
+ * `dead` wins; legacy saves without it infer death from health <= 0.
+ * Creative never dies, so a creative save never restores dead.
+ */
+export function restoredDeadState(snapshot: SaveSnapshot, mode: GameMode): boolean {
+  if (mode !== 'survival') return false;
+  return snapshot.dead ?? snapshot.health <= 0;
+}
+
 // --- encode / decode ---------------------------------------------------------
 
 /** Serialise a snapshot to the stored JSON string (checksum refreshed). */
@@ -270,6 +316,7 @@ export function encodeSave(snapshot: SaveSnapshot): string {
 
 /** Parse + validate a stored save. Corruption yields null, never a throw. */
 export function decodeSave(text: string): SaveSnapshot | null {
+  if (text.length > MAX_SAVE_CHARS) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -288,7 +335,7 @@ export function exportCode(snapshot: SaveSnapshot): string {
 /** Parse a world code (whitespace-tolerant). Null on any corruption. */
 export function importCode(code: string): SaveSnapshot | null {
   const clean = code.replace(/\s+/g, '');
-  if (!clean.startsWith(EXPORT_PREFIX)) return null;
+  if (clean.length > MAX_SAVE_CHARS || !clean.startsWith(EXPORT_PREFIX)) return null;
   const bytes = base64UrlToBytes(clean.slice(EXPORT_PREFIX.length));
   if (!bytes) return null;
   let text: string;
@@ -298,6 +345,117 @@ export function importCode(code: string): SaveSnapshot | null {
     return null;
   }
   return decodeSave(text);
+}
+
+// --- classification + quarantine --------------------------------------------
+
+/**
+ * Why a present-but-unloadable save cannot be used. Distinguishing these
+ * from "absent" is the whole point: absent means "generate fresh", while
+ * invalid means "quarantine and ask the user" — never silently overwrite.
+ */
+export type SaveInvalidReason = 'corrupt' | 'newer-version' | 'size-mismatch' | 'id-mismatch' | 'too-large';
+
+export type SaveClassification =
+  | { readonly status: 'absent' }
+  | { readonly status: 'ok'; readonly snapshot: SaveSnapshot }
+  | { readonly status: 'invalid'; readonly reason: SaveInvalidReason; readonly detail: string };
+
+export interface SaveExpectation {
+  readonly id?: string;
+  readonly size?: number;
+  /** World height for voxel-count checks (CONFIG.world.sizeY = 40). */
+  readonly sizeY?: number;
+}
+
+/** Classify stored save text against the world it claims to belong to. */
+export function classifySave(text: string | null | undefined, expected: SaveExpectation = {}): SaveClassification {
+  if (text === null || text === undefined) return { status: 'absent' };
+  if (text.length > MAX_SAVE_CHARS) {
+    return { status: 'invalid', reason: 'too-large', detail: `save is ${text.length} chars (cap ${MAX_SAVE_CHARS})` };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { status: 'invalid', reason: 'corrupt', detail: 'save is not valid JSON' };
+  }
+  if (isRecord(parsed) && typeof parsed['version'] === 'number' && parsed['version'] > SAVE_VERSION) {
+    return {
+      status: 'invalid',
+      reason: 'newer-version',
+      detail: `save version ${parsed['version']} is newer than supported version ${SAVE_VERSION}`,
+    };
+  }
+  const snapshot = decodeSave(text);
+  if (!snapshot) return { status: 'invalid', reason: 'corrupt', detail: 'save failed validation/checksum' };
+  if (expected.id !== undefined && snapshot.meta.id !== expected.id) {
+    return {
+      status: 'invalid',
+      reason: 'id-mismatch',
+      detail: `save belongs to world ${snapshot.meta.id}, not ${expected.id}`,
+    };
+  }
+  if (expected.size !== undefined && snapshot.meta.size !== expected.size) {
+    return {
+      status: 'invalid',
+      reason: 'size-mismatch',
+      detail: `save is for a ${snapshot.meta.size}x${snapshot.meta.size} world, not ${expected.size}x${expected.size}`,
+    };
+  }
+  if (expected.sizeY !== undefined) {
+    const voxels = snapshot.meta.size * snapshot.meta.size * expected.sizeY;
+    if (snapshot.dataRle !== undefined && decodeRle(snapshot.dataRle, voxels) === null) {
+      return {
+        status: 'invalid',
+        reason: 'size-mismatch',
+        detail: `voxel data does not match ${snapshot.meta.size}x${expected.sizeY}x${snapshot.meta.size}`,
+      };
+    }
+    if (snapshot.edits?.some(([index]) => index >= voxels)) {
+      return { status: 'invalid', reason: 'size-mismatch', detail: 'edit index outside the world' };
+    }
+  }
+  return { status: 'ok', snapshot };
+}
+
+/** Store key holding the quarantined copy of a world's unloadable save. */
+export function quarantineKey(worldId: string): string {
+  return `${worldId}:quarantine`;
+}
+
+/**
+ * Copy an unloadable save to its quarantine key. The original is left
+ * untouched; the quarantine mirrors the latest invalid original so the
+ * export/delete/fresh-start choices always act on current bytes.
+ */
+export async function quarantineSave(store: IWorldStore, worldId: string, raw: string): Promise<void> {
+  await store.save(quarantineKey(worldId), raw);
+}
+
+export function loadQuarantinedSave(store: IWorldStore, worldId: string): Promise<string | null> {
+  return store.load(quarantineKey(worldId));
+}
+
+export function deleteQuarantinedSave(store: IWorldStore, worldId: string): Promise<void> {
+  return store.remove(quarantineKey(worldId));
+}
+
+/**
+ * User chose "start fresh": quarantine the unloadable original (if any),
+ * then remove only the original so the next save writes a fresh world.
+ * The quarantined copy survives until explicitly deleted/exported.
+ */
+export async function discardSaveForFreshStart(
+  store: IWorldStore,
+  worldId: string,
+  expected: SaveExpectation = {},
+): Promise<SaveClassification> {
+  const raw = await store.load(worldId);
+  const classification = classifySave(raw, { ...expected, id: worldId });
+  if (classification.status === 'invalid' && raw !== null) await quarantineSave(store, worldId, raw);
+  if (classification.status !== 'absent') await store.remove(worldId);
+  return classification;
 }
 
 // --- validation --------------------------------------------------------------
@@ -362,14 +520,16 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
   const inventoryLength = Array.isArray(inventoryRaw) && inventoryRaw.length > 0 ? inventoryRaw.length : 36;
   const inventory = Inventory.deserialize(inventoryRaw, Math.min(inventoryLength, 36)).serialize();
 
-  const health = clamp(finiteNumber(value['health']) ?? 20, 0, 20);
+  const dead = typeof value['dead'] === 'boolean' ? value['dead'] : undefined;
+  // A dead player has no health; normalise so the two never disagree.
+  const health = dead === true ? 0 : clamp(finiteNumber(value['health']) ?? 20, 0, 20);
   const hunger = clamp(finiteNumber(value['hunger']) ?? 20, 0, 20);
   const timeRaw = finiteNumber(value['timeOfDay']) ?? 0.32;
   const timeOfDay = ((timeRaw % 1) + 1) % 1;
 
   let edits: [number, number][] | undefined;
   if (value['edits'] !== undefined) {
-    if (!Array.isArray(value['edits'])) return null;
+    if (!Array.isArray(value['edits']) || value['edits'].length > MAX_EDITS) return null;
     edits = [];
     for (const entry of value['edits']) {
       if (!Array.isArray(entry) || entry.length !== 2) continue;
@@ -390,7 +550,7 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
   }
   if (dataRle === undefined && edits === undefined) return null;
 
-  const settings = isRecord(value['settings']) ? (value['settings'] as unknown as Settings) : undefined;
+  const settings = isRecord(value['settings']) ? sanitizeSettings(value['settings']) : undefined;
   const savedAt = finiteNumber(value['savedAt']) ?? undefined;
 
   const snapshot: Omit<SaveSnapshot, 'checksum'> = {
@@ -406,6 +566,7 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
     inventory: [...inventory],
     health,
     hunger,
+    ...(dead !== undefined ? { dead } : {}),
     timeOfDay,
     ...(settings ? { settings } : {}),
     ...(value['objectives'] !== undefined ? { objectives: value['objectives'] } : {}),
@@ -416,7 +577,8 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
 
   const checksum = value['checksum'];
   if (checksum !== undefined) {
-    if (typeof checksum !== 'string' || checksum !== checksumOf(snapshot)) return null;
+    if (typeof checksum !== 'string') return null;
+    if (checksum !== checksumOf(snapshot) && checksum !== checksumOf(snapshot, true)) return null;
     return { ...snapshot, checksum };
   }
   return snapshot;

@@ -67,3 +67,78 @@ requirement changes, append a new entry that supersedes the old one.
   durations. Maintain a live kanban (space slug `mc-mobile-kanban`) with
   all requirements and their data, updated whenever status, fields or
   tasks change.
+- `2026-12-18T01:25+02:00` — Wave 2 vanilla catalogue: maintain
+  `docs/VANILLA-MINECRAFT.md` as the parity map against current vanilla
+  Minecraft (Java 26.4.1 "Deep Freeze" at time of writing; year-based
+  numbering since 26.1). Every feature row carries status
+  (have/partial/missing/wont-do judged against this codebase), priority
+  (P1-P3) and a proposed wave; the top-20 gaps are listed
+  machine-readably at the end of the doc for kanban seeding by the
+  coordinator. Update the catalogue when a gap lands or vanilla ships a
+  new game drop; do not seed the kanban from it without coordinator
+  review.
+- `2026-12-18T01:23+02:00` — Next-wave feature planning: list 1000 features
+  we can add, take the 100 best, and let Jo prioritize them across
+  milestones 1-6 in the next wave (one wave, M1-M6 slices). Proposal in
+  `docs/FEATURE-IDEAS-1000.md` + `docs/NEXT-WAVE-TOP100.md`; Jo does
+  initial prioritization in the touch-drag UI
+  (`mc-mobile-feature-prioritization`, seed
+  `~/workspace/your_files/mc-mobile/top100-seed.json`). No top-100 item
+  implemented by the proposal itself.
+- `2026-12-18T01:23+02:00` — Diagnostic logging (Jo): "record and consume
+  logs from users so we can figure out what fails or doesn't trigger."
+  Privacy-first, client-only, no server/silent exfiltration/PII: local
+  ring buffer (2,000 events, schema v1) with action attempts + outcomes,
+  errors, backend/device buckets, world meta (no name), fps, save/load;
+  export only on explicit user action (download JSON / copy code, pause
+  menu + Settings → Diagnostics, toggle+clear+viewer); consume via
+  `bun run logs:analyze`. Consent default + rationale in
+  `docs/DECISIONS.md`; how-to in `docs/LOGGING.md`. Branch
+  `feat/w2-logging`.
+- `2026-12-18T01:33+02:00` — Fullscreen toggle: Jo: "Also add full
+  screen". Button in HUD + pause + title + Settings → Display,
+  Alt+Enter shortcut (F is fly, F11 is the browser's), graceful
+  Add-to-Home-Screen hint where the API is unsupported (iPhone
+  Safari). See `docs/DECISIONS.md` 2026-12-18T01:33+02:00.
+- `2026-12-18T01:23+02:00` — Wave-2 residuals group A (M8 follow-ups):
+  fix ambient mob-spawn float-coordinate defect with real-World
+  regression test; corrupt/incompatible/newer-version/size-mismatched
+  saves are quarantined with a user-visible recovery path (export /
+  delete / fresh only on choice), never conflated with absent or
+  overwritten; one canonical export format (`VOXEL1.`) with import
+  accepting both legacy formats, round-trip + corrupt-rejection + size
+  caps tested; guarantee minimum diamond availability across seeds/sizes
+  and fix flat-preset survival soft-lock; restore settings from the save
+  snapshot and widen save checksum coverage. Verify `bun run check`,
+  logical commits per item, no push.
+- `2026-12-18T01:23+02:00` — Wave-2 residuals group B requirements
+  (shell/PWA/HUD, branch `feat/w2-residuals-b`): (1) offline after
+  first visit must work via build-generated SW precache of hashed
+  JS/CSS + lazy game chunk, with versioned caches and no
+  skipWaiting-stranded sessions, proven by a fresh-profile offline
+  e2e; (2) compass cardinal label must agree with the minimap arrow;
+  (3) death → quit/reload must restore the death state (or respawn),
+  never zero-health-alive; (4) an overlay opened during lazy game
+  loading must pause the simulation until closed; (5) save failures
+  must be visibly surfaced and quit must warn before discarding
+  progress. Verify `bun run check` + e2e; logical commits per item;
+  do not push.
+- `2026-12-18T01:23+02:00` — Jo: "Inventory isn't ideal." Wave-2
+  inventory workstream: audit inventory/crafting/hotbar/creative
+  palette vs Minecraft UX; implement tap-to-move, drag-and-drop,
+  stack split/merge, hotbar swap, creative palette search+categories,
+  crafting missing-ingredients/craft-max, tooltips/counts/durability,
+  zero-count cleanup; domain logic unit-tested, UI accessible;
+  record deferred remainder in `docs/DECISIONS.md`. Branch
+  `feat/w2-inventory`, no push (coordinator integrates).
+- `2026-12-18T01:21+02:00` — Release media (wave 2): as part of
+  releasing, create screenshots and version-recording feature videos
+  from actual gameplay footage only — do not use AI-generated imagery.
+  Implemented as `bun run media:capture` + `docs/RELEASING.md` manual
+  step; see `docs/DECISIONS.md` 2026-12-18T02:20+02:00.
+- `2026-12-18T01:23+02:00` — Block placement must work on every path
+  (desktop RMB incl. capture click, touch tap anywhere on the game view,
+  HUD PLACE after hotbar selection, creative and survival) and must
+  never fail silently: rejection reasons are shown to the player, and
+  survival placement consumes inventory. Regression coverage:
+  `tests/placement.test.ts`, input adapter tests, `e2e/place.spec.ts`.

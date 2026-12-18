@@ -6,6 +6,8 @@ import type { Settings, WorldMeta, WorldPreset } from '../../application/ports';
 import type { GameMode } from '../../domain/contracts';
 import { resetSettings, updateSettings } from '../settings-store';
 import { useShell } from './deps';
+import { FullscreenButton } from './fullscreen-button';
+import { LogPanel } from './LogPanel';
 import { mostRecentWorld, pushToast, removeWorldFromSession, setWorlds, upsertWorld } from './stores';
 import { ScreenShell } from './ui';
 import { WORLD_PRESETS, WORLD_SIZES, createWorldMeta } from './worlds';
@@ -55,6 +57,7 @@ export function TitleScreen(): ReactNode {
           <a className="btn btn--large" href="#/help">
             Help
           </a>
+          <FullscreenButton onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)} />
         </nav>
         <p className="title-footnote">Creative by default · Survival is opt-in per world</p>
       </div>
@@ -80,7 +83,42 @@ export function WorldsScreen(): ReactNode {
   const [size, setSize] = useState<number>(48);
   const [mode, setMode] = useState<GameMode>('creative');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmFreshId, setConfirmFreshId] = useState<string | null>(null);
   const [transferCode, setTransferCode] = useState('');
+  // Save-recovery state per world id: present only when the stored save is
+  // unloadable (quarantined) or a quarantined copy is being kept.
+  const [recoveries, setRecoveries] = useState<
+    Record<string, { reason: string; detail: string; hasQuarantine: boolean }>
+  >({});
+
+  const refreshRecoveries = async (list: readonly WorldMeta[]): Promise<void> => {
+    const results = await Promise.all(
+      list.map(async (meta) => {
+        try {
+          const { classification, hasQuarantine } = await deps.worlds.inspectWorldSave(meta);
+          if (classification.status === 'invalid') {
+            return [meta.id, { reason: classification.reason, detail: classification.detail, hasQuarantine }] as const;
+          }
+          if (hasQuarantine) {
+            return [
+              meta.id,
+              { reason: 'quarantined-copy', detail: 'A quarantined save copy is kept.', hasQuarantine },
+            ] as const;
+          }
+        } catch {
+          /* inspection is best-effort; the game also blocks overwriting */
+        }
+        return null;
+      }),
+    );
+    setRecoveries(Object.fromEntries(results.filter((entry) => entry !== null)));
+  };
+
+  useEffect(() => {
+    void refreshRecoveries(worlds);
+    // Re-inspect when the world list identity changes (create/delete/import).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [worlds.map((w) => w.id).join(',')]);
 
   const createWorld = (play: boolean) => (event: FormEvent) => {
     event.preventDefault();
@@ -106,8 +144,13 @@ export function WorldsScreen(): ReactNode {
   };
 
   const exportWorld = async (meta: WorldMeta): Promise<void> => {
-    setTransferCode(await deps.worlds.exportWorld(meta));
-    pushToast(deps.toasts, `Export code for ${meta.name} is in the box below — copy it somewhere safe.`);
+    try {
+      setTransferCode(await deps.worlds.exportWorld(meta));
+      pushToast(deps.toasts, `Export code for ${meta.name} is in the box below — copy it somewhere safe.`);
+    } catch (error) {
+      pushToast(deps.toasts, error instanceof Error ? error.message : 'Export failed.', 'error', 8000);
+      await refreshRecoveries(worlds);
+    }
   };
 
   const importWorld = async (): Promise<void> => {
@@ -119,6 +162,29 @@ export function WorldsScreen(): ReactNode {
     upsertWorld(deps.session, meta);
     setTransferCode('');
     pushToast(deps.toasts, `Imported ${meta.name}`, 'success');
+  };
+
+  const exportQuarantined = async (meta: WorldMeta): Promise<void> => {
+    const raw = await deps.worlds.exportQuarantinedWorld(meta);
+    if (raw === null) {
+      pushToast(deps.toasts, 'No quarantined save copy for this world.', 'error');
+      return;
+    }
+    setTransferCode(raw);
+    pushToast(deps.toasts, `Quarantined save for ${meta.name} is in the box below — copy it somewhere safe.`);
+  };
+
+  const startFresh = async (meta: WorldMeta): Promise<void> => {
+    await deps.worlds.startFreshWorld(meta);
+    setConfirmFreshId(null);
+    await refreshRecoveries(worlds);
+    pushToast(deps.toasts, `${meta.name} will start fresh. The quarantined copy is kept until you delete it.`);
+  };
+
+  const deleteQuarantined = async (meta: WorldMeta): Promise<void> => {
+    await deps.worlds.deleteQuarantinedWorld(meta);
+    await refreshRecoveries(worlds);
+    pushToast(deps.toasts, `Deleted the quarantined save copy for ${meta.name}.`);
   };
 
   return (
@@ -172,6 +238,48 @@ export function WorldsScreen(): ReactNode {
                     </button>
                   )}
                 </div>
+                {recoveries[meta.id] ? (
+                  <div className="notice" role="alert">
+                    <p>
+                      This world's save could not be loaded ({recoveries[meta.id]?.reason}:{' '}
+                      {recoveries[meta.id]?.detail}). It has been quarantined, not overwritten, and saving is paused
+                      until you choose:
+                    </p>
+                    <div className="button-row">
+                      <button type="button" className="btn" onClick={() => void exportQuarantined(meta)}>
+                        Export quarantined save
+                      </button>
+                      {confirmFreshId === meta.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn--danger"
+                            onClick={() => void startFresh(meta)}
+                            aria-label={`Confirm start fresh for ${meta.name}`}
+                          >
+                            Confirm start fresh
+                          </button>
+                          <button type="button" className="btn" onClick={() => setConfirmFreshId(null)}>
+                            Keep save
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" className="btn" onClick={() => setConfirmFreshId(meta.id)}>
+                          Start fresh world
+                        </button>
+                      )}
+                      {recoveries[meta.id]?.hasQuarantine ? (
+                        <button
+                          type="button"
+                          className="btn btn--danger-ghost"
+                          onClick={() => void deleteQuarantined(meta)}
+                        >
+                          Delete quarantined copy
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -383,6 +491,13 @@ export function SettingsPanel(): ReactNode {
         />
       </section>
 
+      <section className="panel" aria-labelledby="settings-display">
+        <h2 id="settings-display">Display</h2>
+        <div className="button-row">
+          <FullscreenButton showHint onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)} />
+        </div>
+      </section>
+
       <section className="panel" aria-labelledby="settings-graphics">
         <h2 id="settings-graphics">Graphics</h2>
         <RangeField
@@ -446,6 +561,8 @@ export function SettingsPanel(): ReactNode {
         />
       </section>
 
+      <LogPanel />
+
       <div className="button-row">
         <button
           type="button"
@@ -497,7 +614,7 @@ export function HelpPanel(): ReactNode {
             <strong>Right thumb drag</strong> — look around
           </li>
           <li>
-            <strong>Tap</strong> — place the selected block
+            <strong>Tap</strong> — place the selected block (anywhere on the game view)
           </li>
           <li>
             <strong>Hold</strong> — break the targeted block (or hold BREAK)
@@ -506,7 +623,15 @@ export function HelpPanel(): ReactNode {
             <strong>JUMP / BREAK / PLACE</strong> buttons — same actions, big targets
           </li>
           <li>
-            <strong>Hotbar</strong> — tap a slot to select; open the bag to reassign slots and craft
+            <strong>Hotbar</strong> — tap a slot to select; open the Bag to move stacks and reassign slots
+          </li>
+          <li>
+            <strong>Bag</strong> — tap a stack to pick it up, tap a slot to move/merge/swap (All/Half/One in the bar
+            above); drag works too. Creative has an <strong>All items</strong> palette with search; survival has{' '}
+            <strong>Crafting</strong> with missing ingredients and Craft Max
+          </li>
+          <li>
+            <strong>⛶ button</strong> (top right) — fullscreen on/off
           </li>
         </ul>
       </section>
@@ -523,8 +648,15 @@ export function HelpPanel(): ReactNode {
             <strong>Left click</strong> break · <strong>Right click</strong> place
           </li>
           <li>
-            <strong>1–9</strong> select hotbar slot · <strong>E</strong> inventory &amp; crafting · <strong>F</strong>{' '}
-            toggle fly (creative)
+            <strong>1–9</strong> select hotbar slot (in the Bag: assign/swap the picked-up stack) · <strong>E</strong>{' '}
+            inventory · <strong>F</strong> toggle fly (creative)
+          </li>
+          <li>
+            <strong>In the Bag</strong> — drag stacks, right-click picks up half, Shift+click assigns to the hotbar,
+            arrow keys move between slots, Esc cancels a pick-up
+          </li>
+          <li>
+            <strong>Alt+Enter</strong> — toggle fullscreen · <strong>Esc</strong> exits fullscreen / pauses
           </li>
         </ul>
       </section>

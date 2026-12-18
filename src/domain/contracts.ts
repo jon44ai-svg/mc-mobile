@@ -77,6 +77,16 @@ export interface BlockChange {
 
 export type GameMode = 'creative' | 'survival';
 
+/** Why a placement attempt was rejected (shell turns this into feedback). */
+export type PlaceBlockedReason =
+  | 'no-item'
+  | 'not-placeable'
+  | 'out-of-stock'
+  | 'no-target'
+  | 'out-of-bounds'
+  | 'blocked'
+  | 'too-close';
+
 /** Typed gameplay events: the single seam for audio/particles/objectives. */
 export type GameEvent =
   | {
@@ -94,6 +104,11 @@ export type GameEvent =
       readonly blockId: number;
     }
   | { readonly type: 'block-crack'; readonly progress: number }
+  | {
+      readonly type: 'place-blocked';
+      readonly reason: PlaceBlockedReason;
+      readonly itemId: string | null;
+    }
   | { readonly type: 'item-gained'; readonly itemId: string; readonly count: number }
   | { readonly type: 'crafted'; readonly itemId: string; readonly count: number }
   | { readonly type: 'landed'; readonly impact: number }
@@ -108,7 +123,8 @@ export type GameEvent =
   | { readonly type: 'day-phase'; readonly phase: 'dawn' | 'day' | 'dusk' | 'night' }
   | { readonly type: 'objective'; readonly id: string; readonly text: string }
   | { readonly type: 'ui-click' }
-  | { readonly type: 'saved' };
+  | { readonly type: 'saved' }
+  | { readonly type: 'save-failed'; readonly message: string };
 
 export interface IEventSink {
   emit(event: GameEvent): void;

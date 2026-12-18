@@ -540,3 +540,340 @@ Status (decided/open), Who (Jo/Jewel).
   watch main CI/React Doctor/Pages and verify the Pages URL.
 - **Next wave (00:37 IST):** React Native Android app after merge;
   plan first + grill Jo (Expo vs bare, APK vs Play, WebView vs native).
+
+## 2026-12-18T01:25+02:00 — Vanilla catalogue scope and wont-do calls (wave 2)
+
+- **Decision:** `docs/VANILLA-MINECRAFT.md` catalogues 175 vanilla
+  feature rows in 17 categories against main `ac6dc47`: 22 have,
+  37 partial, 111 missing, 5 wont-do. Parity is a planning map, not a
+  cloning goal: waves prioritise closing the survival loop (furnace,
+  chest, bed, doors, XP, farming, armour) over content volume
+  (vanilla Java 26.4: 1,166 blocks, 92 mobs, 2,065 recipes vs our
+  22 blocks, 6 mobs, 17 recipes).
+- **Wont-do rationale:** 3x3 crafting grid (tap-to-craft is the
+  mobile-first design), Realms and Marketplace/data packs (paid
+  ecosystem tied to Mojang accounts; our data-driven registries are
+  the modding seam), Vibrant Visuals/RTX (WebGPU TSL is the renderer
+  bet), the Sift dimension (announced for 2027, not shipped).
+- **Deferred, not wont-do:** multiplayer and infinite streaming stay
+  `missing` at W5, superseding wave 1's exclusion only as catalogue
+  entries; no implementation commitment without Jo's approval.
+- **Sources:** minecraft.net 26.4.1 notes, Minecraft Wiki game-drop
+  and dimension/redstone/settings pages, Java 26.4 game-file counts;
+  full URLs in the catalogue.
+- **Who:** Jewel (wave-2 workstream agent, branch `feat/w2-vanilla`)
+
+## 2026-12-18T01:23+02:00 — Wave-2 plan written; Dependabot triage (recommendation, pending Jo/coordinator)
+
+- **Artifact:** `docs/NEXT-WAVE-PLAN.md` (branch `feat/w2-plan`, from main
+  `ac6dc47`). Sequencing proposed: 2a correctness residuals (mob-spawn
+  float coords, save quarantine + unified export, offline precache
+  manifest, progression soft-locks, compass, death-reload), 2b RMX3741
+  device/perf measurement + RN spike decision rubric, 2c parity depth
+  (block-state seam, torch lighting, chest/furnace, doors/beds, fluids,
+  farming). Multiplayer and infinite streaming revisited as plan only
+  (phased estimates, seams, risks); still deferred pending Jo. Estimates
+  raw + model-adjusted (overall x0.31; research .34, bugfix .54,
+  shell-ui .50, integration .43, deploy-ci .62).
+- **Dependabot triage (GitHub API, 2026-12-18):** exactly one open PR.
+  PR #4 `@vitejs/plugin-react` 5.2.0 -> 6.3.1 (head `aff0c8e`, base
+  `ac6dc47`, mergeable/clean, package.json + bun.lock only) is
+  **trivially green and safe**: all CI jobs + React Doctor success,
+  dev-only dependency, bare `react()` usage. Recommendation: merge
+  first, before wave-2/spike branches diverge. NOT merged by the
+  planning agent — coordinator/Jo decides. Failed docker update run
+  50177745824 created no PR and does not affect main; low priority,
+  check the update log once or drop the docker ecosystem if the
+  nginx/ngrok stack is retired.
+- **Status:** plan + recommendation only; no Jo decision recorded here.
+  Open questions for Jo are listed in NEXT-WAVE-PLAN.md section 10.
+- **Who:** Jewel (planning agent), Jo (decisions pending)
+
+## 2026-12-18T01:23+02:00 — Diagnostic logging: local-by-default, export opt-in (Jo)
+
+- **Requirement (Jo):** "record and consume logs from users so we can
+  figure out what fails or doesn't trigger."
+- **Decision:** privacy-first, client-only, no server. A bounded
+  in-memory ring buffer (2,000 events, schema v1) records session/device
+  buckets (never raw UA), backend, world seed/preset/size/mode (never
+  world name), action attempts WITH outcomes (place/break/eat/craft/…
+  success vs no-target/occupied/empty-hand/cooldown/paused/…), errors
+  (window/unhandledrejection/GPU), 5s fps samples, save/load outcomes.
+  Free text is redacted on record. Nothing is persisted or transmitted.
+- **Consent default (decided, rationale):** recording ON by default
+  locally, export strictly opt-in per report (explicit Download logs /
+  Copy bug-report code click; pause menu + Settings → Diagnostics).
+  Default-off recording would lose exactly the first, unreproducible bug
+  report; local-only memory with no exfiltration path keeps the privacy
+  cost near zero, and the viewer shows precisely what an export contains.
+  Opt-out toggle stops recording AND clears the buffer.
+- **Consume side:** `bun run logs:analyze <file|-> [--json|--sample]`
+  accepts the JSON download or a pasted `VSLOG1G:` gzip code; flags
+  attempted-but-never-triggered actions, clusters errors, prints
+  device/backend/fps/save-load/timeline. Guide: `docs/LOGGING.md`.
+- **Trade-off accepted:** memory-only means crash/reload loses the log
+  (export before reloading). Persisting a capped tail behind the same
+  `DiagnosticLogPort` is the seam if crash reports become a need.
+- **Who:** Jo (requirement), Jewel wave-2 `feat/w2-logging`.
+
+## 2026-12-18T01:33+02:00 — Fullscreen toggle (wave 2)
+
+- **Requirement:** Jo: "Also add full screen".
+- **Decision:** Fullscreen API on the document element (whole shell:
+  canvas + HUD + overlays), via an injectable `FullscreenController`
+  (`src/presentation/fullscreen.ts`, webkit spellings included) and one
+  shared `FullscreenButton` placed in the HUD top bar (⛶), pause menu,
+  title menu, and Settings → Display. State syncs from
+  `fullscreenchange`, so Esc/swipe exits relabel every button.
+- **Shortcut:** Alt+Enter (installed once in `main.tsx`, ignored while
+  typing). Plain F is already toggle-fly; F11 is browser-owned and
+  does not set `document.fullscreenElement`, so intercepting it would
+  desync state — F11 still works as browser fullscreen, resize handles
+  it, button label just stays "Enter".
+- **Failure is a value:** `toggle()` never throws/rejects; unsupported
+  and rejected (headless, no activation, iframe policy) return a
+  result the UI explains with a toast. iPhone Safari has no element
+  Fullscreen API: the button stays enabled and explains Share → Add
+  to Home Screen (PWA manifest already ships); if already running
+  standalone it says so. No dead disabled button / unreachable tooltip.
+- **Pointer lock / pause:** fullscreen code never touches pause or
+  pointer-lock state. Esc exiting fullscreen may also drop pointer
+  lock; the existing lock-exit → pause path owns that, and Resume
+  re-locks on click. Exiting via the pause-menu button keeps the
+  pause overlay up. HUD button is for touch/unlocked use (cursor is
+  hidden while pointer-locked).
+- **Resize/orientation:** no new code — enter/exit fires `resize`,
+  which game.ts already binds (with `orientationchange`) to renderer
+  size/DPR/camera aspect.
+- **Wake lock:** deferred. Fullscreen ≠ playing (pause menu can sit
+  fullscreen), so tying wake lock to fullscreen is the wrong seam;
+  revisit tied to playing state if Jo wants it.
+- **Tests:** 11 unit tests (mocked document: support detection,
+  enter/exit, rejection + sync-throw, webkit, browser-driven exit
+  sync, shortcut predicate/installer); e2e spec asserting the button
+  on title/HUD/pause and click + Alt+Enter never crash, green on
+  desktop/mobile/mobile-landscape. Headless quirk: fullscreen
+  enlarges the window and exit doesn't shrink it — spec restores the
+  project viewport.
+- **Who:** Jo (requirement), Jewel (implementation, wave-2 agent).
+
+## 2026-12-18T01:33+02:00 — Wave-2 residuals group A (domain/save/world)
+
+- **Ambient mob spawn:** root cause was float spawn candidates fed into
+  integer-only `World.get` via surface probes, so every candidate looked
+  like void. Fix at both layers: `MobSystem` floors candidates to voxel
+  columns (spawn at column centre, cliff lookups floored too) and
+  `World.surfaceY/surfaceBlockId` accept float world coordinates.
+  Regression tests run against a real `World` with integer-only probes.
+- **Save quarantine over silent overwrite:** `classifySave` distinguishes
+  absent (generate fresh) from invalid with reason (corrupt,
+  newer-version, size-mismatch, id-mismatch, too-large; 1M-char cap).
+  Invalid saves are copied to `<worldId>:quarantine`, the original is
+  untouched, the game blocks all saving for the session (storage-
+  unavailable also blocks — it is not "absent"), and the Worlds screen
+  offers export-quarantined / start-fresh (confirmed, quarantine kept) /
+  delete-quarantined-copy. A fresh world happens only on explicit choice.
+- **One export format:** canonical export is the domain `VOXEL1.` code
+  for every world (never-played = edits-only snapshot). Import accepts
+  `VOXEL1.`, the legacy shell JSON wrapper, and raw stored-save JSON;
+  corrupt/oversized/size-mismatched imports reject whole, with no silent
+  size coercion. Collision imports re-encode the snapshot under the
+  final meta. Exporting a corrupt save quarantines + errors instead of
+  exporting an empty world.
+- **Diamond floor + flat progression (GEN_VERSION 2):** deterministic
+  top-up guarantees `minimumDiamondOre = max(6, ceil(area/384))` diamond
+  ore (stone-only, y<=6 band, fallback scan) for every preset/size;
+  worlds above the floor are untouched. Rationale: ~25% of 48x48 worlds
+  rolled zero diamond, making the tier unreachable by luck. Flat preset
+  gains underground ores, the diamond floor, a deterministic starter
+  grove (log/leaves->apples) and sparse flowers — flat survival was a
+  soft-lock with no wood/food/ores. Surface plot stays flat, spawn clear.
+  Full-RLE saves are unaffected by the generator change; only
+  edits-only baselines regenerate differently.
+- **Settings restore + checksum:** snapshot settings are sanitized by the
+  single `sanitizeSettings` validator (now in `application/ports`, shell
+  store re-exports it), restored by the game before renderer/audio
+  creation, and adopted by the shell via `onSettingsRestored`. Dilemma:
+  this makes per-world settings override global settings on load — that
+  is the recorded intent of capturing settings in the snapshot; revisit
+  if Jo wants global settings to win. Checksum now covers
+  settings/objectives/savedAt; legacy checksums still verify and upgrade
+  on re-encode so existing saves keep loading.
+- **Who:** Jewel (wave-2 residuals group A agent), branch
+  `feat/w2-residuals-a`, no push.
+
+## 2026-12-18T01:23+02:00 — Wave-2 residuals group B (shell/PWA/HUD)
+
+- **Question/Dilemma:** Close the M8 residuals in the shell/PWA/HUD
+  group on branch `feat/w2-residuals-b` (from main ac6dc47), in
+  parallel with place-bug/inventory/fullscreen/logging workstreams.
+- **Decision (1, SW precache):** Build-generated precache manifest —
+  a Vite plugin collects every dist file (shell JS/CSS, lazy game
+  chunk, mesher worker, icons, manifest), content-hashes them into
+  the SW version, and rewrites placeholders in `dist/sw.js` (build
+  fails if placeholders are absent). Install does **not**
+  `skipWaiting`: a new SW waits until old-version clients close so an
+  open session is never stranded with deleted/404ing hashed chunks;
+  the update applies on the next full launch (SKIP_WAITING message
+  retained for a future explicit update prompt). Navigations serve
+  the precached shell cache-first for version consistency. Cache
+  matches use `ignoreVary` — precache fetches carry no `Origin`
+  header while module requests do, and `Vary: Origin` otherwise makes
+  offline boot miss the shell chunk (found by the fresh-profile
+  offline e2e, which now covers online-title-only → offline reload →
+  create world → game boots).
+- **Decision (2, compass):** The minimap arrow (rotate `-yaw`) was
+  correct; `compassLabel` indexed by `+yaw` and mirrored east/west.
+  Facing is `(-sin yaw, -cos yaw)`, north=-Z, east=+X, so label by
+  bearing `-yaw`; all eight directions pinned in tests.
+- **Decision (3, death reload):** Persist `dead` in the save snapshot
+  (checksum covers it only when present, so legacy saves still
+  verify; legacy health<=0 infers death; creative never restores
+  dead). Death → quit/reload restores the death screen instead of a
+  zero-health-alive player; respawn marks the save dirty so the
+  resurrection persists too.
+- **Decision (4, overlay during load):** An overlay opened while the
+  lazy game chunk loads is applied as a pause when `start()` resolves
+  (including visibility-hide during load); closing an overlay mid-load
+  returns phase to `loading`, not `playing`. Continuation found the
+  e2e red after item 1 landed: the SW script fetch bypasses
+  `page.route`, so the stubbed `sw.js` never installed and the real SW
+  served the gated chunk from precache (test now blocks service
+  workers). That exposed a real bug: unlocked Escape double-fired —
+  DesktopControls `onPause` (document) opened pause, React flushed,
+  then the shell handler (window) saw the open overlay and closed it
+  in the same keydown. Shell now solely owns Escape (like E);
+  DesktopControls fires `onPause` only on pointer-lock exit.
+- **Decision (5, save failure):** Save errors are surfaced, never
+  swallowed: `save-failed` event → error toast + persistent HUD
+  banner + pause/death overlay notice; `saveNow()` resolves boolean
+  and quit after a failed save becomes a two-step "Quit without
+  saving" confirmation. Autosave keeps retrying (dirty flag stays).
+- **Rationale:** Each residual was a silent-failure/mirroring class
+  bug; fixes prefer explicit state (persisted dead, boolean save
+  result, content-addressed SW version) over inference at read time,
+  with legacy-save compatibility preserved.
+- **Status:** decided (implemented, one commit per item; not pushed)
+- **Who:** Jewel (wave-2 workstream agent, Jo's tasking)
+
+## 2026-12-18T01:23+02:00 — Inventory overhaul (Jo: "Inventory isn't ideal")
+
+- **Audit vs Minecraft (pre-change):** no creative palette at all
+  (creative bag started empty; only the 9 default hotbar blocks plus
+  craft outputs were reachable, despite help text promising unlimited
+  blocks); bag taps only assigned a hotbar slot — no move/split/merge/
+  swap/drag, empty slots inert; hotbar allowed duplicate assignments
+  and showed exhausted survival items as if stocked (count 0 hidden);
+  tool durability invisible everywhere; crafting showed have/need but
+  not what was missing, no craft-max, disabled buttons unexplained,
+  and creative crafting added finite stacks while reporting success
+  even when nothing fit; no search/categories/tooltips; number keys
+  worked in-game (and wheel) but did nothing inside the sheet.
+- **Decision — hotbar stays shortcuts, made legible:** the hotbar is
+  item-id shortcuts with counts from the bag aggregate (unlimited in
+  creative), NOT Minecraft's first-inventory-row. Migrating to the
+  Minecraft layout is a save-format + place/eat/tool-damage semantics
+  change and collides with parallel place-block work, so this wave
+  instead guarantees: no duplicate assignments (assigning an
+  already-assigned item swaps slots), explicit dimmed "0" for
+  exhausted shortcuts, selected-item name above the hotbar, durability
+  bars, and copy in the sheet explaining the model. Revisit the full
+  migration only if Jo still finds the model confusing on-device.
+- **Implemented:** domain `moveSlot` (whole/partial move, same-item
+  merge with remainder, whole-stack swap), `insertAt`, `tidy`
+  (merge+compact), `cleanup` (zero/unknown stacks dropped on
+  serialize), `maxCraft`/`craftMany`, `domain/hotbar` assign/swap/
+  clear, derived `ItemDef.category`. UI (`InventorySheet.tsx`):
+  tap-to-pick-up/tap-to-place with All/Half/One held bar, pointer drag
+  with ghost (mouse+touch on bag/hotbar; palette list scrolls on touch
+  so palette touch path is tap-to-pick, drag is mouse/pen),
+  right-click half, Shift+click assign, keys 1-9 assign/swap inside
+  the sheet, Esc cancels pick-up, arrow-key roving focus, aria labels
+  - tooltips + inspector line, pinned hotbar with slot numbers,
+    Bag | All items (creative: search + Blocks/Tools/Food/Materials
+    tabs, owned counts, in-hotbar marker) or Crafting (survival: search,
+    can-craft-only, craftable-first, missing-ingredient lines,
+    missing-vs-full blocked reason, Craft + Max xN). Creative crafting
+    removed — the palette replaces it.
+- **Shared-file footprint (parallel agents):** `game.ts` delegation
+  only (new GamePort methods + HUD durability/zero counts), GameScreen
+  overlay block replaced by the sheet component; touch-controls
+  untouched.
+- **Deferred, with rationale:** (1) hotbar-as-inventory-row migration
+  (above); (2) drop/throw items + death drops + chests/containers +
+  armor/offhand — no item-entity/container systems exist yet;
+  (3) drag crafting grid — tap-to-craft is the deliberate mobile
+  model, now with recipe search/max; (4) creative saved hotbars,
+  middle-click pick-block, double-click gather, right-drag
+  distribute-one — desktop power features, split controls cover the
+  phone need; (5) bag-full pickup feedback: block/mob drops still
+  ignore `Inventory.add` overflow silently (game.ts break/mob paths,
+  owned by parallel work this wave) — needs a toast/leave-drop design;
+  (6) real item sprites — icons remain procedural colour swatches
+  (art rule), names/counts/durability now carry the information.
+- **Who:** Jo (requirement), Jewel (audit + implementation, w2-inventory).
+
+## 2026-12-18T02:20+02:00 — Release media: scripted actual footage, manual step
+
+- **Requirement (Jo, wave 2):** every release ships screenshots and
+  feature videos of actual gameplay — no AI-generated imagery.
+- **Decision:** `bun run media:capture` (`scripts/capture-media.ts`)
+  builds/serves the production bundle and drives headless Chromium
+  through a deterministic seeded world (seed 12345). Time of day, mob
+  placement and camera are staged via additive `window.__voxel` hooks
+  (not part of GamePort); walking/breaking/placing/crafting/fighting
+  are real input. Staging is disclosed in the generated
+  `release-assets/<version>/manifest.json` + README, which are
+  committed; media binaries are gitignored and distributed via the
+  GitHub Release + `~/workspace/your_files/mc-mobile/media/<version>/`.
+- **Backend:** capture forces `?webgl` (headless WebGPU is a black
+  canvas under SwiftShader); disclosed in the manifest. Software
+  rendering dilates game time, so clips are sped up by a measured
+  per-clip factor recorded in the manifest. Video frames come from CDP
+  screencast (Playwright's bundled ffmpeg is unavailable in this VM).
+- **Not in the tag workflow:** media capture stays a manual,
+  human-reviewed step in `docs/RELEASING.md` — the first capture run
+  caught the sky rendering black at noon (dome vertex colours never
+  filled; fixed in e3943a9 with a regression test), exactly the defect
+  class auto-attached unreviewed media would ship. Safe upgrade if
+  routine: `workflow_dispatch` job uploading a review artifact.
+- **0.1.0 delivered:** 12 screenshots + 4 feature clips
+  (place/break, crafting, survival mobs, day–night timelapse;
+  mp4/webm/gif each), manifest commit c7a41ed, clean tree.
+- **Who:** Jo (requirement), Jewel (implementation + capture).
+
+## 2026-12-18T01:23+02:00 — Block placement fixes (Jo bug report, wave 2)
+
+- **Report:** Jo: "Placing blocks has a bug where it doesn't work"
+  (platform unspecified).
+- **Root causes found by repro:** (1) touch tap-place window was 220ms
+  with hold-to-break at 350ms — a natural 220–350ms tap did nothing, and
+  taps in the left-45% joystick zone never placed; (2) survival default
+  hotbar shows block icons with count 0 (count only rendered when >1)
+  and placement failed silently, indistinguishable from broken;
+  (3) desktop first right-click was swallowed as the pointer-lock
+  capture click, and silent pointer-lock failure swallowed every click;
+  (4) aim used the camera quaternion, stale between look input and the
+  next rendered frame.
+- **Decision:** tap window runs until break engages (event-timestamp
+  timing, joystick-zone tap places); every placement rejection emits a
+  `place-blocked` reason toasted by the shell, 0 counts are shown and
+  dimmed, collecting a block auto-selects it when the selected slot
+  cannot place; RMB capture click places, silent lock failure falls
+  back to drag-look actions; aim derives from player yaw/pitch via
+  `lookDirection`. Placement rules extracted to pure
+  `src/domain/placement.ts` (`planPlacement`) for unit coverage.
+- **Continuation verification (same wave):** re-checked every claim
+  against main and found one more: (5) toasts had `pointer-events: auto`
+  and sit over the crosshair on short viewports, so a click/tap meant to
+  place (or capture pointer lock) hit the toast — and a place-blocked
+  toast would then block the retry. Toasts are now click-through except
+  the dismiss button. Also: a touchend delayed past the break timer by
+  jank still places when event timestamps show a quick tap.
+  `playwright.config.ts` honours `E2E_PORT` (no reuse) so parallel
+  worktrees never test another checkout's preview server. (6) Survival
+  drops required the matching tool for every block, so hand-breaking
+  grass/dirt/sand/logs collected nothing and the hotbar never left 0;
+  `tool` is now the preferred (speed) tool, with only pickaxe blocks
+  gated on a pickaxe (`src/domain/harvest.ts`, vanilla-like).
+- **Who:** Jewel (wave-2 workstream agent), pending Jo real-device check.

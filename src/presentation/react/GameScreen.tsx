@@ -3,10 +3,15 @@ import { useSelector } from '@tanstack/react-store';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { GameCallbacks, GamePort, WorldMeta } from '../../application/ports';
-import { RECIPES, itemDef } from '../../config/items';
+import { itemDef } from '../../config/items';
 import type { GameEvent } from '../../domain/contracts';
-import { compassLabel, formatCoords, recipeStatus } from './crafting';
+import { downloadLogExport } from '../../infrastructure/logging/browser';
+import { updateSettings } from '../settings-store';
+import { compassLabel, formatCoords } from './crafting';
 import { useShell } from './deps';
+import { FullscreenButton } from './fullscreen-button';
+import { stackLabel } from './inventory-model';
+import { InventorySheet } from './InventorySheet';
 import { HelpPanel, SettingsPanel, useLoadWorlds } from './screens';
 import { pushToast, setBackend, setFatal, setHud, setPhase, upsertWorld } from './stores';
 import { ItemIcon, itemName } from './ui';
@@ -126,9 +131,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const gameRef = useRef<GamePort | null>(null);
   const [overlay, setOverlay] = useState<Overlay>('none');
   const [loading, setLoading] = useState(true);
-  const [assignSlot, setAssignSlot] = useState(0);
+  const [quitArmed, setQuitArmed] = useState(false);
   const overlayRef = useRef<Overlay>('none');
   overlayRef.current = overlay;
+  const loadingRef = useRef(true);
+  loadingRef.current = loading;
   const deadRef = useRef(false);
   deadRef.current = hud.dead;
 
@@ -143,7 +150,8 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     setOverlay('none');
     if (resume) {
       gameRef.current?.resume();
-      setPhase(deps.session, 'playing', worldId);
+      // Still loading: start() completion decides the final phase.
+      setPhase(deps.session, loadingRef.current ? 'loading' : 'playing', worldId);
     }
   };
 
@@ -164,6 +172,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
           case 'saved':
             pushToast(deps.toasts, 'World saved', 'success', 2000);
             break;
+          case 'save-failed':
+            pushToast(
+              deps.toasts,
+              `Could not save world (${event.message}). Progress may be lost — free up storage and save again.`,
+              'error',
+              8000,
+            );
+            break;
           case 'crafted': {
             const name = itemDef(event.itemId)?.name ?? event.itemId;
             pushToast(deps.toasts, `Crafted ${event.count} × ${name}`, 'success', 2500);
@@ -180,6 +196,25 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
           case 'died':
             pushToast(deps.toasts, 'You died', 'error', 5000);
             break;
+          case 'place-blocked': {
+            const name = event.itemId ? (itemDef(event.itemId)?.name ?? event.itemId) : null;
+            const message =
+              event.reason === 'out-of-stock'
+                ? `No ${name ?? 'blocks'} left — break blocks to collect more`
+                : event.reason === 'no-target'
+                  ? 'Aim at a block within reach to place'
+                  : event.reason === 'too-close'
+                    ? 'Too close to place there — step back'
+                    : event.reason === 'blocked'
+                      ? 'That space is occupied'
+                      : event.reason === 'out-of-bounds'
+                        ? "Can't place outside the world"
+                        : event.reason === 'not-placeable'
+                          ? `${name ?? 'That item'} can't be placed — select a block`
+                          : 'Select a block in the hotbar to place';
+            pushToast(deps.toasts, message, 'info', 2500);
+            break;
+          }
           default:
             break;
         }
@@ -187,6 +222,18 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       onHud(state): void {
         setHud(deps.hud, state);
         if (state.dead) setPhase(deps.session, 'dead', meta.id);
+      },
+      onSettingsRestored(restored): void {
+        updateSettings(deps.settings, restored);
+      },
+      onSaveRecovery(info): void {
+        pushToast(
+          deps.toasts,
+          `This world's save could not be loaded (${info.reason}). It was quarantined, not overwritten — ` +
+            'export, delete or start fresh from the Worlds screen. Saving is paused until you choose.',
+          'error',
+          12_000,
+        );
       },
       onPauseRequest(): void {
         if (overlayRef.current === 'none') {
@@ -205,7 +252,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
 
     void (async (): Promise<void> => {
       try {
-        const game = await deps.gameFactory({ canvas, layer, meta, settings: deps.settings.get(), callbacks });
+        const game = await deps.gameFactory({
+          canvas,
+          layer,
+          meta,
+          settings: deps.settings.get(),
+          callbacks,
+          log: deps.log,
+        });
         if (cancelled) {
           game.dispose();
           return;
@@ -215,7 +269,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         await game.start();
         if (cancelled) return;
         setLoading(false);
-        setPhase(deps.session, 'playing', meta.id);
+        // An overlay opened while the lazy game chunk was still loading
+        // could not pause a game that did not exist yet; pause now so the
+        // simulation does not run behind the overlay. A restored death
+        // state likewise must not be overwritten as 'playing'.
+        if (overlayRef.current !== 'none') game.pause();
+        setPhase(deps.session, game.hud.dead ? 'dead' : overlayRef.current !== 'none' ? 'paused' : 'playing', meta.id);
         const touched: WorldMeta = { ...meta, updatedAt: Date.now() };
         deps.worlds.upsert(touched);
         upsertWorld(deps.session, touched);
@@ -236,6 +295,10 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     // meta identity changes when updatedAt is touched; key on id only.
   }, [deps, meta?.id]);
 
+  useEffect(() => {
+    setQuitArmed(false);
+  }, [overlay]);
+
   // Move focus into modal overlays (keyboard/screen-reader users).
   useEffect(() => {
     if (overlay === 'none' && !hud.dead) return;
@@ -252,10 +315,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   // Pause when the tab/app is hidden (autosave is the game's job on pause).
   useEffect(() => {
     const onVisibility = (): void => {
-      if (document.hidden && overlayRef.current === 'none' && gameRef.current) {
+      // Even while the game chunk is still loading (no gameRef yet): the
+      // pause overlay is recorded now and applied when start() resolves.
+      if (document.hidden && overlayRef.current === 'none') {
         setOverlay('pause');
-        gameRef.current.pause();
-        void gameRef.current.saveNow();
+        gameRef.current?.pause();
+        void gameRef.current?.saveNow();
         setPhase(deps.session, 'paused', worldId);
       }
     };
@@ -314,15 +379,22 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   }
 
   const saveAndQuit = async (): Promise<void> => {
-    try {
-      await gameRef.current?.saveNow();
-    } finally {
+    if (quitArmed) {
       void navigate({ to: '/' });
+      return;
+    }
+    const saved = (await gameRef.current?.saveNow()) ?? true;
+    if (saved) {
+      void navigate({ to: '/' });
+    } else {
+      // Stay put and turn the quit button into an explicit
+      // quit-without-saving confirmation (see pause/death overlays).
+      setQuitArmed(true);
     }
   };
+  const quitLabel = quitArmed ? 'Quit without saving' : 'Save & quit to title';
 
   const selectedStack = hud.hotbar[hud.selectedSlot] ?? null;
-  const selectedDef = selectedStack ? itemDef(selectedStack.itemId) : undefined;
   const objective = hud.objectives.find((o) => !o.done);
   const crosshairClass = hud.targetName
     ? hud.targetBreakable
@@ -379,11 +451,22 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             >
               Fly
             </button>
+            <FullscreenButton
+              className="btn btn--hud"
+              compact
+              onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)}
+            />
             <button type="button" className="btn btn--hud" aria-label="Pause game" onClick={() => openOverlay('pause')}>
               ❚❚
             </button>
           </div>
         </div>
+
+        {hud.saveFailed ? (
+          <p className="hud__save-error" role="alert">
+            ⚠ Save failed — progress may not persist
+          </p>
+        ) : null}
 
         <div className={crosshairClass} aria-hidden="true">
           <span className="crosshair__dot" />
@@ -428,13 +511,19 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             </div>
           ) : null}
 
+          {selectedStack ? (
+            <p className="hud__selected-name" aria-hidden="true">
+              {itemName(selectedStack)}
+              {selectedStack.count <= 0 ? ' (none left)' : ''}
+            </p>
+          ) : null}
           <div className="hotbar" role="toolbar" aria-label="Hotbar">
             {hud.hotbar.map((stack, index) => (
               <button
                 key={index}
                 type="button"
-                className={`hotbar__slot${index === hud.selectedSlot ? ' hotbar__slot--selected' : ''}`}
-                aria-label={`Slot ${index + 1}: ${itemName(stack)}${stack && stack.count > 1 ? `, ${stack.count}` : ''}`}
+                className={`hotbar__slot${index === hud.selectedSlot ? ' hotbar__slot--selected' : ''}${stack && stack.count === 0 ? ' hotbar__slot--empty-stock' : ''}`}
+                aria-label={`Slot ${index + 1}: ${stackLabel(stack)}`}
                 aria-pressed={index === hud.selectedSlot}
                 onClick={() => gameRef.current?.selectSlot(index)}
               >
@@ -463,9 +552,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 Respawn
               </button>
               <button type="button" className="btn btn--large" onClick={() => void saveAndQuit()}>
-                Save &amp; quit to title
+                {quitLabel}
               </button>
             </div>
+            {quitArmed ? (
+              <p className="notice" role="alert">
+                Saving failed. Quitting now may lose progress since the last successful save.
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -478,6 +572,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
               <button type="button" className="btn btn--primary btn--large" onClick={() => closeOverlay()}>
                 Resume
               </button>
+              <FullscreenButton onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)} />
               <button type="button" className="btn btn--large" onClick={() => setOverlay('settings')}>
                 Settings
               </button>
@@ -493,10 +588,25 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
               >
                 Save now
               </button>
+              <button
+                type="button"
+                className="btn btn--large"
+                onClick={() => {
+                  downloadLogExport(deps.log);
+                  pushToast(deps.toasts, 'Log downloaded — attach it to your bug report', 'success', 4000);
+                }}
+              >
+                Report bug / export logs
+              </button>
               <button type="button" className="btn btn--large" onClick={() => void saveAndQuit()}>
-                Save &amp; quit to title
+                {quitLabel}
               </button>
             </div>
+            {hud.saveFailed || quitArmed ? (
+              <p className="notice" role="alert">
+                Saving failed. Quitting now may lose progress since the last successful save.
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -524,96 +634,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       ) : null}
 
       {overlay === 'inventory' ? (
-        <div className="overlay overlay--sheet" role="dialog" aria-modal="true" aria-label="Inventory and crafting">
-          <div className="panel panel--sheet">
-            <div className="sheet__header">
-              <h2>Inventory</h2>
-              {selectedDef && selectedDef.food > 0 ? (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    if (gameRef.current?.eatSelected())
-                      pushToast(deps.toasts, `Ate ${selectedDef.name}`, 'success', 2000);
-                  }}
-                >
-                  Eat {selectedDef.name}
-                </button>
-              ) : null}
-              <button type="button" className="btn btn--primary" onClick={() => closeOverlay()}>
-                Done
-              </button>
-            </div>
-
-            <p className="notice">Tap an item to assign it to hotbar slot {assignSlot + 1}. Choose the slot first:</p>
-            <div className="hotbar hotbar--assign" role="toolbar" aria-label="Choose hotbar slot to assign">
-              {hud.hotbar.map((stack, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  className={`hotbar__slot${index === assignSlot ? ' hotbar__slot--selected' : ''}`}
-                  aria-label={`Assign to slot ${index + 1}: currently ${itemName(stack)}`}
-                  aria-pressed={index === assignSlot}
-                  onClick={() => setAssignSlot(index)}
-                >
-                  <ItemIcon stack={stack} />
-                </button>
-              ))}
-            </div>
-
-            <div className="inventory-grid" role="list" aria-label="Inventory items">
-              {hud.inventory.map((stack, index) =>
-                stack ? (
-                  <button
-                    key={index}
-                    type="button"
-                    className="inventory-grid__slot"
-                    aria-label={`Assign ${itemName(stack)}${stack.count > 1 ? `, ${stack.count}` : ''} to hotbar slot ${assignSlot + 1}`}
-                    onClick={() => {
-                      gameRef.current?.assignHotbar(assignSlot, stack.itemId);
-                      pushToast(deps.toasts, `${itemName(stack)} → slot ${assignSlot + 1}`, 'success', 2000);
-                    }}
-                  >
-                    <ItemIcon stack={stack} />
-                  </button>
-                ) : (
-                  <span key={index} className="inventory-grid__slot inventory-grid__slot--empty" aria-hidden="true" />
-                ),
-              )}
-            </div>
-
-            <h3>Crafting</h3>
-            <ul className="recipe-list">
-              {RECIPES.map((recipe) => {
-                const status = recipeStatus(recipe, hud.inventory, hud.mode);
-                return (
-                  <li key={recipe.id} className="recipe">
-                    <span className="recipe__output">
-                      <span className="item-icon__swatch" style={{ background: status.outputUi }} aria-hidden="true" />
-                      <span>
-                        {status.outputName} ×{recipe.count}
-                        <small>{status.ingredients.map((i) => `${i.name} ${i.have}/${i.need}`).join(' · ')}</small>
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn--primary"
-                      disabled={!status.canCraft}
-                      aria-label={`Craft ${status.outputName}`}
-                      onClick={() => {
-                        if (!gameRef.current?.craft(recipe.id)) {
-                          pushToast(deps.toasts, `Cannot craft ${status.outputName} yet`, 'error');
-                        }
-                      }}
-                    >
-                      Craft
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
+        <InventorySheet
+          hud={hud}
+          game={() => gameRef.current}
+          onClose={() => closeOverlay()}
+          toast={(message, kind) => pushToast(deps.toasts, message, kind, 2200)}
+        />
       ) : null}
     </div>
   );

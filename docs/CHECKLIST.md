@@ -61,3 +61,26 @@ chests/furnace/doors/beds/farming, flowing fluids, torch light propagation.
   verification, Docker/nginx/ngrok end-to-end + image digests.
 - Jo approved 2026-12-18 00:36 IST: auto-merge PR #3 when M8 done and
   CI + React Doctor 100% green on final head; then verify Pages.
+
+## Wave 2 / 0.2.0 release prep (2026-12-18)
+
+- [x] Place-block P0 fixes (desktop/mobile/survival e2e regression),
+      starter-hotbar auto-assign, toast tap-through on coarse pointers
+- [x] Inventory overhaul; fullscreen support
+- [x] Opt-in diagnostic logging + in-game export + `logs:analyze`
+      analyzer (no silent sending; docs/LOGGING.md)
+- [x] Vanilla Minecraft parity catalogue; 1,000 feature ideas → top 100
+      (docs/FEATURE-IDEAS-1000.md, docs/NEXT-WAVE-TOP100.md)
+- [x] Residuals: mob spawn, save quarantine, export unify, SW precache,
+      diamond/flat, compass, death reload, overlay, settings restore,
+      save-failure surfacing; sky-dome vertex-colour fix
+- [x] Release media capture pipeline (`media:capture`, actual footage,
+      `?webgl` disclosed); 0.2.0 media recaptured for this release
+- [x] Merged origin/main (Dependabot PR #4, `@vitejs/plugin-react`
+      5.2.0 → 6.3.1); version bumped 0.1.0 → 0.2.0
+      (package.json + `APP_VERSION`); CHANGELOG.md added
+- Verification at release prep: `bun run check` 307/307 Vitest;
+  e2e 32 passed (pre-merge integration run). Final build/media/playable
+  verification recorded in the release-prep report.
+- Not yet: push/PR/merge to main and tagging `v0.2.0` are coordinator
+  steps after this prep; real-device WebGPU/touch/audio still unverified.

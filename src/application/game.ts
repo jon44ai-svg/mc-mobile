@@ -4,14 +4,25 @@ import { AIR, BLOCK, BLOCKS, blockDef, isSolidBlock } from '../config/blocks';
 import { CONFIG } from '../config/config';
 import { RECIPES, itemDef } from '../config/items';
 import { WorldClock } from '../domain/clock';
-import type { ActionHooks, GameEvent, IWorldStore } from '../domain/contracts';
-import { MobSystem, type Mob } from '../domain/entities';
+import type { ActionHooks, GameEvent, IWorldStore, PlaceBlockedReason } from '../domain/contracts';
+import { MobSystem, type Mob, type MobKind } from '../domain/entities';
+import { canCollectDrop } from '../domain/harvest';
+import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../domain/hotbar';
 import { Inventory } from '../domain/inventory';
+import type { ActionOutcome, DiagnosticLogPort, LogAction, LogEventInput } from '../domain/logging';
 import { ObjectiveTracker } from '../domain/objectives';
+import { planPlacement } from '../domain/placement';
 import { Player } from '../domain/player';
-import { raycastVoxel, type RaycastHit } from '../domain/raycast';
+import { lookDirection, raycastVoxel, type RaycastHit } from '../domain/raycast';
 import { Rng } from '../domain/rng';
-import { applySaveToWorld, decodeSave, encodeSave, snapshotFromWorld } from '../domain/save';
+import {
+  applySaveToWorld,
+  classifySave,
+  encodeSave,
+  quarantineSave,
+  restoredDeadState,
+  snapshotFromWorld,
+} from '../domain/save';
 import { TerrainGenerator } from '../domain/terrain/terrain-generator';
 import { Vitals } from '../domain/vitals';
 import { World } from '../domain/world';
@@ -34,6 +45,8 @@ export interface GameArgs {
   readonly settings: Settings;
   readonly callbacks: GameCallbacks;
   readonly store: IWorldStore;
+  /** Diagnostic log port: attempts/outcomes/errors. Optional (tests/stubs). */
+  readonly log?: DiagnosticLogPort;
 }
 
 const DEFAULT_HOTBAR: readonly (string | null)[] = [
@@ -47,6 +60,17 @@ const DEFAULT_HOTBAR: readonly (string | null)[] = [
   'block:brick',
   'block:torch',
 ];
+
+/** Diagnostic-log outcome for each place-blocked reason (logging x placement). */
+const PLACE_BLOCKED_OUTCOME: Readonly<Record<PlaceBlockedReason, ActionOutcome>> = {
+  'no-item': 'empty-hand',
+  'not-placeable': 'not-placeable',
+  'out-of-stock': 'no-inventory',
+  'no-target': 'no-target',
+  'out-of-bounds': 'out-of-bounds',
+  blocked: 'occupied',
+  'too-close': 'player-overlap',
+};
 
 interface CrackState {
   x: number;
@@ -110,9 +134,11 @@ export class Game implements GamePort {
   #fps = 0;
   #last = 0;
   #hudTimer = 0;
+  #fpsLogTimer = 0;
   #autosaveTimer = 0;
   #dirtySave = false;
-  #saveChain: Promise<void> = Promise.resolve();
+  #saveFailed = false;
+  #saveChain: Promise<boolean> = Promise.resolve(true);
   readonly #breakSources = new Set<string>();
   readonly #placeSources = new Set<string>();
 
@@ -129,6 +155,8 @@ export class Game implements GamePort {
   #stepDistance = 0;
   #underwaterSeconds = 0;
   #spawn = { x: 24.5, y: 24, z: 24.5, yaw: 0.7 };
+  /** True when a present save was unloadable: never overwrite it. */
+  #saveBlocked = false;
   #disposers: (() => void)[] = [];
   #hud: HudState;
 
@@ -172,10 +200,32 @@ export class Game implements GamePort {
     player.yaw = spawn.yaw;
 
     let loaded = false;
+    let loadOutcome: 'success' | 'fresh' | 'failure' = 'fresh';
+    let loadDetail: string | undefined;
     try {
       const text = await store.load(meta.id);
       if (this.#disposed) return;
-      const snapshot = text ? decodeSave(text) : null;
+      const classification = classifySave(text, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
+      if (classification.status === 'invalid') {
+        // Present but unloadable (corrupt / newer version / size or id
+        // mismatch): quarantine a copy, block all saving, and surface the
+        // recovery choice. The generated world below is in-memory only
+        // until the user exports/deletes/starts fresh on the Worlds screen.
+        this.#saveBlocked = true;
+        if (text !== null) {
+          try {
+            await quarantineSave(store, meta.id, text);
+          } catch {
+            /* quarantine is best-effort; blocking saves still protects the original */
+          }
+        }
+        callbacks.onSaveRecovery?.({ worldId: meta.id, reason: classification.reason, detail: classification.detail });
+      }
+      const snapshot = classification.status === 'ok' ? classification.snapshot : null;
+      if (classification.status === 'invalid') {
+        loadOutcome = 'failure';
+        loadDetail = classification.detail;
+      }
       if (snapshot && applySaveToWorld(world, snapshot)) {
         loaded = true;
         player.pos = {
@@ -189,16 +239,54 @@ export class Game implements GamePort {
         this.#hotbar = [...snapshot.hotbar];
         this.#inventory = Inventory.deserialize(snapshot.inventory, 36);
         this.#vitals = new Vitals(snapshot.health, snapshot.hunger);
+        // Death survives quit/reload: restore the death screen (Respawn /
+        // Save & quit) instead of a zero-health player who can walk around.
+        this.#dead = restoredDeadState(snapshot, meta.mode);
         this.#clock.setTime(snapshot.timeOfDay);
         if (snapshot.objectives !== undefined) this.#objectives.restore(snapshot.objectives);
-        if (player.embedded && !player.depenetrate()) this.#respawn(false);
+        // Restore settings captured with the save (already sanitized by the
+        // codec) before renderer/audio are built from them, and let the
+        // shell adopt them so its settings UI/store agree with the game.
+        if (snapshot.settings) {
+          this.#settings = snapshot.settings;
+          callbacks.onSettingsRestored?.(snapshot.settings);
+        }
+        if (!this.#dead && player.embedded && !player.depenetrate()) this.#respawn(false);
+        loadOutcome = 'success';
+      } else if (snapshot) {
+        loadOutcome = 'failure';
+        loadDetail = 'save decoded but could not be applied';
       }
-    } catch {
-      loaded = false; // corrupt/unavailable save: fresh generated world
+    } catch (err) {
+      loadOutcome = 'failure';
+      loadDetail = err instanceof Error ? err.message : String(err);
+      // Storage unavailable is not "absent": a save may exist that we simply
+      // could not read, so block overwriting it this session too.
+      if (!this.#saveBlocked) {
+        this.#saveBlocked = true;
+        callbacks.onSaveRecovery?.({
+          worldId: meta.id,
+          reason: 'unavailable',
+          detail: 'save storage could not be read',
+        });
+      }
+      loaded = false;
     }
+    this.#log({ kind: 'load', outcome: loadOutcome, ...(loadDetail === undefined ? {} : { detail: loadDetail }) });
+    this.#log({
+      kind: 'world-start',
+      seed: meta.seed,
+      preset: meta.preset,
+      size: meta.size,
+      mode: meta.mode,
+      loadedFromSave: loaded,
+    });
     if (!loaded && meta.mode === 'survival') {
       this.#inventory.add('apple', 3);
       this.#inventory.add('wood-pickaxe', 1);
+      // Starter kit on the hotbar, not nine zero-count block shortcuts.
+      this.#hotbar = ['wood-pickaxe', 'apple', null, null, null, null, null, null, null];
+      this.#selectedSlot = 0;
     }
     if (meta.mode === 'creative') this.#flying = false;
 
@@ -208,12 +296,14 @@ export class Game implements GamePort {
       quality: this.#settings.quality,
       onDeviceLost: (info) => {
         if (this.#deviceLost) return;
+        this.#log({ kind: 'error', source: 'gpu', message: `graphics device lost (${info.api})` });
         this.#deviceLost = true;
         this.#paused = true;
         void this.saveNow();
         callbacks.onFatal(new Error(`Graphics device lost (${info.api}). World saved — reload to continue.`));
       },
       onError: () => {
+        this.#log({ kind: 'error', source: 'gpu', message: `uncaptured GPU error #${this.#gpuErrors + 1}` });
         // Uncaptured GPU errors (validation/OOM) otherwise black-screen
         // silently. After a threshold on WebGPU, save and reload once
         // with ?webgl (session guard prevents loops).
@@ -240,6 +330,7 @@ export class Game implements GamePort {
     this.#handle = handle;
     if (handle.deviceLost) this.#deviceLost = true;
     this.#backend = handle.backend;
+    this.#log({ kind: 'renderer-ready', backend: handle.backend });
     const renderer = handle.renderer;
     this.#dpr = new AdaptiveDpr(renderer, this.#settings.quality);
 
@@ -249,7 +340,10 @@ export class Game implements GamePort {
     this.#camera = camera;
     scene.add(camera);
 
-    this.#worldRenderer = new WorldRenderer(world, scene);
+    // Single-file build: module workers cannot load from file://, mesh synchronously.
+    this.#worldRenderer = new WorldRenderer(world, scene, {
+      useWorkers: import.meta.env.VITE_SINGLE_FILE !== '1',
+    });
     this.#sky = new Sky(scene);
     this.#particles = new Particles(scene);
     this.#viewModel = new ViewModel(camera);
@@ -276,12 +370,12 @@ export class Game implements GamePort {
 
     const actions: ActionHooks = {
       breakBlock: () => this.#breakOnce(),
-      placeBlock: () => this.#placeOnce(),
+      placeBlock: () => this.#placeOnce('discrete'),
       setBreakHeld: (held, source = 'hud') => {
         const was = this.#breakHeld;
         if (held) this.#breakSources.add(source);
         else this.#breakSources.delete(source);
-        if (held && !was) this.#attackOrStartBreak();
+        if (held && !was) this.#attackOrStartBreak(source);
         if (!this.#breakHeld) this.#crack = null;
       },
       setPlaceHeld: (held, source = 'hud') => {
@@ -289,13 +383,13 @@ export class Game implements GamePort {
         if (held) this.#placeSources.add(source);
         else this.#placeSources.delete(source);
         if (held && !was) {
-          this.#placeOnce();
+          this.#placeOnce(source);
           this.#placeTimer = CONFIG.interact.placeRepeat / 1000;
         }
       },
       selectSlot: (i) => this.selectSlot(i),
       cycleSlot: (delta) => this.selectSlot((this.#selectedSlot + delta + 9) % 9),
-      attack: () => this.#attackOrStartBreak(),
+      attack: () => this.#attackOrStartBreak('attack'),
     };
     const settingsGetter = (): Settings => this.#settings;
     const joyBase = document.getElementById('joyBase');
@@ -326,11 +420,12 @@ export class Game implements GamePort {
     this.#emitHud(true);
     this.#last = performance.now();
     renderer.setAnimationLoop((t) => this.#loop(t));
-    if (!loaded) void this.saveNow();
+    if (!loaded && !this.#saveBlocked) void this.saveNow();
   }
 
   pause(): void {
     if (this.#paused) return;
+    this.#log({ kind: 'lifecycle', phase: 'pause' });
     this.#paused = true;
     this.#input.resetAll();
     this.#touch?.reset();
@@ -351,6 +446,7 @@ export class Game implements GamePort {
     this.#breakSources.clear();
     this.#placeSources.clear();
     this.#paused = false;
+    this.#log({ kind: 'lifecycle', phase: 'resume' });
     this.#pausedRendered = false;
     this.#last = performance.now();
     this.#emitHud(true);
@@ -358,6 +454,7 @@ export class Game implements GamePort {
 
   dispose(): void {
     if (this.#disposed) return;
+    this.#log({ kind: 'lifecycle', phase: 'dispose' });
     this.#disposed = true;
     void this.saveNow();
     this.#handle?.renderer.setAnimationLoop(null);
@@ -376,6 +473,7 @@ export class Game implements GamePort {
   selectSlot(index: number): void {
     if (index < 0 || index > 8 || index === this.#selectedSlot) return;
     this.#selectedSlot = index;
+    this.#logAction('select-slot', 'success', `slot ${index}`);
     this.#crack = null;
     this.#syncViewModel();
     this.#emit({ type: 'ui-click' });
@@ -384,56 +482,172 @@ export class Game implements GamePort {
 
   assignHotbar(slot: number, itemId: string): void {
     if (slot < 0 || slot > 8 || !itemDef(itemId)) return;
-    this.#hotbar[slot] = itemId;
+    this.#hotbar = [...assignHotbarItem(this.#hotbar, slot, itemId)];
     this.#selectedSlot = slot;
     this.#syncViewModel();
     this.#dirtySave = true;
     this.#emitHud(true);
   }
 
+  swapHotbar(a: number, b: number): void {
+    const next = swapHotbarSlots(this.#hotbar, a, b);
+    if (next === this.#hotbar) return;
+    this.#hotbar = [...next];
+    this.#syncViewModel();
+    this.#dirtySave = true;
+    this.#emitHud(true);
+  }
+
+  clearHotbar(slot: number): void {
+    const next = clearHotbarSlot(this.#hotbar, slot);
+    if (next === this.#hotbar) return;
+    this.#hotbar = [...next];
+    this.#syncViewModel();
+    this.#dirtySave = true;
+    this.#emitHud(true);
+  }
+
+  moveInventory(from: number, to: number, count?: number): boolean {
+    if (!this.#inventory.moveSlot(from, to, count)) return false;
+    this.#dirtySave = true;
+    this.#emitHud(true);
+    return true;
+  }
+
+  tidyInventory(): void {
+    if (!this.#inventory.tidy()) return;
+    this.#dirtySave = true;
+    this.#emitHud(true);
+  }
+
+  giveCreative(itemId: string, inventorySlot?: number): boolean {
+    if (this.#args.meta.mode !== 'creative') return false;
+    const def = itemDef(itemId);
+    if (!def) return false;
+    const placed =
+      inventorySlot === undefined
+        ? def.stack - this.#inventory.add(itemId, def.stack)
+        : this.#inventory.insertAt(inventorySlot, itemId, def.stack);
+    if (placed <= 0) return false;
+    this.#dirtySave = true;
+    this.#emitHud(true);
+    return true;
+  }
+
   craft(recipeId: string): boolean {
+    return this.craftMany(recipeId, 1) === 1;
+  }
+
+  craftMany(recipeId: string, times: number): number {
     const recipe = RECIPES.find((r) => r.id === recipeId);
-    if (!recipe) return false;
-    const ok =
+    if (!recipe) {
+      this.#logAction('craft', 'unknown-recipe', recipeId);
+      return 0;
+    }
+    if (!Number.isInteger(times) || times <= 0) {
+      this.#logAction('craft', 'blocked', `${recipeId} invalid-times`);
+      return 0;
+    }
+    // Creative gets items from the palette now; crafting there used to
+    // add finite stacks and report success even when nothing fit.
+    const done =
       this.#args.meta.mode === 'creative'
-        ? (this.#inventory.add(recipe.output, recipe.count), true)
-        : this.#inventory.craft(recipe.inputs, recipe.output, recipe.count);
-    if (ok) {
-      this.#emit({ type: 'crafted', itemId: recipe.output, count: recipe.count });
+        ? 0
+        : this.#inventory.craftMany(recipe.inputs, recipe.output, recipe.count, times);
+    this.#logAction(
+      'craft',
+      done > 0 ? 'success' : this.#args.meta.mode === 'creative' ? 'wrong-mode' : 'missing-ingredients',
+      recipeId,
+    );
+    if (done > 0) {
+      this.#emit({ type: 'crafted', itemId: recipe.output, count: recipe.count * done });
       this.#dirtySave = true;
       this.#emitHud(true);
     }
-    return ok;
+    return done;
   }
 
   eatSelected(): boolean {
     const itemId = this.#hotbar[this.#selectedSlot];
     const def = itemId ? itemDef(itemId) : undefined;
-    if (!itemId || !def || def.food <= 0) return false;
+    if (!itemId || !def) {
+      this.#logAction('eat', 'empty-hand');
+      return false;
+    }
+    if (def.food <= 0) {
+      this.#logAction('eat', 'not-food', itemId);
+      return false;
+    }
     if (this.#args.meta.mode === 'survival') {
-      if (!this.#inventory.has(itemId)) return false;
-      if (!this.#vitals.eat(def.food)) return false;
+      if (!this.#inventory.has(itemId)) {
+        this.#logAction('eat', 'no-inventory', itemId);
+        return false;
+      }
+      if (!this.#vitals.eat(def.food)) {
+        this.#logAction('eat', 'full', itemId);
+        return false;
+      }
       this.#inventory.remove(itemId, 1);
     } else {
       this.#vitals.eat(def.food);
     }
     for (const event of this.#objectives.addProgress('foodEaten')) this.#emit(event);
+    this.#logAction('eat', 'success', itemId);
     this.#dirtySave = true;
     this.#emitHud(true);
     return true;
   }
 
   respawn(): void {
+    this.#logAction('respawn', 'success');
     this.#respawn(true);
   }
 
   toggleFly(): void {
-    if (this.#paused || this.#dead || this.#deviceLost) return;
-    if (this.#args.meta.mode !== 'creative') return;
+    if (this.#paused) {
+      this.#logAction('toggle-fly', 'paused');
+      return;
+    }
+    if (this.#dead) {
+      this.#logAction('toggle-fly', 'dead');
+      return;
+    }
+    if (this.#deviceLost) {
+      this.#logAction('toggle-fly', 'blocked', 'device-lost');
+      return;
+    }
+    if (this.#args.meta.mode !== 'creative') {
+      this.#logAction('toggle-fly', 'wrong-mode', this.#args.meta.mode);
+      return;
+    }
     this.#flying = !this.#flying;
+    this.#logAction('toggle-fly', 'success', this.#flying ? 'on' : 'off');
     if (this.#player) this.#player.vel.y = 0;
     this.#emit({ type: 'ui-click' });
     this.#emitHud(true);
+  }
+
+  /**
+   * Capture/debug staging hooks (additive; not part of GamePort and never
+   * called by the shell). Release-media capture (scripts/capture-media.ts)
+   * uses them via window.__voxel to stage deterministic scenes — time of
+   * day and mob placement — while the footage itself is real gameplay
+   * driven through the normal input paths.
+   */
+  setTimeOfDay(time: number): void {
+    this.#clock.setTime(time);
+    this.#pausedRendered = false;
+    this.#emitHud(true);
+  }
+
+  spawnMob(kind: MobKind, pos: { x: number; y: number; z: number }): boolean {
+    if (!this.#mobs) return false;
+    this.#mobs.spawn(kind, pos, this.#mobRng);
+    return true;
+  }
+
+  get mobCount(): number {
+    return this.#mobs?.count() ?? 0;
   }
 
   applySettings(settings: Settings): void {
@@ -448,17 +662,20 @@ export class Game implements GamePort {
     this.#resize();
   }
 
-  saveNow(): Promise<void> {
+  saveNow(): Promise<boolean> {
     // Serialize saves: concurrent autosave/pause/quit writes must not
-    // land out of order and resurrect an older snapshot.
+    // land out of order and resurrect an older snapshot. Resolves false
+    // when the write failed so quit flows can warn instead of silently
+    // discarding progress.
     this.#saveChain = this.#saveChain.then(() => this.#saveOnce());
     return this.#saveChain;
   }
 
-  async #saveOnce(): Promise<void> {
+  async #saveOnce(): Promise<boolean> {
+    if (this.#saveBlocked) return false; // quarantined save: user choice required first
     const world = this.#world;
     const player = this.#player;
-    if (!world || !player || !this.#started) return;
+    if (!world || !player || !this.#started) return true; // nothing to persist yet
     const snapshot = snapshotFromWorld(world, {
       meta: { ...this.#args.meta, updatedAt: Date.now() },
       player: { pos: { ...player.pos }, yaw: player.yaw, pitch: player.pitch },
@@ -467,6 +684,7 @@ export class Game implements GamePort {
       inventory: this.#inventory.serialize(),
       health: this.#vitals.health,
       hunger: this.#vitals.hunger,
+      dead: this.#dead,
       timeOfDay: this.#clock.time,
       settings: this.#settings,
       objectives: this.#objectives.serialize(),
@@ -475,10 +693,42 @@ export class Game implements GamePort {
     try {
       await this.#args.store.save(this.#args.meta.id, encodeSave(snapshot));
       this.#dirtySave = false;
+      this.#log({ kind: 'save', outcome: 'success' });
+      this.#saveFailed = false;
       this.#emit({ type: 'saved' });
-    } catch {
-      // Storage full/unavailable: keep playing; next autosave retries.
+      this.#emitHud(true);
+      return true;
+    } catch (error) {
+      // Storage full/unavailable: keep playing and retry on the next
+      // autosave, but surface it — silent failure loses progress on quit.
+      this.#log({
+        kind: 'save',
+        outcome: 'failure',
+        detail: error instanceof Error ? error.message : String(error),
+      });
+      this.#saveFailed = true;
+      this.#dirtySave = true;
+      this.#emit({
+        type: 'save-failed',
+        message: error instanceof Error ? error.message : String(error),
+      });
+      this.#emitHud(true);
+      return false;
     }
+  }
+
+  // --- diagnostics ---------------------------------------------------------
+  // Additive instrumentation at the application boundary: every attempted
+  // action logs its outcome, including the ones the game silently ignores,
+  // so exported logs answer "what fails or doesn't trigger". Recording is
+  // memory-only and never throws (see domain/logging.ts).
+
+  #log(event: LogEventInput): void {
+    this.#args.log?.record(event);
+  }
+
+  #logAction(action: LogAction, outcome: ActionOutcome, detail?: string): void {
+    this.#log({ kind: 'action', action, outcome, ...(detail === undefined ? {} : { detail }) });
   }
 
   // --- internals -----------------------------------------------------------
@@ -505,6 +755,7 @@ export class Game implements GamePort {
     player.pitch = -0.15;
     this.#vitals.reset();
     this.#dead = false;
+    this.#dirtySave = true; // persist the resurrection, not just the death
     if (announce) this.#emit({ type: 'respawned' });
     this.#emitHud(true);
   }
@@ -533,10 +784,12 @@ export class Game implements GamePort {
   #aim(): RaycastHit | null {
     const world = this.#world;
     const player = this.#player;
-    const camera = this.#camera;
-    if (!world || !player || !camera) return null;
-    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    return raycastVoxel(world, player.eyePosition, { x: dir.x, y: dir.y, z: dir.z }, CONFIG.interact.reach);
+    if (!world || !player) return null;
+    // Aim from player yaw/pitch, not the camera quaternion: the camera is
+    // only synced in the render loop, so a tap/RMB between look input and
+    // the next frame (or before the first frame) aimed at stale direction.
+    const dir = lookDirection(player.yaw, player.pitch);
+    return raycastVoxel(world, player.eyePosition, dir, CONFIG.interact.reach);
   }
 
   #mobInCrosshair(): Mob | null {
@@ -544,7 +797,7 @@ export class Game implements GamePort {
     const camera = this.#camera;
     if (!player || !camera || !this.#mobs) return null;
     const eye = player.eyePosition;
-    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const dir = lookDirection(player.yaw, player.pitch);
     let best: Mob | null = null;
     let bestT = CONFIG.interact.reach;
     for (const mob of this.#mobs.all()) {
@@ -575,17 +828,28 @@ export class Game implements GamePort {
     return best;
   }
 
-  #attackOrStartBreak(): void {
-    if (this.#paused || this.#dead) return;
+  #attackOrStartBreak(source = 'unknown'): void {
+    if (this.#paused) {
+      this.#logAction('break', 'paused', source);
+      return;
+    }
+    if (this.#dead) {
+      this.#logAction('break', 'dead', source);
+      return;
+    }
     this.#audio.unlock();
     this.#viewModel?.swing();
-    if (this.#attackCooldown > 0) return;
+    if (this.#attackCooldown > 0) {
+      this.#logAction('attack', 'cooldown', source);
+      return;
+    }
     const mob = this.#mobInCrosshair();
     if (mob && this.#mobs && this.#player) {
       this.#attackCooldown = 0.35;
       const tool = this.#selectedItem();
       const damage = tool?.tool === 'sword' ? 3 + tool.tier * 2 : 2;
       const result = this.#mobs.hurt(mob.id, damage, this.#player.pos, this.#combatRng);
+      this.#logAction('attack', result ? 'success' : 'blocked', `${source} ${mob.kind}`);
       if (result) {
         for (const event of result.events) this.#emit(event);
         if (result.died) {
@@ -600,12 +864,21 @@ export class Game implements GamePort {
         }
       }
       this.#emitHud(true);
+      return;
+    }
+    const hit = this.#aim();
+    if (!hit) {
+      this.#logAction('break', 'no-target', source);
+    } else if (!Number.isFinite(blockDef(hit.blockId)?.hardness ?? Number.NaN)) {
+      this.#logAction('break', 'unbreakable', `${source} ${BLOCKS[hit.blockId]?.name ?? hit.blockId}`);
+    } else {
+      this.#logAction('break', 'started', `${source} ${BLOCKS[hit.blockId]?.name ?? hit.blockId}`);
     }
   }
 
   #breakOnce(): void {
     // Discrete tap (HUD button): treat as a held break starting now.
-    this.#attackOrStartBreak();
+    this.#attackOrStartBreak('hud-tap');
     this.#breakSources.add('hud');
     this.#updateBreaking(10); // creative/instant path completes; survival starts crack
     this.#breakSources.delete('hud');
@@ -617,15 +890,38 @@ export class Game implements GamePort {
     const def = blockDef(hit.blockId);
     if (!def || !Number.isFinite(def.hardness)) return;
     world.set(hit.x, hit.y, hit.z, AIR);
+    this.#logAction('break', 'success', BLOCKS[hit.blockId]?.name ?? String(hit.blockId));
     this.#settleColumn(hit.x, hit.y + 1, hit.z);
     this.#particles?.burstBlock({ x: hit.x + 0.5, y: hit.y + 0.5, z: hit.z + 0.5 }, hit.blockId, 18);
     this.#emit({ type: 'block-broken', x: hit.x, y: hit.y, z: hit.z, blockId: hit.blockId });
     if (this.#args.meta.mode === 'survival' && def.drop) {
       const tool = this.#selectedItem();
-      const tierOk = def.tool === 'none' || (tool?.tool === def.tool && tool.tier >= 1);
+      const tierOk = canCollectDrop(def, tool);
       if (tierOk) {
         this.#inventory.add(def.drop, 1);
         this.#emit({ type: 'item-gained', itemId: def.drop, count: 1 });
+        // If the selected slot cannot place (e.g. survival Grass x0), switch
+        // to the block just collected so the next place attempt works
+        // instead of silently failing on an empty slot.
+        const selectedId = this.#hotbar[this.#selectedSlot];
+        const selectedDef = selectedId ? itemDef(selectedId) : undefined;
+        const selectedUsable =
+          selectedId !== null &&
+          selectedId !== undefined &&
+          selectedDef?.blockId !== null &&
+          selectedDef?.blockId !== undefined &&
+          this.#inventory.has(selectedId);
+        if (!selectedUsable) {
+          // Starter-kit hotbar (pickaxe + apple) has no block shortcut yet:
+          // assign the collected block to the first empty slot so it can be
+          // placed immediately, instead of leaving selection on the tool.
+          let slot = this.#hotbar.indexOf(def.drop);
+          if (slot < 0) {
+            slot = this.#hotbar.indexOf(null);
+            if (slot >= 0) this.#hotbar = [...assignHotbarItem(this.#hotbar, slot, def.drop)];
+          }
+          if (slot >= 0 && slot !== this.#selectedSlot) this.selectSlot(slot);
+        }
       }
       if (tool && tool.tool === def.tool) this.#damageSelectedTool();
     }
@@ -672,35 +968,58 @@ export class Game implements GamePort {
     if (this.#crack.progress >= 1) this.#completeBreak(hit);
   }
 
-  #placeOnce(): void {
-    if (this.#paused || this.#dead) return;
-    const world = this.#world;
-    const player = this.#player;
-    if (!world || !player) return;
-    this.#audio.unlock();
-    const itemId = this.#hotbar[this.#selectedSlot];
-    const item = itemId ? itemDef(itemId) : undefined;
-    if (!itemId || !item) return;
-    if (item.food > 0) {
-      this.eatSelected();
+  #placeOnce(source = 'repeat'): void {
+    if (this.#paused) {
+      this.#logAction('place', 'paused', source);
       return;
     }
-    if (item.blockId === null) return;
-    if (this.#args.meta.mode === 'survival' && !this.#inventory.has(itemId)) return;
+    if (this.#dead) {
+      this.#logAction('place', 'dead', source);
+      return;
+    }
+    const world = this.#world;
+    const player = this.#player;
+    if (!world || !player) {
+      this.#logAction('place', 'blocked', `${source} not-started`);
+      return;
+    }
+    this.#audio.unlock();
+    const itemId = this.#hotbar[this.#selectedSlot] ?? null;
+    const item = itemId ? itemDef(itemId) : undefined;
     const hit = this.#aim();
-    if (!hit || (hit.nx === 0 && hit.ny === 0 && hit.nz === 0)) return;
-    const x = hit.x + hit.nx;
-    const y = hit.y + hit.ny;
-    const z = hit.z + hit.nz;
-    const existing = world.get(x, y, z);
-    if (!world.inBounds(x, y, z)) return;
-    if (existing !== AIR && existing !== BLOCK.water && existing !== BLOCK.flower) return;
-    if (isSolidBlock(item.blockId) && player.overlapsBlock(x, y, z)) return;
-    if (!world.set(x, y, z, item.blockId)) return;
-    this.#settleColumn(x, y, z);
+    const dest = hit ? { x: hit.x + hit.nx, y: hit.y + hit.ny, z: hit.z + hit.nz } : null;
+    const plan = planPlacement({
+      itemId,
+      item,
+      mode: this.#args.meta.mode,
+      ownedCount: itemId ? this.#inventory.count(itemId) : 0,
+      hit,
+      existing: dest ? world.get(dest.x, dest.y, dest.z) : AIR,
+      destinationInBounds: dest ? world.inBounds(dest.x, dest.y, dest.z) : false,
+      overlapsPlayer: dest ? player.overlapsBlock(dest.x, dest.y, dest.z) : false,
+    });
+    if (!plan.ok) {
+      if (plan.reason === 'food') {
+        this.eatSelected();
+        return;
+      }
+      // Never fail silently: the shell toasts the reason (e.g. survival
+      // hotbar block with 0 owned looked identical to having blocks), and
+      // the diagnostic log records the same reason as an action outcome.
+      this.#logAction('place', PLACE_BLOCKED_OUTCOME[plan.reason], `${source} ${itemId ?? 'none'} ${plan.reason}`);
+      this.#emit({ type: 'place-blocked', reason: plan.reason, itemId });
+      return;
+    }
+    if (!world.set(plan.x, plan.y, plan.z, plan.blockId)) {
+      this.#logAction('place', 'blocked', `${source} ${itemId} set-refused`);
+      this.#emit({ type: 'place-blocked', reason: 'blocked', itemId });
+      return;
+    }
+    this.#logAction('place', 'success', `${source} ${itemId}`);
+    this.#settleColumn(plan.x, plan.y, plan.z);
     this.#viewModel?.swing();
-    this.#emit({ type: 'block-placed', x, y, z, blockId: item.blockId });
-    if (this.#args.meta.mode === 'survival') this.#inventory.remove(itemId, 1);
+    this.#emit({ type: 'block-placed', x: plan.x, y: plan.y, z: plan.z, blockId: plan.blockId });
+    if (plan.consume && itemId) this.#inventory.remove(itemId, 1);
     this.#emitHud(true);
   }
 
@@ -795,12 +1114,9 @@ export class Game implements GamePort {
   }
 
   #surfaceY(x: number, z: number): number | null {
-    const world = this.#world;
-    if (!world || x < 0 || x >= world.sx || z < 0 || z >= world.sz) return null;
-    for (let y = world.sy - 1; y >= 0; y--) {
-      if (isSolidBlock(world.get(x, y, z))) return y + 1;
-    }
-    return null;
+    // World.surfaceY floors float world coords to the voxel column;
+    // feeding floats to world.get() directly always reads AIR.
+    return this.#world?.surfaceY(x, z) ?? null;
   }
 
   #loop(t: number): void {
@@ -875,7 +1191,7 @@ export class Game implements GamePort {
       if (this.#placeHeld) {
         this.#placeTimer -= dt;
         if (this.#placeTimer <= 0) {
-          this.#placeOnce();
+          this.#placeOnce('held-repeat');
           this.#placeTimer = CONFIG.interact.placeRepeat / 1000;
         }
       }
@@ -893,10 +1209,7 @@ export class Game implements GamePort {
         const events = this.#mobs.update(dt, {
           isSolid: (x, y, z) => this.#isSolid(x, y, z),
           surfaceY: (x, z) => this.#surfaceY(x, z),
-          surfaceBlockId: (x, z) => {
-            const y = this.#surfaceY(x, z);
-            return y === null ? null : (this.#world?.get(x, y - 1, z) ?? null);
-          },
+          surfaceBlockId: (x, z) => this.#world?.surfaceBlockId(x, z) ?? null,
           playerPos: player.pos,
           isNight: this.#clock.isNight,
           rng: this.#mobRng,
@@ -958,6 +1271,14 @@ export class Game implements GamePort {
     handle.renderer.render(scene, camera);
     if (this.#paused) this.#pausedRendered = true;
 
+    if (!this.#paused) {
+      this.#fpsLogTimer += dt;
+      if (this.#fpsLogTimer >= 5) {
+        this.#fpsLogTimer = 0;
+        this.#log({ kind: 'fps', fps: Math.round(this.#fps) });
+      }
+    }
+
     this.#hudTimer += dt;
     if (this.#hudTimer > 0.25) {
       this.#hudTimer = 0;
@@ -976,6 +1297,7 @@ export class Game implements GamePort {
 
   #die(cause: string): void {
     if (this.#dead) return;
+    this.#log({ kind: 'note', message: `died: ${cause}` });
     this.#dead = true;
     this.#touch?.reset();
     this.#desktop?.reset();
@@ -997,8 +1319,12 @@ export class Game implements GamePort {
       selectedSlot: this.#selectedSlot,
       hotbar: this.#hotbar.map((itemId) => {
         if (!itemId) return null;
+        // Survival count can be 0: the shortcut stays, UI shows "0" dimmed
+        // instead of pretending the stack is still there. Tools surface
+        // the durability of the stack that would be used first.
         const count = creative ? 64 : this.#inventory.count(itemId);
-        return { itemId, count };
+        const tool = this.#inventory.slots.find((s) => s?.itemId === itemId && s.durability !== undefined);
+        return { itemId, count, ...(tool?.durability !== undefined ? { durability: tool.durability } : {}) };
       }),
       inventory: this.#inventory.serialize(),
       health: this.#vitals.health,
@@ -1016,6 +1342,7 @@ export class Game implements GamePort {
       flying: this.#flying,
       paused: this.#paused,
       dead: this.#dead,
+      saveFailed: this.#saveFailed,
       objectives: this.#objectives.all().map((o) => ({ id: o.id, text: o.description, done: o.complete })),
     };
   }
@@ -1035,6 +1362,7 @@ export function createRealGame(store: IWorldStore) {
     meta: WorldMeta;
     settings: Settings;
     callbacks: GameCallbacks;
+    log?: DiagnosticLogPort;
   }): Promise<GamePort> => {
     const game = new Game({ ...args, store });
     window.__voxel = game;

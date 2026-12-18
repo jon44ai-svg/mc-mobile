@@ -370,8 +370,15 @@ export class ProceduralAudio implements IAudioPort {
       case 'saved':
         parts.push(...this.#noteSequence(graph.sfxBus, at, [1046.5, 1568], 0.08, 0.06, 0.28));
         break;
+      case 'save-failed':
+        parts.push(...this.#noteSequence(graph.sfxBus, at, [392, 311, 233], 0.12, 0.12, 0.4, 'square'));
+        break;
       case 'ui-click':
         parts.push(this.#tone(graph.sfxBus, at, 'triangle', 1000, 820, 0.07, 0.045));
+        break;
+      case 'place-blocked':
+        // Dull low thock: audible "that did not place" feedback.
+        parts.push(this.#tone(graph.sfxBus, at, 'sine', 180, 120, 0.09, 0.12));
         break;
       case 'mob-spawned':
         parts.push(

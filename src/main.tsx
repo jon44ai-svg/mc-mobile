@@ -1,7 +1,9 @@
 import { RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 
+import { installGlobalErrorLogging, sessionStartEvent } from './infrastructure/logging/browser';
 import { createWorldStore } from './infrastructure/storage/world-store';
+import { installFullscreenShortcut, sharedFullscreen } from './presentation/fullscreen';
 import { createShellDeps, type ShellDeps } from './presentation/react/deps';
 import { createShellRouter } from './presentation/react/router';
 import { pushToast } from './presentation/react/stores';
@@ -51,6 +53,11 @@ export function mountShell(deps: ShellDeps = createShellDeps()): void {
     reportRuntimeError(event.reason instanceof Error ? event.reason.message : String(event.reason));
   });
 
+  // Diagnostics: local ring buffer only; nothing leaves the device
+  // unless the user explicitly exports (Settings → Diagnostics).
+  deps.log.record(sessionStartEvent());
+  installGlobalErrorLogging(deps.log);
+
   applyReducedMotion(deps.settings.get().reducedMotion);
   deps.settings.subscribe((next) => applyReducedMotion(next.reducedMotion));
 
@@ -70,7 +77,11 @@ mountShell(
   }),
 );
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// Alt+Enter fullscreen toggle, live on title/settings/game alike.
+installFullscreenShortcut(sharedFullscreen());
+
+// Single-file build (scripts/build-single-file.ts) has no sibling sw.js.
+if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.VITE_SINGLE_FILE !== '1') {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((err: unknown) => {
       console.warn('service worker registration failed', err);

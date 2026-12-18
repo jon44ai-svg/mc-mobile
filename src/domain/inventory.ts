@@ -7,6 +7,11 @@ export interface ItemStack {
   durability?: number;
 }
 
+/** Minecraft right-click pickup: the carried half rounds up (5 -> 3 + 2). */
+export function halfStackCount(count: number): number {
+  return Number.isFinite(count) && count > 0 ? Math.ceil(count / 2) : 0;
+}
+
 /**
  * Finite-stack inventory (survival). Creative mode bypasses consumption in
  * the application layer; this model always tells the truth about counts.
@@ -26,8 +31,49 @@ export class Inventory {
 
   count(itemId: string): number {
     let total = 0;
-    for (const slot of this.slots) if (slot?.itemId === itemId) total += slot.count;
+    for (const slot of this.slots) {
+      if (slot?.itemId === itemId && Number.isFinite(slot.count)) total += Math.max(0, Math.floor(slot.count));
+    }
     return total;
+  }
+
+  /**
+   * Enforce the slot invariant in place: no zero/negative/non-finite or
+   * unknown-item stacks, counts clamped to the stack limit, durability
+   * only on tools. Returns true when anything changed. Called by
+   * serialize() so HUD snapshots and saves never carry dead stacks.
+   */
+  cleanup(): boolean {
+    let changed = false;
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i];
+      if (!slot) continue;
+      const def = itemDef(slot.itemId);
+      if (!def || !Number.isFinite(slot.count) || slot.count <= 0) {
+        this.slots[i] = null;
+        changed = true;
+        continue;
+      }
+      const count = Math.min(def.stack, Math.floor(slot.count));
+      if (count !== slot.count) {
+        slot.count = count;
+        changed = true;
+      }
+      if (slot.durability !== undefined) {
+        if (!Number.isFinite(def.durability) || !Number.isFinite(slot.durability) || slot.durability <= 0) {
+          if (Number.isFinite(def.durability) && Number.isFinite(slot.durability) && slot.durability <= 0) {
+            this.slots[i] = null;
+          } else {
+            delete slot.durability;
+          }
+          changed = true;
+        } else if (slot.durability > def.durability) {
+          slot.durability = def.durability;
+          changed = true;
+        }
+      }
+    }
+    return changed;
   }
 
   has(itemId: string, count = 1): boolean {
@@ -73,6 +119,100 @@ export class Inventory {
     return true;
   }
 
+  /**
+   * Tap/drag move between slots (Minecraft semantics):
+   * - empty destination: move `count` (default: whole stack), splitting
+   *   the source when partial;
+   * - same item: merge up to the stack limit, remainder stays behind;
+   * - different item: swap, but only for a whole-stack move (a partial
+   *   stack has nowhere to put the displaced stack).
+   * Returns true when the inventory changed. Durability rides along.
+   */
+  moveSlot(from: number, to: number, count?: number): boolean {
+    this.cleanup();
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from === to) return false;
+    const source = this.slots[from];
+    if (!source || from < 0 || to < 0 || from >= this.capacity || to >= this.capacity) return false;
+    const amount = count ?? source.count;
+    if (!Number.isInteger(amount) || amount <= 0 || amount > source.count) return false;
+    const dest = this.slots[to] ?? null;
+    const def = itemDef(source.itemId);
+    if (!def) return false;
+
+    if (dest === null) {
+      if (amount === source.count) {
+        this.slots[to] = source;
+        this.slots[from] = null;
+      } else {
+        source.count -= amount;
+        this.slots[to] = { itemId: source.itemId, count: amount };
+      }
+      return true;
+    }
+    if (dest.itemId === source.itemId) {
+      const space = def.stack - dest.count;
+      if (space <= 0) return false;
+      const moved = Math.min(space, amount);
+      dest.count += moved;
+      source.count -= moved;
+      if (source.count <= 0) this.slots[from] = null;
+      return true;
+    }
+    if (amount !== source.count) return false;
+    this.slots[to] = source;
+    this.slots[from] = dest;
+    return true;
+  }
+
+  /**
+   * Place items into one specific slot (creative palette drop): only an
+   * empty slot or a same-item stack with room accepts them. Returns how
+   * many were placed (0 = refused, nothing mutated).
+   */
+  insertAt(slotIndex: number, itemId: string, count: number): number {
+    this.cleanup();
+    const def = itemDef(itemId);
+    if (!def || !Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= this.capacity) return 0;
+    if (!Number.isInteger(count) || count <= 0) return 0;
+    const dest = this.slots[slotIndex] ?? null;
+    if (dest === null) {
+      const placed = Math.min(def.stack, count);
+      this.slots[slotIndex] = { itemId, count: placed };
+      return placed;
+    }
+    if (dest.itemId !== itemId) return 0;
+    const placed = Math.min(def.stack - dest.count, count);
+    if (placed <= 0) return 0;
+    dest.count += placed;
+    return placed;
+  }
+
+  /**
+   * Merge partial stacks of the same item and compact gaps to the front,
+   * preserving first-occurrence order (the "tidy" button). Tools
+   * (stack 1, distinct durability) never merge. True when changed.
+   */
+  tidy(): boolean {
+    const before = JSON.stringify(this.serialize());
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i];
+      if (!slot) continue;
+      const def = itemDef(slot.itemId);
+      if (!def || def.stack <= 1) continue;
+      for (let j = i + 1; j < this.slots.length && slot.count < def.stack; j++) {
+        const other = this.slots[j];
+        if (other?.itemId !== slot.itemId) continue;
+        const moved = Math.min(def.stack - slot.count, other.count);
+        slot.count += moved;
+        other.count -= moved;
+        if (other.count <= 0) this.slots[j] = null;
+      }
+    }
+    const kept = this.slots.filter((s): s is ItemStack => s !== null);
+    for (let i = 0; i < this.slots.length; i++) this.slots[i] = kept[i] ?? null;
+    return JSON.stringify(this.serialize()) !== before;
+  }
+
   canCraft(inputs: Readonly<Record<string, number>>): boolean {
     return Object.entries(inputs).every(
       ([id, n]) => Number.isInteger(n) && n > 0 && itemDef(id) !== undefined && this.has(id, n),
@@ -93,6 +233,32 @@ export class Inventory {
     return true;
   }
 
+  /**
+   * How many times this recipe can be crafted right now, bounded by both
+   * ingredients and output space (simulated on a clone; no mutation).
+   */
+  maxCraft(inputs: Readonly<Record<string, number>>, output: string, count: number): number {
+    if (Object.keys(inputs).length === 0 || !itemDef(output)) return 0;
+    let bound = Number.POSITIVE_INFINITY;
+    for (const [id, need] of Object.entries(inputs)) {
+      if (!itemDef(id) || !Number.isInteger(need) || need <= 0) return 0;
+      bound = Math.min(bound, Math.floor(this.count(id) / need));
+    }
+    if (!Number.isFinite(bound) || bound <= 0) return 0;
+    const sim = Inventory.deserialize(this.serialize(), this.#capacity);
+    let done = 0;
+    while (done < bound && sim.craft(inputs, output, count)) done++;
+    return done;
+  }
+
+  /** Craft up to `times` (stops at the first failure); returns crafts done. */
+  craftMany(inputs: Readonly<Record<string, number>>, output: string, count: number, times: number): number {
+    if (!Number.isInteger(times) || times <= 0) return 0;
+    let done = 0;
+    while (done < times && this.craft(inputs, output, count)) done++;
+    return done;
+  }
+
   /** Damage the tool in a slot; returns true when it broke. */
   damageTool(slotIndex: number): boolean {
     const slot = this.slots[slotIndex];
@@ -108,6 +274,7 @@ export class Inventory {
   }
 
   serialize(): readonly (ItemStack | null)[] {
+    this.cleanup();
     return this.slots.map((s) => (s ? { ...s } : null));
   }
 

@@ -1,6 +1,19 @@
 import { AIR, isSolidBlock } from '../config/blocks';
 import type { IBlockSource, Vec3 } from './contracts';
 
+/**
+ * Unit look direction for yaw/pitch (radians). Yaw 0 faces -z (north),
+ * positive pitch looks up. Matches the camera's YXZ rotation and the
+ * player's movement basis, but is computed from player state directly so
+ * aiming never depends on the render loop having run since the last look
+ * input (a stale camera quaternion made taps/RMB aim at the previous
+ * frame's direction, or the spawn direction before the first frame).
+ */
+export function lookDirection(yaw: number, pitch: number): Vec3 {
+  const cosPitch = Math.cos(pitch);
+  return { x: -Math.sin(yaw) * cosPitch, y: Math.sin(pitch), z: -Math.cos(yaw) * cosPitch };
+}
+
 export interface RaycastHit {
   x: number;
   y: number;

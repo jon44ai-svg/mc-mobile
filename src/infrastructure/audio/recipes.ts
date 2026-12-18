@@ -277,6 +277,7 @@ export function crackScaling(progress: number): ActionScaling {
 export const RATE_LIMIT_MS: Readonly<Record<string, number>> = Object.freeze({
   'block-broken': 50,
   'block-placed': 50,
+  'place-blocked': 600,
   'block-crack': 70,
   step: 170,
   jumped: 150,
@@ -293,6 +294,7 @@ export const RATE_LIMIT_MS: Readonly<Record<string, number>> = Object.freeze({
   objective: 300,
   'ui-click': 40,
   saved: 300,
+  'save-failed': 1000,
 });
 
 export const DEFAULT_RATE_LIMIT_MS = 60;

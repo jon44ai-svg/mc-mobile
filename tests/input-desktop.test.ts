@@ -145,7 +145,7 @@ test('WASD/arrows move without double-counting; Space/Shift/Ctrl map to slice', 
   h.controls.dispose();
 });
 
-test('digit keys select slots, repeats ignored; F/E/Escape callbacks', () => {
+test('digit keys select slots, repeats ignored; F/E callbacks, Escape shell-owned', () => {
   const h = harness();
   h.doc.dispatch('keydown', { code: 'Digit3' });
   h.doc.dispatch('keydown', { code: 'Digit9' });
@@ -154,8 +154,11 @@ test('digit keys select slots, repeats ignored; F/E/Escape callbacks', () => {
   h.doc.dispatch('keydown', { code: 'KeyF' });
   h.doc.dispatch('keydown', { code: 'KeyF', repeat: true });
   h.doc.dispatch('keydown', { code: 'KeyE' });
-  h.doc.dispatch('keydown', { code: 'Escape' }); // unlocked: pause request
-  expect(h.calls).toEqual(['selectSlot:2', 'selectSlot:8', 'selectSlot:0', 'onToggleFly', 'onInventory', 'onPause']);
+  // Escape must NOT fire onPause here: the shell owns overlay keys, and a
+  // second handler double-fired (open-then-close in one keydown). Lock
+  // exit still pauses (covered below).
+  h.doc.dispatch('keydown', { code: 'Escape' });
+  expect(h.calls).toEqual(['selectSlot:2', 'selectSlot:8', 'selectSlot:0', 'onToggleFly', 'onInventory']);
   h.controls.dispose();
 });
 
@@ -176,6 +179,33 @@ test('wheel cycles slots with accumulation, only while locked', () => {
   expect(h.calls).toHaveLength(3);
   h.layer.dispatch('wheel', { deltaY: 1, deltaMode: 1 }); // +16 = 44 -> step
   expect(h.calls).toEqual(['cycleSlot:1', 'cycleSlot:-1', 'cycleSlot:-1', 'cycleSlot:1']);
+  h.controls.dispose();
+});
+
+test('RMB capture click places immediately; LMB capture only requests lock', () => {
+  const h = harness();
+  // Regression (Jo: "placing blocks doesn't work"): the first right-click
+  // used to be swallowed as a pointer-lock capture click.
+  h.layer.dispatch('mousedown', { button: 2, clientX: 10, clientY: 10 });
+  expect(h.layer.lockRequests).toBe(1);
+  expect(h.calls).toEqual(['setPlaceHeld:true']);
+  h.doc.dispatch('mouseup', { button: 2 });
+  expect(h.calls).toEqual(['setPlaceHeld:true', 'setPlaceHeld:false']);
+  h.controls.dispose();
+});
+
+test('silent pointer-lock failure engages drag-look fallback on the next click', () => {
+  let now = 1_000;
+  const h = harness({ now: () => now });
+  h.layer.dispatch('mousedown', { button: 0, clientX: 100, clientY: 100 }); // capture, lock never arrives
+  expect(h.calls).toEqual([]);
+  h.doc.dispatch('mouseup', { button: 0 });
+  now += 600; // still unlocked past the grace period
+  h.layer.dispatch('mousedown', { button: 0, clientX: 100, clientY: 100 });
+  expect(h.calls).toEqual(['setBreakHeld:true']); // break works without lock
+  h.doc.dispatch('mouseup', { button: 0 });
+  h.layer.dispatch('mousedown', { button: 2, clientX: 100, clientY: 100 });
+  expect(h.calls.at(-1)).toBe('setPlaceHeld:true');
   h.controls.dispose();
 });
 
@@ -311,9 +341,9 @@ test('keys targeted at overlay form controls are not captured by the game', () =
   expect(h.state.move.x).toBe(0);
   h.doc.dispatch('keydown', { code: 'Digit3', target: { tagName: 'INPUT' } });
   expect(h.calls).toEqual([]);
-  // Escape still reaches the game (pause), and body-targeted keys work.
+  // Escape is shell-owned (no onPause from here); body-targeted keys work.
   h.doc.dispatch('keydown', { code: 'Escape', target: { tagName: 'BUTTON' } });
-  expect(h.calls).toEqual(['onPause']);
+  expect(h.calls).toEqual([]);
   h.doc.dispatch('keydown', { code: 'KeyW', target: { tagName: 'BODY' } });
   expect(h.state.move.z).toBe(1);
 });
