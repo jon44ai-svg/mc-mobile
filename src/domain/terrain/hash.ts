@@ -1,14 +1,6 @@
 /**
- * Deterministic value-noise primitives. Pure functions - no state, no imports
- * (the generator owns the seed). Small enough to stay in one cohesive module.
- *
- * NOTE on integer math: the naive `n*n*n` polynomial hash silently collapses
- * to 0 in JavaScript because n^3 exceeds Number.MAX_SAFE_INTEGER (float64
- * precision is lost before the `|0` conversion). Everything below uses
- * Math.imul so the mixing stays exact 32-bit - which is what actually
- * produces varied terrain. Generation must stay engine-independent: integer
- * hashing plus float + - * / and Math.floor/min/max only (no sin/cos/pow),
- * so a seed reproduces byte-for-byte on every device.
+ * Deterministic value noise. Integer hashing (Math.imul, exact 32-bit)
+ * plus float + - * / only, so seeds reproduce byte-for-byte anywhere.
  */
 
 /** Mix a 32-bit value (xor-shift-multiply finalizer). Returns uint32. */
@@ -69,7 +61,7 @@ export function hash3(x: number, y: number, z: number, seed = 0): number {
 /** Smoothstep easing for bilinear/trilinear interpolation. */
 export const smooth = (t: number): number => t * t * (3 - 2 * t);
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Bilinear value noise in [0, 1] at fractional coordinates. */
 export function noise2(x: number, z: number, seed: number): number {
@@ -128,60 +120,4 @@ export function noise3(x: number, y: number, z: number, seed: number): number {
   );
 }
 
-/**
- * Precomputed coarse 3D lattice for cave carving: hashing every voxel with
- * noise3 costs 8 hashes/voxel (~3M per 96^2 world); a lattice at spacing s
- * hashes only ~(sx/s+1)(sy/s+1)(sz/s+1) points and samples with 8 array
- * reads + lerps. Sample coordinates are voxel coordinates; the field is
- * smoothstep-trilinear between lattice points, values in [0, 1).
- */
-export class Lattice3 {
-  readonly #values: Float32Array;
-  readonly #nx: number;
-  readonly #ny: number;
-  readonly #spacing: number;
-
-  constructor(seed: number, spacing: number, sizeX: number, sizeY: number, sizeZ: number) {
-    this.#spacing = Math.max(1, spacing);
-    this.#nx = Math.floor(sizeX / this.#spacing) + 2;
-    this.#ny = Math.floor(sizeY / this.#spacing) + 2;
-    const nz = Math.floor(sizeZ / this.#spacing) + 2;
-    this.#values = new Float32Array(this.#nx * this.#ny * nz);
-    for (let iz = 0; iz < nz; iz++) {
-      for (let iy = 0; iy < this.#ny; iy++) {
-        for (let ix = 0; ix < this.#nx; ix++) {
-          this.#values[(iz * this.#ny + iy) * this.#nx + ix] = hash3(ix, iy, iz, seed);
-        }
-      }
-    }
-  }
-
-  sample(x: number, y: number, z: number): number {
-    const gx = x / this.#spacing;
-    const gy = y / this.#spacing;
-    const gz = z / this.#spacing;
-    const xi = Math.floor(gx);
-    const yi = Math.floor(gy);
-    const zi = Math.floor(gz);
-    const fx = smooth(gx - xi);
-    const fy = smooth(gy - yi);
-    const fz = smooth(gz - zi);
-    const nx = this.#nx;
-    const layer = this.#ny * nx;
-    const v = this.#values;
-    const base = zi * layer + yi * nx + xi;
-    const c000 = v[base] ?? 0;
-    const c100 = v[base + 1] ?? 0;
-    const c010 = v[base + nx] ?? 0;
-    const c110 = v[base + nx + 1] ?? 0;
-    const c001 = v[base + layer] ?? 0;
-    const c101 = v[base + layer + 1] ?? 0;
-    const c011 = v[base + layer + nx] ?? 0;
-    const c111 = v[base + layer + nx + 1] ?? 0;
-    return lerp(
-      lerp(lerp(c000, c100, fx), lerp(c010, c110, fx), fy),
-      lerp(lerp(c001, c101, fx), lerp(c011, c111, fx), fy),
-      fz,
-    );
-  }
-}
+export { Lattice3 } from './lattice';
