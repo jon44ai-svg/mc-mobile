@@ -811,14 +811,20 @@ async function chopLogs(page: Page, want: number): Promise<void> {
     );
   let chopped = 0;
   for (let i = 0; i < want; i++) {
-    const deadline = Date.now() + 60_000;
-    while ((await logAt(i)) === 6) {
-      if (Date.now() > deadline) throw new Error(`chopping log ${i} timed out`);
-      await page.mouse.down();
-      await sleep(800);
+    // Hold continuously: releasing the button resets crack progress,
+    // and survival logs take hardness-many game-seconds (dilated under
+    // software rendering), so click-cycles never finish a log.
+    const deadline = Date.now() + 120_000;
+    await page.mouse.down();
+    try {
+      while ((await logAt(i)) === 6) {
+        if (Date.now() > deadline) throw new Error(`chopping log ${i} timed out`);
+        await sleep(500);
+      }
+    } finally {
       await page.mouse.up();
-      await sleep(500);
     }
+    await sleep(500);
     chopped++;
     // Re-aim at the next log up the trunk.
     await page.evaluate(() => {
