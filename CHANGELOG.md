@@ -6,6 +6,27 @@ Media for each release is actual gameplay footage (see
 `release-assets/<version>/manifest.json` for provenance; capture forces the
 WebGL2 backend via `?webgl`, disclosed there).
 
+## [0.3.2] — 2026-12-19 (flicker / mob / health / swim detail)
+
+### Fixed
+
+- Texture shimmer flicker: block atlas is mipmapped with gutter
+  padding so distant terrain stops sparkling; adaptive DPR learns a
+  ceiling instead of oscillating resolution.
+
+### Added
+
+- Procedural per-species mob textures (pig, sheep, bunny, chicken,
+  zombie, skeleton) replace flat colours on the rigs.
+- Detailed health: half-heart/half-hunger pips with numeric readout,
+  armor pips, regen hint, low-health vignette, directional damage
+  flash, mob health bars with floating damage numbers, death-cause
+  line on the death screen.
+- Detailed swimming: buoyancy + surface bobbing, drag and
+  sprint-swim, shore exit assist, air supply with bubbles HUD and
+  drowning, entry/exit splashes (particles + sound), underwater
+  tint + fog, mobs float and bob instead of sinking.
+
 ## [0.3.1] — 2026-12-19 (screenshot/video bug wave)
 
 ### Fixed
