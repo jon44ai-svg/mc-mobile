@@ -23,7 +23,7 @@ test('sync builds one pooled group per mob for every kind', () => {
 test('sync follows mob position/yaw and removes vanished mobs', () => {
   const system = new MobSystem();
   const pig = system.spawn('pig', { x: 1, y: 2, z: 3 });
-  pig.yaw = 0.5;
+  pig.faceYaw(0.5);
   const renderer = new MobRenderer();
   renderer.sync([pig]);
   const rig = renderer.group.children[0];
@@ -48,7 +48,7 @@ test('sync follows mob position/yaw and removes vanished mobs', () => {
 test('legs swing while the mob moves', () => {
   const system = new MobSystem();
   const sheep = system.spawn('sheep', { x: 0, y: 0, z: 0 });
-  sheep.body.onGround = true;
+  sheep.body.state.onGround = true;
   sheep.body.vel.x = 2.2;
   const renderer = new MobRenderer();
   for (let i = 0; i < 30; i++) renderer.sync([sheep], 1 / 60);

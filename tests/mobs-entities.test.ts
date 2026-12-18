@@ -88,10 +88,8 @@ test('a wandering mob actually moves', () => {
 test('wanderers avoid walking off a cliff', () => {
   const system = new MobSystem({ passivesEnabled: false, despawnDistance: 1000 });
   const pig = system.spawn('pig', { x: 0, y: 0, z: 0 });
-  pig.state = 'wander';
-  pig.timer = 30;
-  pig.yaw = -Math.PI / 2; // facing +x
-  pig.targetYaw = -Math.PI / 2;
+  pig.dispatch({ type: 'timer-expired', idleSeconds: 0, wanderSeconds: 30, wanderYaw: -Math.PI / 2 });
+  pig.faceYaw(-Math.PI / 2); // facing +x
   const cliff: Partial<MobUpdateContext> = {
     surfaceY: (x) => (x > 2 ? -12 : 0),
     playerPos: { x: -20, y: 0, z: 0 },
@@ -185,7 +183,7 @@ test('mobs far from the player despawn', () => {
 test('ambient mob sounds are emitted near the player', () => {
   const system = new MobSystem({ passivesEnabled: false });
   const pig = system.spawn('pig', { x: 4, y: 0, z: 0 });
-  pig.soundTimer = 0.01;
+  pig.resetSoundTimer(0.01);
   const events = system.update(0.05, ctx());
   expect(events).toContainEqual({ type: 'mob-sound', kind: 'pig' });
 });
@@ -198,7 +196,7 @@ test('EntityBody falls, lands, and auto-steps one block but not two', () => {
   expect(falling.pos.y).toBeLessThan(0.5);
 
   const stepper = new EntityBody({ x: 0.5, y: 0, z: 0.5 }, { width: 0.6, height: 0.9 });
-  stepper.onGround = true;
+  stepper.state.onGround = true;
   let stepped = false;
   for (let i = 0; i < 180; i++) {
     const r = stepper.step(1 / 60, { x: 2, y: 0, z: 0 }, stepWorld);
@@ -208,14 +206,14 @@ test('EntityBody falls, lands, and auto-steps one block but not two', () => {
   expect(stepper.pos.x).toBeGreaterThan(3);
 
   const blocked = new EntityBody({ x: 0.5, y: 0, z: 0.5 }, { width: 0.6, height: 0.9 });
-  blocked.onGround = true;
+  blocked.state.onGround = true;
   for (let i = 0; i < 180; i++) blocked.step(1 / 60, { x: 2, y: 0, z: 0 }, wallWorld);
   expect(blocked.pos.x).toBeLessThan(2);
 });
 
 test('EntityBody knockback moves the body away and decays', () => {
   const body = new EntityBody({ x: 5, y: 0, z: 0 }, { width: 0.6, height: 0.9 });
-  body.onGround = true;
+  body.state.onGround = true;
   body.applyKnockback({ x: 0, y: 0, z: 0 } satisfies Vec3);
   for (let i = 0; i < 60; i++) body.step(1 / 60, { x: 0, y: 0, z: 0 }, flatFloor);
   expect(body.pos.x).toBeGreaterThan(5.3);
