@@ -77,3 +77,11 @@ requirement changes, append a new entry that supersedes the old one.
   coordinator. Update the catalogue when a gap lands or vanilla ships a
   new game drop; do not seed the kanban from it without coordinator
   review.
+- `2026-12-18T01:23+02:00` — Next-wave feature planning: list 1000 features
+  we can add, take the 100 best, and let Jo prioritize them across
+  milestones 1-6 in the next wave (one wave, M1-M6 slices). Proposal in
+  `docs/FEATURE-IDEAS-1000.md` + `docs/NEXT-WAVE-TOP100.md`; Jo does
+  initial prioritization in the touch-drag UI
+  (`mc-mobile-feature-prioritization`, seed
+  `~/workspace/your_files/mc-mobile/top100-seed.json`). No top-100 item
+  implemented by the proposal itself.
