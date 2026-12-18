@@ -36,3 +36,52 @@ describe('recipe registries', () => {
     expect(matchGrid(shovel)?.output).toBe('iron-shovel');
   });
 });
+
+import { consumeDirtyOverflow, createDirtyState, drainDirty, markDirty } from '../src/domain/chunk-dirty';
+import { ChunkedWorld, MAX_DIRTY_CHUNKS } from '../src/domain/chunked-world';
+
+describe('ChunkedWorld.loadEdits validation', () => {
+  const snap = (chunks: unknown, preset = 'normal') => ({ version: 1, seed: 42, preset, chunks });
+
+  it('rejects preset mismatch atomically', () => {
+    const w = new ChunkedWorld({ seed: 42, preset: 'normal' });
+    expect(w.loadEdits(snap([{ cx: 0, cz: 0, edits: [[0, 3]] }], 'flat'))).toBe(false);
+    expect(w.serializeEdits().chunks).toEqual([]);
+  });
+
+  it('rejects duplicate chunk entries and duplicate voxel indices', () => {
+    const w = new ChunkedWorld({ seed: 42 });
+    expect(
+      w.loadEdits(
+        snap([
+          { cx: 0, cz: 0, edits: [[0, 3]] },
+          { cx: 0, cz: 0, edits: [[1, 4]] },
+        ]),
+      ),
+    ).toBe(false);
+    expect(
+      w.loadEdits(
+        snap([
+          {
+            cx: 0,
+            cz: 0,
+            edits: [
+              [0, 3],
+              [0, 4],
+            ],
+          },
+        ]),
+      ),
+    ).toBe(false);
+    expect(w.serializeEdits().chunks).toEqual([]);
+  });
+
+  it('dirty set is bounded and overflow is observable', () => {
+    const state = createDirtyState();
+    for (let cx = 0; cx < MAX_DIRTY_CHUNKS + 50; cx++) markDirty(state, cx, 0, false);
+    expect(state.map.size).toBe(MAX_DIRTY_CHUNKS);
+    expect(consumeDirtyOverflow(state)).toBe(true);
+    expect(consumeDirtyOverflow(state)).toBe(false);
+    expect(drainDirty(state).length).toBe(MAX_DIRTY_CHUNKS);
+  });
+});
