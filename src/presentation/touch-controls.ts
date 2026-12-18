@@ -11,11 +11,18 @@ import type { InputState } from './input-state';
  *    while pinned near full tilt. A second touch in the joystick zone while
  *    the joystick is active is ignored (never reinterpreted as look).
  *  - Look zone: drag to look (sensitivity + invertY from settings).
- *    Quick near-stationary tap -> placeBlock(). Hold past breakDelay ->
+ *    Near-stationary tap released before break engages -> placeBlock()
+ *    (no dead zone between tapTime and breakDelay: the effective tap
+ *    window is max(tapTime, breakDelay), and tap duration is measured
+ *    from event timestamps so a janky frame delaying the touchend handler
+ *    cannot turn a quick tap into a break). Hold past breakDelay ->
  *    setBreakHeld(true); dragging beyond the tap threshold cancels the hold
  *    (setBreakHeld(false)) so aiming while holding cannot tunnel. Release
  *    ends the hold. The game owns break/place repeat cadence; this adapter
  *    only reports held state and discrete taps.
+ *  - A quick near-stationary tap in the joystick zone also places (the
+ *    zone covers the left 45% of the screen; tapping there used to do
+ *    nothing at all). Dragging from the same touch still moves.
  *  - Pinch guard: a second look-zone touch cancels the active look gesture
  *    and blocks new look gestures until every look-zone touch has ended.
  *  - touchcancel is cleanup ONLY — it never places a block (B07).
@@ -40,7 +47,7 @@ export interface TouchControlsConfig {
   readonly tapTime: number;
   /**
    * Tap/drag displacement threshold in CSS px at DPR 3 (the tuned reference
-   * density). Converted per gesture: clamp(tapMove * 3 / dpr, 8, 16) CSS px.
+   * density). Converted per gesture: clamp(tapMove * 3 / dpr, 8, 20) CSS px.
    */
   readonly tapMove: number;
   /** Radians of look per CSS px dragged, before settings.sensitivity. */
@@ -58,6 +65,8 @@ export interface TouchPointLike {
 export interface TouchEventLike {
   readonly changedTouches: Iterable<TouchPointLike>;
   readonly touches: { readonly length: number };
+  /** Event creation time (ms, performance timeline) when the DOM provides it. */
+  readonly timeStamp?: number;
   preventDefault(): void;
 }
 
@@ -159,6 +168,9 @@ export class TouchControls {
   #joyId: number | null = null;
   #joyCX = 0;
   #joyCY = 0;
+  #joyStartT = 0;
+  #joyTapThreshold = 0;
+  #joyMoved = false;
   #look: LookEntry | null = null;
   /** Touch ids deliberately ignored (extra joystick finger, pinch fingers). */
   readonly #ignored = new Set<number>();
@@ -217,6 +229,18 @@ export class TouchControls {
     return this.#options.now?.() ?? performance.now();
   }
 
+  /** When the gesture physically happened, not when a busy main thread ran the handler. */
+  #eventTime(e: TouchEventLike): number {
+    return typeof e.timeStamp === 'number' && Number.isFinite(e.timeStamp) && e.timeStamp > 0
+      ? e.timeStamp
+      : this.#now();
+  }
+
+  /** Release before this (and before break engages) counts as tap-place. */
+  get #tapWindowMs(): number {
+    return Math.max(this.#cfg.tapTime, this.#breakDelayMs);
+  }
+
   #inJoystickZone(clientX: number): boolean {
     const width = this.#options.viewportWidth?.() ?? globalThis.innerWidth;
     if (!Number.isFinite(width) || width <= 0) return false;
@@ -229,7 +253,7 @@ export class TouchControls {
   #tapThreshold(): number {
     const dpr = this.#options.devicePixelRatio?.() ?? globalThis.devicePixelRatio ?? 1;
     const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
-    return Math.min(16, Math.max(8, (this.#cfg.tapMove * 3) / safeDpr));
+    return Math.min(20, Math.max(8, (this.#cfg.tapMove * 3) / safeDpr));
   }
 
   #onStart = (e: TouchEventLike): void => {
@@ -245,7 +269,7 @@ export class TouchControls {
         if (this.#joyId !== null) {
           this.#ignored.add(t.identifier); // second joystick finger: ignored, not look
         } else {
-          this.#startJoystick(t);
+          this.#startJoystick(t, e);
         }
       } else if (this.#look !== null || this.#pinchIds.size > 0) {
         // Pinch guard: second look finger cancels the active gesture and
@@ -256,7 +280,7 @@ export class TouchControls {
         }
         this.#pinchIds.add(t.identifier);
       } else {
-        this.#startLook(t);
+        this.#startLook(t, e);
       }
     }
   };
@@ -275,17 +299,24 @@ export class TouchControls {
 
   #onEnd = (e: TouchEventLike): void => {
     e.preventDefault();
-    for (const t of e.changedTouches) this.#finishTouch(t, false);
+    for (const t of e.changedTouches) this.#finishTouch(t, false, e);
   };
 
   #onCancel = (e: TouchEventLike): void => {
     e.preventDefault();
-    for (const t of e.changedTouches) this.#finishTouch(t, true);
+    for (const t of e.changedTouches) this.#finishTouch(t, true, e);
   };
 
-  #finishTouch(t: TouchPointLike, cancelled: boolean): void {
+  #finishTouch(t: TouchPointLike, cancelled: boolean, e: TouchEventLike): void {
     if (t.identifier === this.#joyId) {
+      const quickTap =
+        !cancelled &&
+        this.#look === null &&
+        !this.#joyMoved &&
+        Math.hypot(t.clientX - this.#joyCX, t.clientY - this.#joyCY) <= this.#joyTapThreshold &&
+        this.#eventTime(e) - this.#joyStartT < this.#tapWindowMs;
       this.#endJoystick();
+      if (quickTap) this.#actions.placeBlock();
       return;
     }
     this.#ignored.delete(t.identifier);
@@ -296,19 +327,22 @@ export class TouchControls {
     if (entry.timer !== null) clearTimeout(entry.timer);
     if (entry.breakEngaged) this.#actions.setBreakHeld(false, 'touch');
     // touchcancel NEVER places (B07); only a clean quick tap does.
+    // Duration comes from event timestamps, not handler time: if a janky
+    // frame delayed this touchend past the break timer, break may already
+    // have engaged (released above) even though the physical tap was
+    // quick — it still places instead of doing nothing.
     const quickTap =
-      !cancelled &&
-      !entry.cancelled &&
-      !entry.moved &&
-      !entry.breakEngaged &&
-      this.#now() - entry.startT < this.#cfg.tapTime;
+      !cancelled && !entry.cancelled && !entry.moved && this.#eventTime(e) - entry.startT < this.#tapWindowMs;
     if (quickTap) this.#actions.placeBlock();
   }
 
-  #startJoystick(t: TouchPointLike): void {
+  #startJoystick(t: TouchPointLike, e: TouchEventLike): void {
     this.#joyId = t.identifier;
     this.#joyCX = t.clientX;
     this.#joyCY = t.clientY;
+    this.#joyStartT = this.#eventTime(e);
+    this.#joyTapThreshold = this.#tapThreshold();
+    this.#joyMoved = false;
     const base = this.#options.joystickBase;
     if (base) {
       base.style.display = 'block';
@@ -324,6 +358,9 @@ export class TouchControls {
   }
 
   #moveJoystick(t: TouchPointLike): void {
+    if (Math.hypot(t.clientX - this.#joyCX, t.clientY - this.#joyCY) > this.#joyTapThreshold) {
+      this.#joyMoved = true;
+    }
     let dx = t.clientX - this.#joyCX;
     let dy = t.clientY - this.#joyCY;
     const dist = Math.hypot(dx, dy);
@@ -351,14 +388,14 @@ export class TouchControls {
     slice.sprintHeld = false;
   }
 
-  #startLook(t: TouchPointLike): void {
+  #startLook(t: TouchPointLike, e: TouchEventLike): void {
     const entry: LookEntry = {
       id: t.identifier,
       lastX: t.clientX,
       lastY: t.clientY,
       startX: t.clientX,
       startY: t.clientY,
-      startT: this.#now(),
+      startT: this.#eventTime(e),
       tapThreshold: this.#tapThreshold(),
       moved: false,
       breakEngaged: false,

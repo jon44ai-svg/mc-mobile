@@ -29,11 +29,14 @@ export const CONFIG = deepFreeze({
   interact: {
     reach: 6,
     lookSens: 0.0042,
-    breakDelay: 0,
+    // Tap-to-place window runs right up to the hold-to-break delay: a
+    // release before break engages places. The old 220ms tap / 350ms break
+    // pair left a 220-350ms dead zone where a natural tap did nothing.
+    breakDelay: 350,
     breakRepeat: 280,
     placeRepeat: 230,
-    tapTime: 220,
-    tapMove: 12,
+    tapTime: 340,
+    tapMove: 16,
   },
   day: { cycleSeconds: 600, startTime: 0.32 },
   sky: 0x8fc4e8,
