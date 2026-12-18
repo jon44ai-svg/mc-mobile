@@ -842,7 +842,7 @@ async function openInventory(page: Page): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Feature videos (Playwright recordVideo -> ffmpeg mp4/webm/gif)
+// Feature videos (CDP screencast frames -> ffmpeg mp4/webm/gif)
 // ---------------------------------------------------------------------------
 
 interface ClipSpec {
@@ -909,23 +909,52 @@ async function captureClip(
       };
     }
   }
-  const ctx: BrowserContext = await browser.newContext({
-    viewport: { width: 1280, height: 720 },
-    recordVideo: { dir: tmpDir, size: { width: 1280, height: 720 } },
-  });
+  const ctx: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
-  const pageStart = Date.now();
   await seedStorage(page, seed, 'low');
   await enterWorld(page, baseUrl, spec.mode);
   await spec.setup(page);
-  const trimSeconds = Math.max(0, (Date.now() - pageStart) / 1000 - 0.5);
   const fpsBefore = (await hud(page)).fps;
+
+  // CDP screencast frames -> ffmpeg. (Playwright recordVideo needs its
+  // own ffmpeg download, unavailable in this VM; screencast also lets
+  // recording start exactly when the action starts — no trim needed.)
+  const frames: { data: Buffer; timestamp: number }[] = [];
+  const cdp = await ctx.newCDPSession(page);
+  cdp.on('Page.screencastFrame', (event) => {
+    frames.push({ data: Buffer.from(event.data, 'base64'), timestamp: event.metadata.timestamp ?? Date.now() / 1000 });
+    void cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => undefined);
+  });
+  await cdp.send('Page.startScreencast', {
+    format: 'jpeg',
+    quality: 82,
+    maxWidth: 1280,
+    maxHeight: 720,
+    everyNthFrame: 1,
+  });
   await spec.act(page);
+  await sleep(600);
+  await cdp.send('Page.stopScreencast').catch(() => undefined);
   const fpsAfter = (await hud(page)).fps;
-  const video = page.video();
   await ctx.close();
-  if (video === null) throw new Error(`no video recorded for ${spec.name}`);
-  const rawPath = await video.path();
+  if (frames.length < 30) throw new Error(`clip ${spec.name}: only ${frames.length} screencast frames`);
+
+  const frameDir = join(tmpDir, spec.name);
+  await mkdir(frameDir, { recursive: true });
+  const concatLines: string[] = [];
+  for (let i = 0; i < frames.length; i++) {
+    const frame = frames[i];
+    if (frame === undefined) continue;
+    const file = `frame-${String(i).padStart(5, '0')}.jpg`;
+    await writeFile(join(frameDir, file), frame.data);
+    const next = frames[i + 1];
+    const duration = next !== undefined ? Math.max(0.02, next.timestamp - frame.timestamp) : 0.25;
+    concatLines.push(`file '${file}'`, `duration ${duration.toFixed(3)}`);
+  }
+  const lastFile = `frame-${String(frames.length - 1).padStart(5, '0')}.jpg`;
+  concatLines.push(`file '${lastFile}'`);
+  const concatPath = join(frameDir, 'concat.txt');
+  await writeFile(concatPath, `${concatLines.join('\n')}\n`);
 
   const captureFps = Math.max(fpsBefore, fpsAfter);
   // Game dt clamps at 0.05s, so below 20fps game time runs at fps*0.05
@@ -933,24 +962,20 @@ async function captureClip(
   // real-time motion. Capped so very slow captures stay watchable.
   const speedup =
     spec.speedup === 'none' ? 1 : Math.round(Math.min(6, Math.max(1, 20 / Math.max(captureFps, 1))) * 10) / 10;
-  const filter = speedup === 1 ? 'null' : `setpts=PTS/${speedup}`;
+  const filter = `setpts=PTS/${speedup},fps=30`;
   const mp4Path = join(videosDir, `${spec.name}.mp4`);
   const webmPath = join(videosDir, `${spec.name}.webm`);
   const gifPath = join(videosDir, `${spec.name}.gif`);
-  log(`clip ${spec.name}: trim=${trimSeconds.toFixed(1)}s fps=${captureFps} speedup=${speedup}x encoding…`);
+  log(`clip ${spec.name}: ${frames.length} frames fps=${captureFps} speedup=${speedup}x encoding…`);
+  const input = ['-f', 'concat', '-safe', '0', '-i', concatPath];
   await run('ffmpeg', [
     '-y',
-    '-ss',
-    trimSeconds.toFixed(2),
-    '-i',
-    rawPath,
+    ...input,
     '-filter:v',
-    filter,
+    `${filter},format=yuv420p`,
     '-an',
     '-c:v',
     'libx264',
-    '-pix_fmt',
-    'yuv420p',
     '-crf',
     '20',
     '-preset',
@@ -961,10 +986,7 @@ async function captureClip(
   ]);
   await run('ffmpeg', [
     '-y',
-    '-ss',
-    trimSeconds.toFixed(2),
-    '-i',
-    rawPath,
+    ...input,
     '-filter:v',
     filter,
     '-an',
