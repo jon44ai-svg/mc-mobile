@@ -4,14 +4,16 @@ import { AIR, BLOCK, BLOCKS, blockDef, isSolidBlock } from '../config/blocks';
 import { CONFIG } from '../config/config';
 import { RECIPES, itemDef } from '../config/items';
 import { WorldClock } from '../domain/clock';
-import type { ActionHooks, GameEvent, IWorldStore } from '../domain/contracts';
+import type { ActionHooks, GameEvent, IWorldStore, PlaceBlockedReason } from '../domain/contracts';
 import { MobSystem, type Mob, type MobKind } from '../domain/entities';
+import { canCollectDrop } from '../domain/harvest';
 import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../domain/hotbar';
 import { Inventory } from '../domain/inventory';
 import type { ActionOutcome, DiagnosticLogPort, LogAction, LogEventInput } from '../domain/logging';
 import { ObjectiveTracker } from '../domain/objectives';
+import { planPlacement } from '../domain/placement';
 import { Player } from '../domain/player';
-import { raycastVoxel, type RaycastHit } from '../domain/raycast';
+import { lookDirection, raycastVoxel, type RaycastHit } from '../domain/raycast';
 import { Rng } from '../domain/rng';
 import {
   applySaveToWorld,
@@ -58,6 +60,17 @@ const DEFAULT_HOTBAR: readonly (string | null)[] = [
   'block:brick',
   'block:torch',
 ];
+
+/** Diagnostic-log outcome for each place-blocked reason (logging x placement). */
+const PLACE_BLOCKED_OUTCOME: Readonly<Record<PlaceBlockedReason, ActionOutcome>> = {
+  'no-item': 'empty-hand',
+  'not-placeable': 'not-placeable',
+  'out-of-stock': 'no-inventory',
+  'no-target': 'no-target',
+  'out-of-bounds': 'out-of-bounds',
+  blocked: 'occupied',
+  'too-close': 'player-overlap',
+};
 
 interface CrackState {
   x: number;
@@ -768,10 +781,12 @@ export class Game implements GamePort {
   #aim(): RaycastHit | null {
     const world = this.#world;
     const player = this.#player;
-    const camera = this.#camera;
-    if (!world || !player || !camera) return null;
-    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    return raycastVoxel(world, player.eyePosition, { x: dir.x, y: dir.y, z: dir.z }, CONFIG.interact.reach);
+    if (!world || !player) return null;
+    // Aim from player yaw/pitch, not the camera quaternion: the camera is
+    // only synced in the render loop, so a tap/RMB between look input and
+    // the next frame (or before the first frame) aimed at stale direction.
+    const dir = lookDirection(player.yaw, player.pitch);
+    return raycastVoxel(world, player.eyePosition, dir, CONFIG.interact.reach);
   }
 
   #mobInCrosshair(): Mob | null {
@@ -779,7 +794,7 @@ export class Game implements GamePort {
     const camera = this.#camera;
     if (!player || !camera || !this.#mobs) return null;
     const eye = player.eyePosition;
-    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const dir = lookDirection(player.yaw, player.pitch);
     let best: Mob | null = null;
     let bestT = CONFIG.interact.reach;
     for (const mob of this.#mobs.all()) {
@@ -878,10 +893,25 @@ export class Game implements GamePort {
     this.#emit({ type: 'block-broken', x: hit.x, y: hit.y, z: hit.z, blockId: hit.blockId });
     if (this.#args.meta.mode === 'survival' && def.drop) {
       const tool = this.#selectedItem();
-      const tierOk = def.tool === 'none' || (tool?.tool === def.tool && tool.tier >= 1);
+      const tierOk = canCollectDrop(def, tool);
       if (tierOk) {
         this.#inventory.add(def.drop, 1);
         this.#emit({ type: 'item-gained', itemId: def.drop, count: 1 });
+        // If the selected slot cannot place (e.g. survival Grass x0), switch
+        // to the block just collected so the next place attempt works
+        // instead of silently failing on an empty slot.
+        const selectedId = this.#hotbar[this.#selectedSlot];
+        const selectedDef = selectedId ? itemDef(selectedId) : undefined;
+        const selectedUsable =
+          selectedId !== null &&
+          selectedId !== undefined &&
+          selectedDef?.blockId !== null &&
+          selectedDef?.blockId !== undefined &&
+          this.#inventory.has(selectedId);
+        if (!selectedUsable) {
+          const slot = this.#hotbar.indexOf(def.drop);
+          if (slot >= 0 && slot !== this.#selectedSlot) this.selectSlot(slot);
+        }
       }
       if (tool && tool.tool === def.tool) this.#damageSelectedTool();
     }
@@ -944,54 +974,42 @@ export class Game implements GamePort {
       return;
     }
     this.#audio.unlock();
-    const itemId = this.#hotbar[this.#selectedSlot];
+    const itemId = this.#hotbar[this.#selectedSlot] ?? null;
     const item = itemId ? itemDef(itemId) : undefined;
-    if (!itemId || !item) {
-      this.#logAction('place', 'empty-hand', source);
-      return;
-    }
-    if (item.food > 0) {
-      this.eatSelected(); // logs its own eat outcome
-      return;
-    }
-    if (item.blockId === null) {
-      this.#logAction('place', 'not-placeable', `${source} ${itemId}`);
-      return;
-    }
-    if (this.#args.meta.mode === 'survival' && !this.#inventory.has(itemId)) {
-      this.#logAction('place', 'no-inventory', `${source} ${itemId}`);
-      return;
-    }
     const hit = this.#aim();
-    if (!hit || (hit.nx === 0 && hit.ny === 0 && hit.nz === 0)) {
-      this.#logAction('place', 'no-target', `${source} ${itemId}`);
+    const dest = hit ? { x: hit.x + hit.nx, y: hit.y + hit.ny, z: hit.z + hit.nz } : null;
+    const plan = planPlacement({
+      itemId,
+      item,
+      mode: this.#args.meta.mode,
+      ownedCount: itemId ? this.#inventory.count(itemId) : 0,
+      hit,
+      existing: dest ? world.get(dest.x, dest.y, dest.z) : AIR,
+      destinationInBounds: dest ? world.inBounds(dest.x, dest.y, dest.z) : false,
+      overlapsPlayer: dest ? player.overlapsBlock(dest.x, dest.y, dest.z) : false,
+    });
+    if (!plan.ok) {
+      if (plan.reason === 'food') {
+        this.eatSelected();
+        return;
+      }
+      // Never fail silently: the shell toasts the reason (e.g. survival
+      // hotbar block with 0 owned looked identical to having blocks), and
+      // the diagnostic log records the same reason as an action outcome.
+      this.#logAction('place', PLACE_BLOCKED_OUTCOME[plan.reason], `${source} ${itemId ?? 'none'} ${plan.reason}`);
+      this.#emit({ type: 'place-blocked', reason: plan.reason, itemId });
       return;
     }
-    const x = hit.x + hit.nx;
-    const y = hit.y + hit.ny;
-    const z = hit.z + hit.nz;
-    const existing = world.get(x, y, z);
-    if (!world.inBounds(x, y, z)) {
-      this.#logAction('place', 'out-of-bounds', `${source} ${itemId}`);
-      return;
-    }
-    if (existing !== AIR && existing !== BLOCK.water && existing !== BLOCK.flower) {
-      this.#logAction('place', 'occupied', `${source} ${itemId}`);
-      return;
-    }
-    if (isSolidBlock(item.blockId) && player.overlapsBlock(x, y, z)) {
-      this.#logAction('place', 'player-overlap', `${source} ${itemId}`);
-      return;
-    }
-    if (!world.set(x, y, z, item.blockId)) {
+    if (!world.set(plan.x, plan.y, plan.z, plan.blockId)) {
       this.#logAction('place', 'blocked', `${source} ${itemId} set-refused`);
+      this.#emit({ type: 'place-blocked', reason: 'blocked', itemId });
       return;
     }
     this.#logAction('place', 'success', `${source} ${itemId}`);
-    this.#settleColumn(x, y, z);
+    this.#settleColumn(plan.x, plan.y, plan.z);
     this.#viewModel?.swing();
-    this.#emit({ type: 'block-placed', x, y, z, blockId: item.blockId });
-    if (this.#args.meta.mode === 'survival') this.#inventory.remove(itemId, 1);
+    this.#emit({ type: 'block-placed', x: plan.x, y: plan.y, z: plan.z, blockId: plan.blockId });
+    if (plan.consume && itemId) this.#inventory.remove(itemId, 1);
     this.#emitHud(true);
   }
 

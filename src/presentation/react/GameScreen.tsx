@@ -196,6 +196,25 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
           case 'died':
             pushToast(deps.toasts, 'You died', 'error', 5000);
             break;
+          case 'place-blocked': {
+            const name = event.itemId ? (itemDef(event.itemId)?.name ?? event.itemId) : null;
+            const message =
+              event.reason === 'out-of-stock'
+                ? `No ${name ?? 'blocks'} left — break blocks to collect more`
+                : event.reason === 'no-target'
+                  ? 'Aim at a block within reach to place'
+                  : event.reason === 'too-close'
+                    ? 'Too close to place there — step back'
+                    : event.reason === 'blocked'
+                      ? 'That space is occupied'
+                      : event.reason === 'out-of-bounds'
+                        ? "Can't place outside the world"
+                        : event.reason === 'not-placeable'
+                          ? `${name ?? 'That item'} can't be placed — select a block`
+                          : 'Select a block in the hotbar to place';
+            pushToast(deps.toasts, message, 'info', 2500);
+            break;
+          }
           default:
             break;
         }
@@ -503,7 +522,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
               <button
                 key={index}
                 type="button"
-                className={`hotbar__slot${index === hud.selectedSlot ? ' hotbar__slot--selected' : ''}`}
+                className={`hotbar__slot${index === hud.selectedSlot ? ' hotbar__slot--selected' : ''}${stack && stack.count === 0 ? ' hotbar__slot--empty-stock' : ''}`}
                 aria-label={`Slot ${index + 1}: ${stackLabel(stack)}`}
                 aria-pressed={index === hud.selectedSlot}
                 onClick={() => gameRef.current?.selectSlot(index)}

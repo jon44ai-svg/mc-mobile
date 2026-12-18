@@ -376,6 +376,10 @@ export class ProceduralAudio implements IAudioPort {
       case 'ui-click':
         parts.push(this.#tone(graph.sfxBus, at, 'triangle', 1000, 820, 0.07, 0.045));
         break;
+      case 'place-blocked':
+        // Dull low thock: audible "that did not place" feedback.
+        parts.push(this.#tone(graph.sfxBus, at, 'sine', 180, 120, 0.09, 0.12));
+        break;
       case 'mob-spawned':
         parts.push(
           classifyMobKind(event.kind) === 'hostile'

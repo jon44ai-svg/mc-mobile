@@ -33,10 +33,11 @@ class FakeLayer {
     return n;
   }
 
-  dispatch(type: string, changed: TouchPointLike[], total = changed.length): void {
+  dispatch(type: string, changed: TouchPointLike[], total = changed.length, timeStamp?: number): void {
     const e: TouchEventLike = {
       changedTouches: changed,
       touches: { length: total },
+      ...(timeStamp !== undefined ? { timeStamp } : {}),
       preventDefault: () => undefined,
     };
     for (const fn of this.#listeners.get(type) ?? []) fn(e);
@@ -149,17 +150,53 @@ test('leftHanded mirrors the joystick zone to the right side', () => {
   h.controls.dispose();
 });
 
-test('quick near-stationary tap places; slow or dragged touch does not', () => {
+test('tap released before break engages places (no tap/break dead zone)', () => {
   const h = harness();
   h.layer.dispatch('touchstart', [touch(1, 300, 200)]);
   vi.advanceTimersByTime(100);
   h.layer.dispatch('touchend', [touch(1, 302, 201)]);
   expect(h.calls).toEqual(['placeBlock']);
 
+  // Regression (Jo: "placing blocks doesn't work"): a natural ~300ms tap
+  // used to fall between tapTime (220) and breakDelay (350) and do nothing.
   h.layer.dispatch('touchstart', [touch(2, 300, 200)]);
-  vi.advanceTimersByTime(300); // past tapTime, before breakDelay
+  vi.advanceTimersByTime(300);
   h.layer.dispatch('touchend', [touch(2, 300, 200)]);
+  expect(h.calls).toEqual(['placeBlock', 'placeBlock']);
+
+  // Held past breakDelay: breaks, and release does not also place.
+  h.layer.dispatch('touchstart', [touch(3, 300, 200)]);
+  vi.advanceTimersByTime(350);
+  h.layer.dispatch('touchend', [touch(3, 300, 200)]);
+  expect(h.calls).toEqual(['placeBlock', 'placeBlock', 'setBreakHeld:true', 'setBreakHeld:false']);
+  h.controls.dispose();
+});
+
+test('jank-delayed touchend still places when the physical tap was quick (event timestamps)', () => {
+  const h = harness();
+  // Physical tap 1000 -> 1300 (300ms), but the touchend handler only runs
+  // after the 350ms break timer already engaged on a busy main thread.
+  h.layer.dispatch('touchstart', [touch(1, 300, 200)], 1, 1000);
+  vi.advanceTimersByTime(400);
+  expect(h.calls).toEqual(['setBreakHeld:true']);
+  h.layer.dispatch('touchend', [touch(1, 300, 200)], 1, 1300);
+  expect(h.calls).toEqual(['setBreakHeld:true', 'setBreakHeld:false', 'placeBlock']);
+  h.controls.dispose();
+});
+
+test('quick tap in the joystick zone places; joystick drag still moves and does not place', () => {
+  const h = harness();
+  h.layer.dispatch('touchstart', [touch(1, 100, 300)]); // left 45% of 400
+  vi.advanceTimersByTime(150);
+  h.layer.dispatch('touchend', [touch(1, 101, 301)]);
   expect(h.calls).toEqual(['placeBlock']);
+
+  h.layer.dispatch('touchstart', [touch(2, 100, 300)]);
+  h.layer.dispatch('touchmove', [touch(2, 100, 248)]); // full tilt up
+  expect(h.state.source('touch').move).toEqual({ x: 0, z: 1 });
+  vi.advanceTimersByTime(100);
+  h.layer.dispatch('touchend', [touch(2, 100, 248)]);
+  expect(h.calls).toEqual(['placeBlock']); // drag release does not place
   h.controls.dispose();
 });
 
@@ -216,17 +253,17 @@ test('drag beyond threshold cancels pending and engaged break holds (B10)', () =
 });
 
 test('tap threshold is DPR-scaled (B11)', () => {
-  const h = harness({ devicePixelRatio: () => 1 }); // threshold clamps to 16 CSS px
+  const h = harness({ devicePixelRatio: () => 1 }); // threshold clamps to 20 CSS px
   h.layer.dispatch('touchstart', [touch(1, 300, 200)]);
-  h.layer.dispatch('touchmove', [touch(1, 315, 200)]); // 15px: still a tap at DPR 1
+  h.layer.dispatch('touchmove', [touch(1, 319, 200)]); // 19px: still a tap at DPR 1
   vi.advanceTimersByTime(50);
-  h.layer.dispatch('touchend', [touch(1, 315, 200)]);
+  h.layer.dispatch('touchend', [touch(1, 319, 200)]);
   expect(h.calls).toEqual(['placeBlock']);
 
   h.layer.dispatch('touchstart', [touch(2, 300, 200)]);
-  h.layer.dispatch('touchmove', [touch(2, 317, 200)]); // 17px: drag
+  h.layer.dispatch('touchmove', [touch(2, 321, 200)]); // 21px: drag
   vi.advanceTimersByTime(50);
-  h.layer.dispatch('touchend', [touch(2, 317, 200)]);
+  h.layer.dispatch('touchend', [touch(2, 321, 200)]);
   expect(h.calls).toEqual(['placeBlock']);
   h.controls.dispose();
 });

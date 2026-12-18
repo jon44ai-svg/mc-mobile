@@ -136,3 +136,9 @@ requirement changes, append a new entry that supersedes the old one.
   from actual gameplay footage only — do not use AI-generated imagery.
   Implemented as `bun run media:capture` + `docs/RELEASING.md` manual
   step; see `docs/DECISIONS.md` 2026-12-18T02:20+02:00.
+- `2026-12-18T01:23+02:00` — Block placement must work on every path
+  (desktop RMB incl. capture click, touch tap anywhere on the game view,
+  HUD PLACE after hotbar selection, creative and survival) and must
+  never fail silently: rejection reasons are shown to the player, and
+  survival placement consumes inventory. Regression coverage:
+  `tests/placement.test.ts`, input adapter tests, `e2e/place.spec.ts`.
