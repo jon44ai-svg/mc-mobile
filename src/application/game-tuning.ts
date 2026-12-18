@@ -1,14 +1,7 @@
 /**
- * Application-layer tunables that have no home in src/config yet.
- * Flagged for integration: move into CONFIG (config stream owns it)
- * and import from there; values and names are ready to lift as-is.
+ * Application-layer tunables with no config home yet. Shared semantic
+ * constants (inventory/hotbar/stack sizes) live in src/config/config.
  */
-export const INVENTORY_CAPACITY = 36;
-export const HOTBAR_SIZE = 9;
-export const CRAFTING_GRID_SIZE = 9;
-export const CREATIVE_HOTBAR_COUNT = 64;
-export const MAX_STACK_FALLBACK = 64;
-
 export const ATTACK_COOLDOWN_SECONDS = 0.35;
 export const AUTOSAVE_INTERVAL_SECONDS = 5;
 export const CROP_TICK_INTERVAL_SECONDS = 5;

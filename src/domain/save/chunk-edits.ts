@@ -1,13 +1,14 @@
 import type { WorldMeta } from '../../application/ports';
 import { isKnownBlockId } from '../../config/blocks';
+import { CHUNK_SIZE, WORLD_HEIGHT } from '../../config/config';
 import type { ChunkEdits } from './types';
 
 // Mirrors ChunkedWorld.loadEdits caps/seed rules; keep in sync or saves quarantine.
 const MAX_EDIT_CHUNKS = 100_000;
 const MAX_TOTAL_EDITS = 2_000_000;
-const CHUNK_VOLUME = 16 * 40 * 16;
+const CHUNK_VOLUME = CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE;
 const MAX_COORDINATE = 30_000;
-const CHUNK_SPAN = 16;
+const CHUNK_SPAN = CHUNK_SIZE;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

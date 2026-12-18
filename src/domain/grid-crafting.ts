@@ -1,3 +1,4 @@
+import { CRAFTING_GRID_CELLS } from '../config/config';
 import type { ShapedGridRecipe, ShapelessGridRecipe } from './grid-recipes';
 import { GRID_RECIPES } from './grid-recipes';
 import type { Inventory } from './inventory';
@@ -24,7 +25,7 @@ export interface GridMatch {
 }
 
 export function createEmptyGrid(): GridCell[] {
-  return Array.from({ length: 9 }, () => null);
+  return Array.from({ length: CRAFTING_GRID_CELLS }, () => null);
 }
 
 interface TrimmedGrid {
@@ -107,7 +108,7 @@ export function matchGrid(grid: CraftGrid): GridMatch | null {
   for (const recipe of GRID_RECIPES) {
     const matched = recipe.kind === 'shaped' ? matchShaped(recipe, trimmed) : matchShapeless(recipe, trimmed);
     if (!matched) continue;
-    const consume: GridCell[] = Array.from({ length: 9 }, () => null);
+    const consume: GridCell[] = Array.from({ length: CRAFTING_GRID_CELLS }, () => null);
     trimmed.indices.forEach((gridIndex, i) => {
       consume[gridIndex] = trimmed.cells[i] ?? null;
     });

@@ -1,8 +1,8 @@
+import { CRAFTING_GRID_CELLS } from '../config/config';
 import type { BlockEntities } from '../domain/block-entities';
 import { matchGrid } from '../domain/grid-crafting';
 import { ensureChest, ensureFurnace, getSignText, isFurnaceLit, SMELT_SECONDS } from '../domain/interact';
 import type { ItemStack } from '../domain/inventory';
-import { CRAFTING_GRID_SIZE } from './game-tuning';
 import type { Batch1PanelKind, OpenPanelState } from './ports';
 
 /** Open panel + crafting-grid contents; plain record, no lifecycle. */
@@ -12,7 +12,7 @@ export interface PanelRecord {
 }
 
 export function createPanelRecord(): PanelRecord {
-  return { panel: null, grid: Array.from({ length: CRAFTING_GRID_SIZE }, () => null) };
+  return { panel: null, grid: Array.from({ length: CRAFTING_GRID_CELLS }, () => null) };
 }
 
 export type Grant = (itemId: string, count: number) => void;

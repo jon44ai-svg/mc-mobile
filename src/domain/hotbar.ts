@@ -5,7 +5,7 @@ import { swapSlots } from './stacks';
  * Hotbar shortcuts (item ids, not stacks): an item occupies at most
  * one slot; assigning an assigned item swaps slots, never duplicates.
  */
-export const HOTBAR_SIZE = 9;
+export { HOTBAR_SIZE } from '../config/config';
 export type HotbarAssignments = readonly (string | null)[];
 
 const isValidSlot = (hotbar: HotbarAssignments, slot: number): boolean =>

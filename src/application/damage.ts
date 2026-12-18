@@ -1,4 +1,4 @@
-import { CONFIG } from '../config/config';
+import { CONFIG, INVENTORY_CAPACITY } from '../config/config';
 import {
   bodyTarget,
   damageAfterArmor,
@@ -104,7 +104,7 @@ export function die(state: GameState, cause: string): void {
   if (state.policy.dropsInventoryOnDeath && state.player) {
     const plan = planDeathDrops(state.bag.inventory.slots, state.armor, state.settings.keepInventory ? 'keep' : 'drop');
     for (const stack of plan.dropped) state.pickups.push({ pos: { ...state.player.pos }, stack });
-    state.bag.inventory = Inventory.deserialize(plan.keptSlots, 36);
+    state.bag.inventory = Inventory.deserialize(plan.keptSlots, INVENTORY_CAPACITY);
     state.armor = plan.keptArmor;
   }
   state.controls?.touch.reset();

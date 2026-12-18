@@ -1,11 +1,12 @@
 import { CONFIG } from '../config/config';
+import { INVENTORY_CAPACITY } from '../config/config';
 import { Inventory } from '../domain/inventory';
 import { classifySave, quarantineSave, restoredDeadState, type SaveSnapshot } from '../domain/save';
 import { Vitals } from '../domain/vitals';
 import type { World } from '../domain/world';
 import { logEvent, teleportToSpawn } from './events';
 import type { GameState } from './game-state';
-import { INVENTORY_CAPACITY, STARTER_APPLE_COUNT, WORLD_COORD_LIMIT_BLOCKS } from './game-tuning';
+import { STARTER_APPLE_COUNT, WORLD_COORD_LIMIT_BLOCKS } from './game-tuning';
 import { applySnapshot } from './world-window';
 
 export interface LoadResult {

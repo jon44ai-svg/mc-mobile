@@ -1,3 +1,4 @@
+import { INVENTORY_CAPACITY } from '../config/config';
 import { canCraftWith, craftIn, craftManyIn, maxCraftIn, type CraftInputs } from './inventory-craft';
 import { addToSlots, cleanupSlots, countItem, removeFromSlots, type ItemStack, type Slots } from './stacks';
 import { deserializeSlots, serializeSlots } from './stacks-io';
@@ -5,7 +6,7 @@ import { damageToolIn, insertAtSlot, moveStackBetween, tidySlots } from './stack
 
 export { halfStackCount, type ItemStack } from './stacks';
 
-export const DEFAULT_INVENTORY_CAPACITY = 36;
+export const DEFAULT_INVENTORY_CAPACITY = INVENTORY_CAPACITY;
 
 /**
  * Finite-stack inventory. Mode policy (creative bypass) lives in the

@@ -1,4 +1,5 @@
 import type { Settings, WorldMeta, WorldPreset } from '../../application/ports';
+import { DAY_START_TIME, HOTBAR_SIZE, INVENTORY_CAPACITY, WORLD_HEIGHT } from '../../config/config';
 import type { GameModePolicy } from '../../config/game-mode';
 import type { ItemStack } from '../inventory';
 
@@ -13,14 +14,14 @@ export const MAX_SAVE_CHARS = 32_000_000;
 export const MAX_EXPORT_CODE_CHARS = Math.ceil((MAX_SAVE_CHARS * 4) / 3) + EXPORT_PREFIX.length;
 
 /** One edit per voxel of the largest bounded world. */
-export const MAX_BOUNDED_EDITS = 96 * 96 * 40;
+export const MAX_BOUNDED_EDITS = 96 * 96 * WORLD_HEIGHT;
 export const MAX_WORLD_SIZE = 256;
-export const HOTBAR_SLOT_COUNT = 9;
-export const INVENTORY_SLOT_COUNT = 36;
+export const HOTBAR_SLOT_COUNT = HOTBAR_SIZE;
+export const INVENTORY_SLOT_COUNT = INVENTORY_CAPACITY;
 export const ARMOR_SLOT_COUNT = 4;
 export const MAX_VITAL_POINTS = 20;
 export const PITCH_LIMIT_RADIANS = 1.55;
-export const DEFAULT_TIME_OF_DAY = 0.32;
+export const DEFAULT_TIME_OF_DAY = DAY_START_TIME;
 /** The only preset with infinite chunk streaming; others are bounded. */
 export const STREAMING_PRESET = 'normal';
 

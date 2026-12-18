@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 
 import { BLOCKS } from '../../config/blocks';
+import { CHUNK_SIZE } from '../../config/config';
 import type { BlockChange } from '../../domain/contracts';
 import { buildLightTable, computeLighting } from '../../domain/lighting';
 import type { LightTable, LightingResult } from '../../domain/lighting';
@@ -58,7 +59,7 @@ export interface WorldRendererStats {
   readonly lightingMs: number;
 }
 
-export const DEFAULT_CHUNK_SIZE = 16;
+export const DEFAULT_CHUNK_SIZE = CHUNK_SIZE;
 const MAX_WORKERS = 4;
 const DEFAULT_SYNC_BUDGET_PER_UPDATE = 8;
 const SYNC_TIME_BUDGET_MS = 4;

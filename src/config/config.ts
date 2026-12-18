@@ -18,6 +18,7 @@ export const WATER_LEVEL = 11;
 
 export const INVENTORY_CAPACITY = 36;
 export const HOTBAR_SIZE = 9;
+export const CRAFTING_GRID_CELLS = 9;
 export const DEFAULT_STACK_SIZE = 64;
 export const FOOD_STACK_SIZE = 16;
 

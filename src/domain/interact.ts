@@ -25,7 +25,6 @@ export {
 } from './interact/furnace';
 export { CLIMB_SPEED, type ClimbIntent, climbVelocity, isClimbing } from './interact/ladder';
 export {
-  isBlockSolidWithState,
   isOpenableBlock,
   isOpenableOpen,
   isOpenableSolid,

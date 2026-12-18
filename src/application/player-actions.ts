@@ -1,10 +1,10 @@
+import { HOTBAR_SIZE, INVENTORY_CAPACITY } from '../config/config';
 import type { GameModePolicy } from '../config/game-mode';
 import { RECIPES, itemDef } from '../config/items';
 import { repairCombine } from '../domain/combat';
 import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../domain/hotbar';
 import { Inventory } from '../domain/inventory';
 import type { Vitals } from '../domain/vitals';
-import { HOTBAR_SIZE, INVENTORY_CAPACITY } from './game-tuning';
 
 /** Bag + hotbar shortcuts; plain record mutated by these functions. */
 export interface BagRecord {

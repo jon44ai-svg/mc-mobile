@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 
+import { DAY_START_TIME } from '../../config/config';
 import { CLOUD_SPREAD, generateCloudPuffs, makePalette, mulberry32, sampleSkyPalette } from './sky-palette';
 import type { CloudPuff, SkyPalette } from './sky-palette';
 import { buildSkyClouds, buildSkyDisc, buildSkyDome, buildSkySkirt, buildSkyStars } from './sky-rig';
@@ -31,7 +32,7 @@ export interface Vec3Like {
 const DEFAULT_RADIUS = 220;
 const DEFAULT_CLOUD_COUNT = 42;
 const LAYOUT_SEED = 1337;
-const INITIAL_TIME_OF_DAY = 0.32;
+const INITIAL_TIME_OF_DAY = DAY_START_TIME;
 
 const positiveOr = (value: number | undefined, fallback: number): number =>
   value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;

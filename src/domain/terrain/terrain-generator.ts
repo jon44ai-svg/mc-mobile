@@ -1,3 +1,4 @@
+import { WATER_LEVEL } from '../../config/config';
 import type { IBlockSink, IBlockSource, IWorldDimensions, IWorldGenerator } from '../contracts';
 import { generateBounded } from './bounded-generate';
 import { heightParams, type Dims, type TerrainState } from './context';
@@ -11,7 +12,7 @@ export { minimumDiamondOre } from './underground';
 
 /** Bump when generated output changes (determinism is a save-format feature). */
 export const GEN_VERSION = 3;
-export const DEFAULT_WATER_LEVEL = 11;
+export const DEFAULT_WATER_LEVEL = WATER_LEVEL;
 
 export interface TerrainOptions {
   readonly seed: number;

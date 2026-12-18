@@ -1,3 +1,4 @@
+import { DEFAULT_STACK_SIZE } from '../../config/config';
 import { itemDef } from '../../config/items';
 import type { ItemStack } from '../inventory';
 import { CHEST_SLOTS, MAX_CROP_STAGE, MAX_SIGN_CHARS, type BlockEntityState } from './types';
@@ -9,7 +10,7 @@ function cleanStack(raw: unknown): ItemStack | null {
   const count = typeof r['count'] === 'number' ? Math.floor(r['count']) : 0;
   if (!Number.isFinite(count) || count <= 0) return null;
   const def = itemDef(r['itemId']);
-  const stack: ItemStack = { itemId: r['itemId'], count: Math.min(count, def?.stack ?? 64) };
+  const stack: ItemStack = { itemId: r['itemId'], count: Math.min(count, def?.stack ?? DEFAULT_STACK_SIZE) };
   if (typeof r['durability'] === 'number' && Number.isFinite(r['durability']) && r['durability'] > 0) {
     const maxDurability = def?.durability;
     stack.durability =

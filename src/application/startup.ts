@@ -1,4 +1,5 @@
 import { CONFIG } from '../config/config';
+import { HOTBAR_SIZE } from '../config/config';
 import type { ActionHooks } from '../domain/contracts';
 import { MobSystem } from '../domain/entities';
 import { FluidSim } from '../domain/fluids';
@@ -13,7 +14,7 @@ import { attackOrStartBreak, fireBow } from './combat-actions';
 import { emitHud, syncViewModel } from './events';
 import { frameStep } from './frame-loop';
 import type { GameState } from './game-state';
-import { HOTBAR_SIZE, SPAWN_EPSILON_BLOCKS } from './game-tuning';
+import { SPAWN_EPSILON_BLOCKS } from './game-tuning';
 import { resize, toggleFly } from './lifecycle';
 import { loadSave } from './load-save';
 import { placeOnce } from './place-block';

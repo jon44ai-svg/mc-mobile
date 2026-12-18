@@ -1,3 +1,4 @@
+import { WORLD_HEIGHT } from '../../config/config';
 import { SALT, hash2, saltedSeed } from './hash';
 import {
   biomeKernel,
@@ -10,7 +11,7 @@ import {
 import { stampCanopy, stampTrunk, treeDensity, treeKindForBiome, treeShape, type TreeOrigin } from './kernel-tree';
 
 export const TREE_CANOPY_RADIUS = 3;
-export const CHUNK_Y = 40;
+export const CHUNK_Y = WORLD_HEIGHT;
 
 const normalisePreset = (preset: TerrainPreset): TerrainPreset =>
   preset === 'flat' || preset === 'mountains' ? preset : 'normal';

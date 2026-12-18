@@ -49,6 +49,3 @@ export function isOpenableSolid(blockId: number, state: BlockEntityState | null 
   if (!isOpenableBlock(blockId)) return isSolidBlock(blockId);
   return !isOpenableOpen(state);
 }
-
-/** Readability alias for use as the world solidity probe. */
-export const isBlockSolidWithState = isOpenableSolid;

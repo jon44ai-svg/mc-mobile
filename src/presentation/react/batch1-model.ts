@@ -1,4 +1,5 @@
 import type { Batch1PanelKind, FurnaceHudState, HudState, OpenPanelState } from '../../application/ports';
+import { CRAFTING_GRID_CELLS } from '../../config/config';
 import { MAX_SIGN_CHARS } from '../../domain/block-entities';
 import type { ItemStack } from '../../domain/inventory';
 
@@ -7,7 +8,7 @@ import type { ItemStack } from '../../domain/inventory';
 export { MAX_SIGN_CHARS };
 
 export const CHEST_PANEL_SLOTS = 27;
-export const CRAFTING_GRID_CELLS = 9;
+export { CRAFTING_GRID_CELLS } from '../../config/config';
 
 export function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;

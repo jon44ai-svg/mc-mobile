@@ -1,3 +1,5 @@
+import { CHUNK_SIZE, WATER_LEVEL, WORLD_HEIGHT } from '../../config/config';
+
 /**
  * Terrain tuning constants (domain-local; flag for config stream:
  * no config module owns worldgen tunables yet). Changing any value
@@ -70,7 +72,7 @@ export const POOL_OCTAVES = [{ freq: 0.09, amp: 1 }] as const;
 export const LAKE_OCTAVES = [{ freq: 0.045, amp: 1 }] as const;
 export const RIVER_OCTAVES = [{ freq: 0.04, amp: 1 }] as const;
 
-export const CHUNK_X_BLOCKS = 16;
-export const CHUNK_Y_BLOCKS = 40;
-export const CHUNK_Z_BLOCKS = 16;
-export const CHUNK_WATER_LEVEL = 11;
+export const CHUNK_X_BLOCKS = CHUNK_SIZE;
+export const CHUNK_Y_BLOCKS = WORLD_HEIGHT;
+export const CHUNK_Z_BLOCKS = CHUNK_SIZE;
+export const CHUNK_WATER_LEVEL = WATER_LEVEL;

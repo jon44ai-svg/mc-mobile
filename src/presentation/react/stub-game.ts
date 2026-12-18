@@ -1,4 +1,5 @@
 import type { GamePort, HudState, Settings } from '../../application/ports';
+import { DEFAULT_STACK_SIZE, INVENTORY_CAPACITY } from '../../config/config';
 import { gameModePolicy } from '../../config/game-mode';
 import { RECIPES, itemDef } from '../../config/items';
 import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../../domain/hotbar';
@@ -19,7 +20,7 @@ const STUB_HOTBAR: readonly (string | null)[] = [
   'block:torch',
 ];
 
-function stack(itemId: string | null, count = 64): ItemStack | null {
+function stack(itemId: string | null, count = DEFAULT_STACK_SIZE): ItemStack | null {
   return itemId ? { itemId, count } : null;
 }
 
@@ -33,7 +34,7 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
   const caps = gameModePolicy(meta.mode);
   let disposed = false;
 
-  const inventory: (ItemStack | null)[] = Array.from({ length: 36 }, () => null);
+  const inventory: (ItemStack | null)[] = Array.from({ length: INVENTORY_CAPACITY }, () => null);
   const seedItems: readonly (readonly [string, number])[] = [
     ['block:log', 12],
     ['block:planks', 24],
@@ -49,7 +50,7 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
   });
 
   const hotbarStacks = (ids: readonly (string | null)[], inv: readonly (ItemStack | null)[]): (ItemStack | null)[] =>
-    ids.map((id) => (id ? stack(id, caps.unlimitedStacks ? 64 : countInInventory(inv, id)) : null));
+    ids.map((id) => (id ? stack(id, caps.unlimitedStacks ? DEFAULT_STACK_SIZE : countInInventory(inv, id)) : null));
 
   let hud: HudState = {
     ...defaultHud(meta.mode),
@@ -141,7 +142,7 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
       patch({ hotbar: hotbarStacks(ids, hud.inventory) });
     },
     moveInventory(from: number, to: number, count?: number): boolean {
-      const inv = Inventory.deserialize(hud.inventory, 36);
+      const inv = Inventory.deserialize(hud.inventory, INVENTORY_CAPACITY);
       if (!inv.moveSlot(from, to, count)) return false;
       const nextInventory = inv.serialize();
       patch({
@@ -154,7 +155,7 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
       return true;
     },
     tidyInventory(): void {
-      const inv = Inventory.deserialize(hud.inventory, 36);
+      const inv = Inventory.deserialize(hud.inventory, INVENTORY_CAPACITY);
       if (!inv.tidy()) return;
       patch({ inventory: inv.serialize() });
     },
@@ -162,7 +163,7 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
       if (!caps.canGiveItems) return false;
       const def = itemDef(itemId);
       if (!def) return false;
-      const inv = Inventory.deserialize(hud.inventory, 36);
+      const inv = Inventory.deserialize(hud.inventory, INVENTORY_CAPACITY);
       const placed =
         inventorySlot === undefined
           ? def.stack - inv.add(itemId, def.stack)
@@ -184,7 +185,7 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
     craftMany(recipeId: string, times: number): number {
       const recipe = RECIPES.find((r) => r.id === recipeId);
       if (!recipe || !caps.canCraft || !Number.isInteger(times) || times <= 0) return 0;
-      const inv = Inventory.deserialize(hud.inventory, 36);
+      const inv = Inventory.deserialize(hud.inventory, INVENTORY_CAPACITY);
       const done = inv.craftMany(recipe.inputs, recipe.output, recipe.count, times);
       if (done === 0) return 0;
       const nextInventory = inv.serialize();
@@ -204,7 +205,7 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
       const def = selected ? itemDef(selected.itemId) : undefined;
       if (!selected || !def || def.food <= 0) return false;
       if (caps.canEat) {
-        const inv = Inventory.deserialize(hud.inventory, 36);
+        const inv = Inventory.deserialize(hud.inventory, INVENTORY_CAPACITY);
         if (!inv.remove(selected.itemId, 1)) return false;
         const nextInventory = inv.serialize();
         patch({

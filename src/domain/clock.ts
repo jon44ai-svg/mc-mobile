@@ -1,3 +1,5 @@
+import { DAY_CYCLE_SECONDS, DAY_START_TIME } from '../config/config';
+
 export type DayPhase = 'dawn' | 'day' | 'dusk' | 'night';
 
 const DAWN_START = 0.22;
@@ -25,7 +27,7 @@ export class WorldClock {
   #phase: DayPhase;
   readonly cycleSeconds: number;
 
-  constructor(cycleSeconds = 600, startDayFraction = 0.32) {
+  constructor(cycleSeconds = DAY_CYCLE_SECONDS, startDayFraction = DAY_START_TIME) {
     if (!Number.isFinite(cycleSeconds) || !Number.isFinite(startDayFraction)) {
       throw new RangeError('WorldClock cycle/start must be finite');
     }
