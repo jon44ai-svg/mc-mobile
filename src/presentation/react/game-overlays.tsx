@@ -6,7 +6,7 @@ import type { ShellDeps } from './deps';
 import { FullscreenButton } from './fullscreen-button';
 import { HelpPanel, SettingsPanel } from './screens';
 import type { OpenOverlay, Overlay } from './shell-fsm';
-import { pushToast } from './stores';
+import { TOAST_MS, pushToast } from './stores';
 
 export interface GameOverlaysProps {
   readonly deps: ShellDeps;
@@ -72,7 +72,7 @@ export function GameOverlays(props: GameOverlaysProps): ReactNode {
               <button type="button" className="btn btn--primary btn--large" onClick={onCloseOverlay}>
                 Resume
               </button>
-              <FullscreenButton onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)} />
+              <FullscreenButton onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', TOAST_MS.hint)} />
               <button type="button" className="btn btn--large" onClick={() => onOpenOverlay('settings')}>
                 Settings
               </button>
@@ -91,7 +91,7 @@ export function GameOverlays(props: GameOverlaysProps): ReactNode {
                 className="btn btn--large"
                 onClick={() => {
                   downloadLogExport(deps.log);
-                  pushToast(deps.toasts, 'Log downloaded — attach it to your bug report', 'success', 4000);
+                  pushToast(deps.toasts, 'Log downloaded — attach it to your bug report', 'success', TOAST_MS.standard);
                 }}
               >
                 Report bug / export logs

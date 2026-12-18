@@ -5,10 +5,7 @@ import { updateSettings } from '../settings-store';
 import { resolvePanel } from './batch1-model';
 import type { ShellDeps } from './deps';
 import type { ShellUiState } from './shell-fsm';
-import { dispatchShell, pushToast, setBackend, setFatal, setHud } from './stores';
-
-// Toast durations (ms) by severity: errors linger, confirmations flash.
-export const TOAST_MS = { flash: 2000, info: 2500, success: 5000, error: 8000, recovery: 12_000 } as const;
+import { TOAST_MS, dispatchShell, pushToast, setBackend, setFatal, setHud } from './stores';
 
 export interface GameCallbackDeps {
   readonly deps: ShellDeps;
@@ -22,7 +19,7 @@ export function createGameCallbacks({ deps, isCancelled, currentUi, pauseGame }:
       onEvent(event: GameEvent): void {
         switch (event.type) {
           case 'saved':
-            pushToast(deps.toasts, 'World saved', 'success', 2000);
+            pushToast(deps.toasts, 'World saved', 'success', TOAST_MS.flash);
             break;
           case 'save-failed':
             pushToast(
@@ -34,19 +31,19 @@ export function createGameCallbacks({ deps, isCancelled, currentUi, pauseGame }:
             break;
           case 'crafted': {
             const name = itemDef(event.itemId)?.name ?? event.itemId;
-            pushToast(deps.toasts, `Crafted ${event.count} × ${name}`, 'success', 2500);
+            pushToast(deps.toasts, `Crafted ${event.count} × ${name}`, 'success', TOAST_MS.info);
             break;
           }
           case 'item-gained': {
             const name = itemDef(event.itemId)?.name ?? event.itemId;
-            pushToast(deps.toasts, `+${event.count} ${name}`, 'info', 2000);
+            pushToast(deps.toasts, `+${event.count} ${name}`, 'info', TOAST_MS.flash);
             break;
           }
           case 'objective':
-            pushToast(deps.toasts, `Objective: ${event.text}`, 'success', 5000);
+            pushToast(deps.toasts, `Objective: ${event.text}`, 'success', TOAST_MS.success);
             break;
           case 'died':
-            pushToast(deps.toasts, 'You died', 'error', 5000);
+            pushToast(deps.toasts, 'You died', 'error', TOAST_MS.success);
             break;
           case 'place-blocked': {
             const name = event.itemId ? (itemDef(event.itemId)?.name ?? event.itemId) : null;
@@ -64,7 +61,7 @@ export function createGameCallbacks({ deps, isCancelled, currentUi, pauseGame }:
                         : event.reason === 'not-placeable'
                           ? `${name ?? 'That item'} can't be placed — select a block`
                           : 'Select a block in the hotbar to place';
-            pushToast(deps.toasts, message, 'info', 2500);
+            pushToast(deps.toasts, message, 'info', TOAST_MS.info);
             break;
           }
           default:

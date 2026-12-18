@@ -11,58 +11,7 @@ import { ScreenShell } from './ui';
 
 // ---------------------------------------------------------------- Settings
 
-function RangeField({
-  label,
-  value,
-  min,
-  max,
-  step,
-  format,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  format: (v: number) => string;
-  onChange: (v: number) => void;
-}): ReactNode {
-  return (
-    <label className="field">
-      <span>
-        {label}: <output>{format(value)}</output>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-    </label>
-  );
-}
-
-function ToggleField({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}): ReactNode {
-  return (
-    <label className="toggle-row">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>{label}</span>
-    </label>
-  );
-}
-
-const pct = (v: number): string => `${Math.round(v * 100)}%`;
+import { RangeField, ToggleField, formatPercent } from './settings-fields';
 
 /** All Settings fields; reused by the route and the in-game pause overlay. */
 export function SettingsPanel(): ReactNode {
@@ -108,7 +57,7 @@ export function SettingsPanel(): ReactNode {
           min={0.7}
           max={1.5}
           step={0.05}
-          format={pct}
+          format={formatPercent}
           onChange={(v) => patch({ buttonScale: v })}
         />
         <RangeField
@@ -117,7 +66,7 @@ export function SettingsPanel(): ReactNode {
           min={0.3}
           max={1}
           step={0.05}
-          format={pct}
+          format={formatPercent}
           onChange={(v) => patch({ buttonOpacity: v })}
         />
       </section>
@@ -177,7 +126,7 @@ export function SettingsPanel(): ReactNode {
           min={0}
           max={1}
           step={0.05}
-          format={pct}
+          format={formatPercent}
           onChange={(v) => patch({ sfxVolume: v })}
         />
         <RangeField
@@ -186,7 +135,7 @@ export function SettingsPanel(): ReactNode {
           min={0}
           max={1}
           step={0.05}
-          format={pct}
+          format={formatPercent}
           onChange={(v) => patch({ musicVolume: v })}
         />
         <ToggleField label="Mute all audio" checked={muted} onChange={(v) => patch({ muted: v })} />

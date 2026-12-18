@@ -17,7 +17,7 @@ import { useLoadWorlds } from './screens';
 import { adaptGamePort } from './game-port';
 import { capabilitiesForMode } from './mode-capabilities';
 import { canSave, overlayOf, panelVisible, quitArmedOf, type OpenOverlay, type Overlay } from './shell-fsm';
-import { dispatchShell, pushToast, setHud, upsertWorld } from './stores';
+import { dispatchShell, TOAST_MS, pushToast, setHud, upsertWorld } from './stores';
 import { ItemIcon, itemName } from './ui';
 
 export function GameScreen({ worldId }: { worldId: string }): ReactNode {
@@ -98,7 +98,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const closePanel = (): void => {
     const close = adaptGamePort(gameRef.current).closePanel;
     if (close !== null) close();
-    else pushToast(deps.toasts, 'Not available yet', 'info', 2200);
+    else pushToast(deps.toasts, 'Not available yet', 'info', TOAST_MS.unavailable);
   };
   const openOverlay = (next: OpenOverlay): void => {
     dispatchShell(deps.session, { type: 'OPEN_OVERLAY', overlay: next });
@@ -337,7 +337,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 onClick={() => {
                   const open = adaptGamePort(gameRef.current).openArmorPanel;
                   if (open !== null) open();
-                  else pushToast(deps.toasts, 'Not available yet', 'info', 2200);
+                  else pushToast(deps.toasts, 'Not available yet', 'info', TOAST_MS.unavailable);
                 }}
               >
                 Armor
@@ -355,7 +355,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             <FullscreenButton
               className="btn btn--hud"
               compact
-              onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)}
+              onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', TOAST_MS.hint)}
             />
             <button type="button" className="btn btn--hud" aria-label="Pause game" onClick={() => openOverlay('pause')}>
               ❚❚
@@ -483,7 +483,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
           hud={hud}
           game={() => adaptGamePort(gameRef.current)}
           onClose={() => closeOverlay()}
-          toast={(message, kind) => pushToast(deps.toasts, message, kind, 2200)}
+          toast={(message, kind) => pushToast(deps.toasts, message, kind, TOAST_MS.unavailable)}
         />
       ) : null}
 
@@ -492,7 +492,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
           hud={hud}
           game={() => adaptGamePort(gameRef.current)}
           onClose={closePanel}
-          toast={(message, kind) => pushToast(deps.toasts, message, kind, 2200)}
+          toast={(message, kind) => pushToast(deps.toasts, message, kind, TOAST_MS.unavailable)}
         />
       ) : null}
     </div>

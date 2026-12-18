@@ -20,6 +20,18 @@ export type ToastsStore = Store<ToastsState>;
 
 export const MAX_TOASTS = 4;
 
+/** Toast durations (ms) by severity: errors linger, confirmations flash. */
+export const TOAST_MS = {
+  flash: 2000,
+  unavailable: 2200,
+  info: 2500,
+  standard: 4000,
+  success: 5000,
+  hint: 6000,
+  error: 8000,
+  recovery: 12_000,
+} as const;
+
 export function createToastsStore(): ToastsStore {
   return createStore<ToastsState>({ toasts: [] });
 }
