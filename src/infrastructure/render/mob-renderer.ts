@@ -7,9 +7,12 @@ import type { MobRig } from './mob-rig';
 
 /**
  * Pooled box-model mob rendering. Model front faces +Z locally;
- * sync() rotates by mob.yaw + PI to match domain facing. Flat
- * MeshBasicNodeMaterial colours match the mesher's baked-shade look.
- * Owns shared GPU resources; dispose() releases them.
+ * sync() rotates by mob.yaw + PI to match domain facing. Parts are
+ * textured from the procedural mob atlas (mob-textures.ts) through
+ * one shared MeshBasicNodeMaterial, matching the mesher's
+ * baked-shade look. Health bars attach to rig.healthAnchor (seam
+ * only; bars themselves live in the health stream). Owns shared
+ * GPU resources; dispose() releases them.
  */
 
 const MAX_POOLED_RIGS_PER_KIND = 8;
