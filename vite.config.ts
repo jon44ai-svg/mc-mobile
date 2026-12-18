@@ -19,6 +19,7 @@ import { defineConfig, type Plugin } from 'vite';
 export function collectPrecache(outDir: string): { version: string; entries: string[] } {
   const files: string[] = [];
   const walk = (dir: string): void => {
+    // oxlint-disable-next-line unicorn/no-array-sort -- fresh array; lib is ES2022 (no toSorted)
     for (const name of readdirSync(dir).sort()) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);

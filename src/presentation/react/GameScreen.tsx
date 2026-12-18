@@ -232,11 +232,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         // simulation does not run behind the overlay. A restored death
         // state likewise must not be overwritten as 'playing'.
         if (overlayRef.current !== 'none') game.pause();
-        setPhase(
-          deps.session,
-          game.hud.dead ? 'dead' : overlayRef.current !== 'none' ? 'paused' : 'playing',
-          meta.id,
-        );
+        setPhase(deps.session, game.hud.dead ? 'dead' : overlayRef.current !== 'none' ? 'paused' : 'playing', meta.id);
         const touched: WorldMeta = { ...meta, updatedAt: Date.now() };
         deps.worlds.upsert(touched);
         upsertWorld(deps.session, touched);
