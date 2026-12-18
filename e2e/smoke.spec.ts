@@ -89,8 +89,8 @@ test('portrait: hotbar does not overlap touch buttons', async ({ page }, testInf
     a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 
   const buttonBoxes = await Promise.all(
-    ['#btnJump', '#btnBreak', '#btnPlace'].map(async (selector) => {
-      const button = page.locator(selector);
+    ['Jump', 'Break block', 'Place block'].map(async (selector) => {
+      const button = page.getByRole('button', { name: selector });
       if ((await button.count()) === 0 || !(await button.isVisible())) return { selector, box: null };
       return { selector, box: await button.boundingBox() };
     }),

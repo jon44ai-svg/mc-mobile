@@ -11,7 +11,7 @@ import { selectedItemId } from './player-actions';
 import { fillWindow, recentredOrigin } from './world-window';
 
 export function logEvent(state: GameState, event: LogEventInput): void {
-  state.args.log?.record(event);
+  state.args.log.record(event);
 }
 
 export function logAction(state: GameState, action: LogAction, outcome: ActionOutcome, detail?: string): void {

@@ -316,9 +316,9 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     <div ref={rootRef} className={`game-screen${leftHanded ? ' game-screen--left-handed' : ''}`} style={hudStyle}>
       <canvas id="c" ref={canvasRef} className="game-canvas" role="img" aria-label={`3D view of ${meta.name}`} />
       <div id="touchLayer" ref={layerRef} className="touch-layer" aria-hidden="true" />
-      {/* Legacy joystick element: the input adapter positions/shows it. */}
-      <div id="joyBase" ref={joyBaseRef} className="joy-base" aria-hidden="true">
-        <div id="joyKnob" ref={joyKnobRef} className="joy-knob" />
+      {/* Joystick element: the input adapter positions/shows it via ref. */}
+      <div ref={joyBaseRef} className="joy-base" aria-hidden="true">
+        <div ref={joyKnobRef} className="joy-knob" />
       </div>
 
       <div className="hud">
@@ -439,28 +439,16 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 <span className="joystick-zone__label">Move</span>
               </div>
               <div className="action-cluster">
-                <button
-                  type="button"
-                  id="btnPlace"
-                  ref={btnPlaceRef}
-                  className="ctl ctl--place"
-                  aria-label="Place block"
-                >
+                <button type="button" ref={btnPlaceRef} className="ctl ctl--place" aria-label="Place block">
                   PLACE
                 </button>
-                <button
-                  type="button"
-                  id="btnBreak"
-                  ref={btnBreakRef}
-                  className="ctl ctl--break"
-                  aria-label="Break block"
-                >
+                <button type="button" ref={btnBreakRef} className="ctl ctl--break" aria-label="Break block">
                   BREAK
                 </button>
-                <button type="button" id="btnJump" ref={btnJumpRef} className="ctl ctl--jump" aria-label="Jump">
+                <button type="button" ref={btnJumpRef} className="ctl ctl--jump" aria-label="Jump">
                   JUMP
                 </button>
-                <button type="button" id="btnDown" ref={btnDownRef} className="ctl ctl--down" aria-label="Descend">
+                <button type="button" ref={btnDownRef} className="ctl ctl--down" aria-label="Descend">
                   DOWN
                 </button>
               </div>

@@ -30,7 +30,7 @@ import {
   saveSignTextAction,
   unequipArmorAction,
 } from './panel-actions';
-import type { ArmorSlot, GameCallbacks, GamePort, HudState, Settings, WorldMeta } from './ports';
+import type { ArmorSlot, GameCallbacks, GameControlElements, GamePort, HudState, Settings, WorldMeta } from './ports';
 import { saveNow } from './save-game';
 import { startGame } from './startup';
 
@@ -201,10 +201,11 @@ export function createRealGame(store: IWorldStore) {
   return (args: {
     canvas: HTMLCanvasElement;
     layer: HTMLElement;
+    controls: GameControlElements;
     meta: WorldMeta;
     settings: Settings;
     callbacks: GameCallbacks;
-    log?: DiagnosticLogPort;
+    log: DiagnosticLogPort;
   }): Promise<GamePort> => {
     const game = new Game({ ...args, store });
     exposeDebugHook(game, window, debugHookEnabled(import.meta.env.DEV, window.location.search));

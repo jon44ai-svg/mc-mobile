@@ -1,15 +1,10 @@
 import type { ActionHooks } from '../domain/contracts';
+import type { GameControlElements } from './ports';
 
 /**
  * The only imperative-DOM code in this layer, behind cleanup-returning
- * adapters. Flagged: presentation should own these bindings.
+ * adapters. Elements arrive as typed refs from the shell; no DOM ids.
  */
-
-function hudButtonId(e: Event): string | null {
-  const target = e.target;
-  if (!(target instanceof Element)) return null;
-  return target.closest('#btnJump,#btnDown,#btnBreak,#btnPlace')?.id ?? null;
-}
 
 export interface HudButtonHooks {
   readonly setJumpHeld: (held: boolean) => void;
@@ -17,42 +12,57 @@ export interface HudButtonHooks {
   readonly unlockAudio: () => void;
 }
 
-/** Bind the shell's HUD buttons (jump/down/break/place) to actions. */
-export function bindHudButtons(actions: ActionHooks, hooks: HudButtonHooks): () => void {
-  const handlers: Record<string, { down: () => void; up: () => void }> = {
-    btnJump: { down: () => hooks.setJumpHeld(true), up: () => hooks.setJumpHeld(false) },
-    btnDown: { down: () => hooks.setDownHeld(true), up: () => hooks.setDownHeld(false) },
-    btnBreak: { down: () => actions.setBreakHeld(true, 'hud'), up: () => actions.setBreakHeld(false, 'hud') },
-    btnPlace: { down: () => actions.setPlaceHeld(true, 'hud'), up: () => actions.setPlaceHeld(false, 'hud') },
-  };
-  const active = new Map<number, string>();
-  const onDown = (e: PointerEvent): void => {
-    const id = hudButtonId(e);
-    if (!id) return;
-    e.preventDefault();
-    hooks.unlockAudio();
-    active.set(e.pointerId, id);
-    handlers[id]?.down();
-  };
+/**
+ * Bind the shell's HUD buttons (jump/down/break/place) to actions via
+ * the typed element refs the shell hands over. Pointer capture is
+ * tracked by pointerId so sliding off a button still releases it.
+ */
+export function bindHudButtons(controls: GameControlElements, actions: ActionHooks, hooks: HudButtonHooks): () => void {
+  const bindings: readonly {
+    readonly element: HTMLElement | null;
+    readonly down: () => void;
+    readonly up: () => void;
+  }[] = [
+    { element: controls.jump, down: () => hooks.setJumpHeld(true), up: () => hooks.setJumpHeld(false) },
+    { element: controls.down, down: () => hooks.setDownHeld(true), up: () => hooks.setDownHeld(false) },
+    {
+      element: controls.break,
+      down: () => actions.setBreakHeld(true, 'hud'),
+      up: () => actions.setBreakHeld(false, 'hud'),
+    },
+    {
+      element: controls.place,
+      down: () => actions.setPlaceHeld(true, 'hud'),
+      up: () => actions.setPlaceHeld(false, 'hud'),
+    },
+  ];
+  const active = new Map<number, () => void>();
+  const disposers: (() => void)[] = [];
+  for (const binding of bindings) {
+    const element = binding.element;
+    if (element === null) continue;
+    const onDown = (e: PointerEvent): void => {
+      e.preventDefault();
+      hooks.unlockAudio();
+      active.set(e.pointerId, binding.up);
+      binding.down();
+    };
+    element.addEventListener('pointerdown', onDown);
+    disposers.push(() => element.removeEventListener('pointerdown', onDown));
+  }
   const onUp = (e: PointerEvent): void => {
-    const id = active.get(e.pointerId) ?? hudButtonId(e);
-    if (!id) return;
+    const up = active.get(e.pointerId);
+    if (up === undefined) return;
     active.delete(e.pointerId);
-    handlers[id]?.up();
+    up();
   };
-  document.addEventListener('pointerdown', onDown);
   document.addEventListener('pointerup', onUp);
   document.addEventListener('pointercancel', onUp);
   return () => {
-    document.removeEventListener('pointerdown', onDown);
+    for (const dispose of disposers) dispose();
     document.removeEventListener('pointerup', onUp);
     document.removeEventListener('pointercancel', onUp);
   };
-}
-
-/** Shell-rendered joystick elements touch controls position. */
-export function joystickElements(): { base: HTMLElement | null; knob: HTMLElement | null } {
-  return { base: document.getElementById('joyBase'), knob: document.getElementById('joyKnob') };
 }
 
 export function bindResize(onResize: () => void): () => void {

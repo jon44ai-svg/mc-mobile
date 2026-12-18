@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { Game } from '../src/application/game';
-import { DEFAULT_SETTINGS, type WorldMeta } from '../src/application/ports';
+import { DEFAULT_SETTINGS, NO_GAME_CONTROLS, type WorldMeta } from '../src/application/ports';
 import type { IWorldStore } from '../src/domain/contracts';
+import { NULL_LOG } from '../src/domain/logging';
 
 /**
  * Critical regression: saveNow()/pause()/dispose() landing while
@@ -41,6 +42,8 @@ describe('Game save gate during start() loading', () => {
       // loading abandons startup right after the load resolves.
       canvas: {} as unknown as HTMLCanvasElement,
       layer: {} as unknown as HTMLElement,
+      controls: NO_GAME_CONTROLS,
+      log: NULL_LOG,
       meta,
       settings: DEFAULT_SETTINGS,
       callbacks: {
@@ -77,6 +80,8 @@ describe('Game save gate during start() loading', () => {
     const game = new Game({
       canvas: {} as unknown as HTMLCanvasElement,
       layer: {} as unknown as HTMLElement,
+      controls: NO_GAME_CONTROLS,
+      log: NULL_LOG,
       meta: {
         id: 'guard-test',
         name: 'Guard',

@@ -21,6 +21,26 @@ export interface GameCallbacks {
   onFatal(error: unknown): void;
 }
 
+/** Touch HUD elements, handed over as typed refs (null = not rendered). */
+export interface GameControlElements {
+  readonly joystickBase: HTMLElement | null;
+  readonly joystickKnob: HTMLElement | null;
+  readonly place: HTMLElement | null;
+  readonly break: HTMLElement | null;
+  readonly jump: HTMLElement | null;
+  readonly down: HTMLElement | null;
+}
+
+/** No touch HUD rendered (tests, desktop-only embeds). */
+export const NO_GAME_CONTROLS: GameControlElements = Object.freeze({
+  joystickBase: null,
+  joystickKnob: null,
+  place: null,
+  break: null,
+  jump: null,
+  down: null,
+});
+
 /** What the React shell may call on the imperative game. */
 export interface GamePort {
   start(): Promise<void>;

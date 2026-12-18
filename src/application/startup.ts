@@ -8,7 +8,7 @@ import { TouchControls } from '../presentation/touch-controls';
 import { isSolid } from './aiming';
 import { selectSlotAction } from './bag-actions';
 import { breakOnce } from './break-block';
-import { bindHudButtons, bindResize, joystickElements } from './browser-seams';
+import { bindHudButtons, bindResize } from './browser-seams';
 import { attackOrStartBreak, fireBow } from './combat-actions';
 import { emitHud, syncViewModel } from './events';
 import { frameStep } from './frame-loop';
@@ -80,11 +80,10 @@ export async function startGame(state: GameState): Promise<void> {
     attack: () => attackOrStartBreak(state, 'attack'),
   };
   const currentSettings = (): Settings => state.settings;
-  const joystick = joystickElements();
   const touch = new TouchControls(state.args.layer, state.input, actions, CONFIG.interact, {
     settings: currentSettings,
-    joystickBase: joystick.base,
-    joystickKnob: joystick.knob,
+    joystickBase: state.args.controls.joystickBase,
+    joystickKnob: state.args.controls.joystickKnob,
   });
   const desktop = new DesktopControls(state.args.layer, state.input, actions, CONFIG.interact, {
     settings: currentSettings,
@@ -96,7 +95,7 @@ export async function startGame(state: GameState): Promise<void> {
   });
   state.controls = { touch, desktop };
   state.disposers.push(
-    bindHudButtons(actions, {
+    bindHudButtons(state.args.controls, actions, {
       setJumpHeld: (held) => {
         state.input.source('hud').jumpHeld = held;
       },

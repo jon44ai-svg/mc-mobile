@@ -27,7 +27,7 @@ import type { TouchControls } from '../presentation/touch-controls';
 import { SPAWN_YAW_RADIANS } from './game-tuning';
 import { createPanelRecord, type PanelRecord } from './panel-rules';
 import { createBag, type BagRecord } from './player-actions';
-import type { GameCallbacks, HudState, Settings, WorldMeta } from './ports';
+import type { GameCallbacks, GameControlElements, HudState, Settings, WorldMeta } from './ports';
 import type { AdaptiveDpr, RendererHandle } from './renderer-factory';
 import { createGameRng, type GameRng } from './state/rng-streams';
 import { SaveMachine } from './state/save-machine';
@@ -39,12 +39,13 @@ import type { WindowOrigin } from './world-window';
 export interface GameArgs {
   readonly canvas: HTMLCanvasElement;
   readonly layer: HTMLElement;
+  readonly controls: GameControlElements;
   readonly meta: WorldMeta;
   readonly settings: Settings;
   readonly callbacks: GameCallbacks;
   readonly store: IWorldStore;
-  /** Diagnostic log port; absent in tests/stubs. */
-  readonly log?: DiagnosticLogPort;
+  /** Diagnostic log port (NULL_LOG when diagnostics are off). */
+  readonly log: DiagnosticLogPort;
 }
 
 const DEFAULT_HOTBAR: readonly (string | null)[] = [
