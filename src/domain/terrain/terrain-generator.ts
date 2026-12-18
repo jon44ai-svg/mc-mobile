@@ -40,49 +40,49 @@ function createState(seedOrOptions: number | TerrainOptions): TerrainState {
 
 /** Deterministic bounded worldgen; pipeline stages in sibling modules. */
 export class TerrainGenerator implements IWorldGenerator {
-  readonly #s: TerrainState;
+  readonly #state: TerrainState;
 
   constructor(seedOrOptions: number | TerrainOptions) {
-    this.#s = createState(seedOrOptions);
+    this.#state = createState(seedOrOptions);
   }
 
   get seed(): number {
-    return this.#s.seed;
+    return this.#state.seed;
   }
   get preset(): TerrainPreset {
-    return this.#s.preset;
+    return this.#state.preset;
   }
   get waterLevel(): number {
-    return this.#s.waterLevel;
+    return this.#state.waterLevel;
   }
 
   noise2(x: number, z: number): number {
-    return noise2(x, z, this.#s.seed);
+    return noise2(x, z, this.#state.seed);
   }
 
   #dimsFor(maxY: number, sizeX?: number, sizeZ?: number): Dims {
     return {
-      sx: sizeX ?? this.#s.lastDims?.sx ?? this.#s.sizeHint,
+      sx: sizeX ?? this.#state.lastDims?.sx ?? this.#state.sizeHint,
       sy: maxY,
-      sz: sizeZ ?? this.#s.lastDims?.sz ?? this.#s.sizeHint,
+      sz: sizeZ ?? this.#state.lastDims?.sz ?? this.#state.sizeHint,
     };
   }
 
   heightAt(x: number, z: number, maxY = 40, sizeX?: number, sizeZ?: number): number {
-    return heightKernel(heightParams(this.#s, this.#dimsFor(maxY, sizeX, sizeZ)), x, z);
+    return heightKernel(heightParams(this.#state, this.#dimsFor(maxY, sizeX, sizeZ)), x, z);
   }
 
   biomeAt(x: number, z: number, maxY = 40, sizeX?: number, sizeZ?: number): Biome {
-    const params = heightParams(this.#s, this.#dimsFor(maxY, sizeX, sizeZ));
+    const params = heightParams(this.#state, this.#dimsFor(maxY, sizeX, sizeZ));
     return biomeKernel(params, x, z, heightKernel(params, x, z));
   }
 
   spawnPoint(world: IBlockSource & IWorldDimensions): SpawnPoint {
-    return findSpawn((x, y, z) => world.get(x, y, z), world, this.#s.waterLevel);
+    return findSpawn((x, y, z) => world.get(x, y, z), world, this.#state.waterLevel);
   }
 
   generate(world: IBlockSink & IWorldDimensions): void {
-    generateBounded(this.#s, world);
+    generateBounded(this.#state, world);
   }
 }
 

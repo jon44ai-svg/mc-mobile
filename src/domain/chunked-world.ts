@@ -9,7 +9,7 @@ import {
   serialize,
   stats,
 } from './chunk-streaming';
-import type { IBlockSink, IBlockSource } from './contracts';
+import type { BlockChange, IBlockSink, IBlockSource } from './contracts';
 import { CHUNK_Y, type ChunkPreset } from './terrain/chunk-generator';
 
 export { MAX_DIRTY_CHUNKS, type DirtyChunk } from './chunk-dirty';
@@ -37,79 +37,79 @@ export {
  */
 export class ChunkedWorld implements IBlockSource, IBlockSink {
   readonly sy = CHUNK_Y;
-  readonly #s: ChunkedState;
+  readonly #state: ChunkedState;
 
   constructor(options: ChunkedWorldOptions) {
-    this.#s = createChunkedState(options);
+    this.#state = createChunkedState(options);
   }
 
   get seed(): number {
-    return this.#s.seed;
+    return this.#state.seed;
   }
   get preset(): ChunkPreset {
-    return this.#s.preset;
+    return this.#state.preset;
   }
   get maxCoordinate(): number {
-    return this.#s.maxCoordinate;
+    return this.#state.maxCoordinate;
   }
 
   inBounds(x: number, y: number, z: number): boolean {
-    return inBounds(this.#s, x, y, z);
+    return inBounds(this.#state, x, y, z);
   }
   get(x: number, y: number, z: number): number {
-    return getBlock(this.#s, x, y, z);
+    return getBlock(this.#state, x, y, z);
   }
   surfaceY(x: number, z: number): number | null {
-    return surfaceY(this.#s, x, z);
+    return surfaceY(this.#state, x, z);
   }
   surfaceBlockId(x: number, z: number): number | null {
-    const y = surfaceY(this.#s, x, z);
-    return y === null ? null : getBlock(this.#s, Math.floor(x), y - 1, Math.floor(z));
+    const y = surfaceY(this.#state, x, z);
+    return y === null ? null : getBlock(this.#state, Math.floor(x), y - 1, Math.floor(z));
   }
   set(x: number, y: number, z: number, id: number): boolean {
-    return setBlock(this.#s, x, y, z, id);
+    return setBlock(this.#state, x, y, z, id);
   }
   transact(fn: () => void): void {
-    transact(this.#s, fn);
+    transact(this.#state, fn);
   }
-  onChange(fn: (changes: readonly import('./contracts').BlockChange[]) => void): () => void {
-    this.#s.listeners.add(fn);
+  onChange(fn: (changes: readonly BlockChange[]) => void): () => void {
+    this.#state.listeners.add(fn);
     return () => {
-      this.#s.listeners.delete(fn);
+      this.#state.listeners.delete(fn);
     };
   }
   isLoaded(cx: number, cz: number): boolean {
-    return isLoaded(this.#s, cx, cz);
+    return isLoaded(this.#state, cx, cz);
   }
   loadedChunks(): { cx: number; cz: number }[] {
-    return Array.from(this.#s.chunks.values(), (c) => ({ cx: c.cx, cz: c.cz }));
+    return Array.from(this.#state.chunks.values(), (c) => ({ cx: c.cx, cz: c.cz }));
   }
   loadChunk(cx: number, cz: number): boolean {
-    return loadChunk(this.#s, cx, cz);
+    return loadChunk(this.#state, cx, cz);
   }
   unloadChunk(cx: number, cz: number): boolean {
-    return unloadChunk(this.#s, cx, cz);
+    return unloadChunk(this.#state, cx, cz);
   }
   ensureChunksAround(x: number, z: number, radiusChunks: number, maxLoad?: number) {
-    return ensureChunksAround(this.#s, x, z, radiusChunks, maxLoad);
+    return ensureChunksAround(this.#state, x, z, radiusChunks, maxLoad);
   }
   drainDirtyChunks() {
-    return drainDirtyChunks(this.#s);
+    return drainDirtyChunks(this.#state);
   }
   /** True once if dirty entries were evicted; renderer must reconcile. */
   consumeDirtyOverflow(): boolean {
-    return consumeOverflow(this.#s);
+    return consumeOverflow(this.#state);
   }
   exportRegion(cx0: number, cz0: number, cx1: number, cz1: number) {
-    return exportRegion(this.#s, cx0, cz0, cx1, cz1);
+    return exportRegion(this.#state, cx0, cz0, cx1, cz1);
   }
   serializeEdits() {
-    return serialize(this.#s);
+    return serialize(this.#state);
   }
   loadEdits(snapshot: unknown): boolean {
-    return loadEdits(this.#s, snapshot);
+    return loadEdits(this.#state, snapshot);
   }
   stats() {
-    return stats(this.#s);
+    return stats(this.#state);
   }
 }

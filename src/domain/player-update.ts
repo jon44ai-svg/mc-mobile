@@ -97,7 +97,6 @@ export function updatePlayer(
     forward /= length;
     right /= length;
   }
-  forward = forward;
   const speed = horizontalSpeedBlocksPerSecond(config, options);
   const sinYaw = Math.sin(state.yawRadians);
   const cosYaw = Math.cos(state.yawRadians);

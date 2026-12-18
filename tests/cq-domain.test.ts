@@ -22,7 +22,7 @@ describe('recipe registries', () => {
   it('every tap recipe is grid-craftable with identical output/count/inputs', () => {
     for (const tap of RECIPES) {
       const grid = GRID_RECIPES.find((r) => r.id === tap.id);
-      expect(grid, tap.id).toBeDefined();
+      expect(grid).toBeDefined();
       expect(grid?.output).toBe(tap.output);
       expect(grid?.count).toBe(tap.count);
       expect(grid === undefined ? {} : gridRecipeInputs(grid)).toEqual(tap.inputs);
@@ -40,9 +40,9 @@ describe('recipe registries', () => {
 import { consumeDirtyOverflow, createDirtyState, drainDirty, markDirty } from '../src/domain/chunk-dirty';
 import { ChunkedWorld, MAX_DIRTY_CHUNKS } from '../src/domain/chunked-world';
 
-describe('ChunkedWorld.loadEdits validation', () => {
-  const snap = (chunks: unknown, preset = 'normal') => ({ version: 1, seed: 42, preset, chunks });
+const snap = (chunks: unknown, preset = 'normal') => ({ version: 1, seed: 42, preset, chunks });
 
+describe('ChunkedWorld.loadEdits validation', () => {
   it('rejects preset mismatch atomically', () => {
     const w = new ChunkedWorld({ seed: 42, preset: 'normal' });
     expect(w.loadEdits(snap([{ cx: 0, cz: 0, edits: [[0, 3]] }], 'flat'))).toBe(false);
