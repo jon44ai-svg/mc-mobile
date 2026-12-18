@@ -994,3 +994,149 @@ Status (decided/open), Who (Jo/Jewel).
   are known major/high correctness issues.
 - **Who:** Jewel (coordinator). Status: landed locally, pending
   Jo review and push approval.
+
+## 2026-12-19T00:11+02:00 — Disciplines in three layers: skill, hooks, oxlint
+
+- **Decision (Jo, 2026-12-19T00:02+02:00):** "The disciplines should be
+  skill md AND hooks AND oxlint rules." The skill layer already existed
+  (`software_project_delivery`, "Code disciplines"); this change adds
+  the hooks and lint layers and a pointer map,
+  `docs/CODE-DISCIPLINES.md`, which names the canonical source per layer
+  instead of duplicating detail.
+- **Hook mechanism: native `.githooks/` + `core.hooksPath`, zero new
+  dependencies.** Research check 2026-12-19: husky 9 is essentially
+  `core.hooksPath` plus generated shims and still needs lint-staged for
+  staged-file filtering; lefthook 2 is a Go binary dependency whose
+  value is parallel jobs, glob/staged templating and re-staging fixes.
+  Our gates are a handful of sequential bun commands with simple staged
+  filtering, so neither earns a dependency or lockfile churn (YAGNI);
+  native hooks are plain bash, reviewable in-repo, and work with bun.
+  Revisit lefthook only if hook parallelism or fix re-staging becomes a
+  real need. `bun run setup:hooks` enables them per clone; the
+  `prepare` script attempts the same on `bun install` (best-effort,
+  `|| true`, so non-git installs and CI never fail on it — CI mirrors
+  the gates instead of relying on hooks).
+- **Pre-commit:** oxfmt `--check` and type-aware oxlint
+  (`--deny-warnings`) on staged files only, knip when code/config is
+  staged, `vitest related` on staged ts/tsx (full suite when
+  package/config files are staged; full suite measured ~32s, related
+  runs are the fast path). Hooks read the working tree, not the index:
+  partially staged files are checked with unstaged edits included.
+  **Pre-push:** `bun run check` plus `bun run build`; deletion-only
+  pushes skip. **CI mirror:** ci.yml quality job gained
+  `bun run lint:ratchet` and a hooks executable/shellcheck step (its
+  typecheck/lint/format/knip steps plus unit/build jobs already mirror
+  pre-push); pages.yml deploy gate now runs the full check step by
+  step; release.yml already ran check + build. `--no-verify` therefore
+  bypasses only the local copy.
+- **New error rules (gate green, 216 rules):** `max-lines` 150 for
+  `src/**`; `max-nested-callbacks` 3; `unicorn/filename-case` kebab;
+  `typescript/consistent-type-assertions` `assertionStyle: never`
+  (bans `as` casts, still allows `as const`); layer boundaries via
+  `no-restricted-imports`; DOM/global seams via `no-restricted-globals`
+  extended to application/presentation plus `no-restricted-properties`
+  for `globalThis.*` bypasses; `no-var`, `prefer-const`,
+  `no-extra-non-null-assertion`, `no-confusing-non-null-assertion`,
+  and `no-unnecessary-type-assertion` promoted from off. Promoting the
+  last two flagged 4 sites, fixed in the same commit (two dead `let`
+  tangent offsets became `const`; two unnecessary assertions removed).
+  Already-error disciplines kept: `no-explicit-any`,
+  `no-non-null-assertion`, `no-floating-promises` with
+  `options.typeAware: true`.
+- **Layer boundaries as enforced (truthful, not aspirational):**
+  domain imports only config (plus application ports in the four
+  `src/domain/save` validation files: `chunk-edits.ts`, `types.ts`,
+  `validate-fields.ts`, `validate.ts` — they may still not import
+  presentation/infrastructure/three/react); config imports no other
+  layer; infrastructure imports no application/presentation/react;
+  application imports no presentation/react except composition roots
+  `game-state.ts` and `startup.ts` (React still banned there);
+  presentation imports no infrastructure/three except composition/log
+  seams `react/deps.ts`, `react/worlds.ts`, `react/worlds/reconcile.ts`,
+  `react/game-overlays.tsx`, `react/LogPanel.tsx` (three still banned
+  there). Application importing infrastructure (renderer factory etc.)
+  remains allowed composition. Note `docs/ARCHITECTURE.md`'s "domain
+  imports nothing" is aspirational: domain imports config pervasively;
+  the lint rules above are the enforced truth.
+- **DOM seam exceptions:** application bare globals only in
+  `browser-seams.ts`, `game.ts` (debug hook), `renderer-factory.ts`
+  (`location.search`); presentation `document`/storage/etc. only in
+  `react/GameScreen.tsx` (visibility), `react/InventorySheet.tsx`
+  (`elementFromPoint`), `react/router.tsx` (boot-node removal) —
+  `window`/`requestAnimationFrame`/`matchMedia` stay allowed in
+  presentation as React effect seams; `globalThis.*` env defaults only
+  in `desktop-controls.ts`, `fullscreen.ts`, `fullscreen-env.ts`,
+  `settings-store.ts` (injected-port adapters).
+- **`max-lines` exceptions (21 files over 150 lines at 2026-12-19,
+  shrink-only list in `.oxlintrc.json`):** application/game-state.ts
+  (193), application/game.ts (214), application/renderer-factory.ts
+  (230), config/blocks-interactive.ts (178), config/items-tools.ts
+  (166), infrastructure/audio/material-recipes.ts (166),
+  infrastructure/render/mesher-emit-partial.ts (181),
+  infrastructure/render/mesher-tiles.ts (165),
+  infrastructure/render/particles.ts (169),
+  infrastructure/render/sky.ts (207),
+  infrastructure/render/tile-painters-terrain.ts (151),
+  infrastructure/render/viewmodel.ts (173),
+  infrastructure/render/world-renderer.ts (395),
+  presentation/desktop-controls.ts (335), presentation/fullscreen.ts
+  (160), presentation/react/GameScreen.tsx (522),
+  presentation/react/InventorySheet.tsx (725),
+  presentation/react/settings-screen.tsx (187),
+  presentation/react/stub-game.ts (252),
+  presentation/react/worlds-screen.tsx (281),
+  presentation/touch-controls.ts (334). Config data tables and
+  single-cohesion components/adapters; splitting is component
+  extraction work, not churn-slicing. New files must be at most 150
+  lines; removing a file from this list is the only allowed edit
+  direction without a new decision entry. Tests/scripts/e2e are out of
+  scope for `max-lines` (production discipline; main lint still gates
+  them).
+- **Assertion seam exceptions (13 files where `as` remains allowed,
+  counted by the ratchet):** domain/save/chunk-edits.ts,
+  domain/save/validate-fields.ts, infrastructure/audio/platform.ts,
+  infrastructure/logging/codec.ts, presentation/desktop-controls.ts,
+  presentation/fullscreen-env.ts, presentation/fullscreen.ts,
+  presentation/react/GameScreen.tsx, presentation/react/InventorySheet.tsx,
+  presentation/react/worlds/import-export.ts,
+  presentation/react/worlds/meta.ts,
+  presentation/react/worlds/repository-state.ts,
+  presentation/settings-store.ts. These are unknown-input validation
+  boundaries and DOM/platform lib gaps; everywhere else `as` is an
+  error. Filename-case exceptions: the four pre-existing PascalCase
+  component files (Batch1Panels, GameScreen, InventorySheet, LogPanel);
+  renaming is churn, new files must be kebab-case.
+- **Ratchet instead of a red gate for the rest:** `lint:strict` moved
+  from a CLI flag list over the whole repo to `.oxlintrc.strict.json`
+  (extends the base config) scoped to `src/` — production disciplines;
+  tests/scripts/public keep the main error gate but are not ratcheted.
+  `scripts/lint-ratchet.ts` counts strict warnings per rule against
+  `lint-ratchet.json` and is part of `bun run check`: exact match
+  required, growth fails, shrinkage fails until
+  `bun run lint:ratchet -- --update` lowers the baseline in the same
+  change, and `--update` refuses to raise any count. Baseline
+  2026-12-19 (2,643 warnings): no-magic-numbers 2122 (tuned ignores:
+  0/1/-1, array/type indices, defaults, class fields, enums, readonly
+  properties; `src/config` exempt), max-params 172 (cap 3),
+  complexity 80 (cap 12), strict-boolean-expressions 75,
+  max-lines-per-function 45 (cap 50, blank/comment lines skipped),
+  consistent-type-assertions 34 (the seam files above),
+  no-unsafe-type-assertion 28, no-unnecessary-condition 23,
+  prefer-readonly 17, consistent-return 14, max-depth 14 (cap 4),
+  no-unnecessary-type-conversion 6, switch-exhaustiveness-check 4,
+  no-unsafe-call 3, no-unsafe-member-access 3, no-unsafe-assignment 2,
+  no-unsafe-argument 1, no-unsafe-return 0,
+  no-unsafe-class-instance-assignment 0 (zero entries included so new
+  violations fail). Caps are targets, not current maxima (worst today:
+  625-line component function, complexity 52, 12 parameters); the
+  ratchet prevents growth while fixes shrink counts rule by rule.
+  Promote a rule to error in `.oxlintrc.json` when its count reaches
+  zero.
+- **Not machine-enforced (oxlint 1.98 has no rule):** identifier naming
+  conventions (no `naming-convention`; `id-length` measured 463 hits,
+  mostly single-letter math, and was rejected as noise), constructor
+  discipline, state-machine explicitness, comment truthfulness. These
+  stay skill/review disciplines; filename-case is the naming gate.
+- **Who:** Jewel, implementing Jo's rule. Status: decided, landed
+  locally on `refactor/code-quality-review`, pending Jo review; no
+  push/PR.

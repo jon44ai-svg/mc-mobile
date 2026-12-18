@@ -185,3 +185,12 @@ requirement changes, append a new entry that supersedes the old one.
   from birth, no constructor side effects or two-phase init;
   intention-revealing names, predicate booleans, verb functions,
   noun types, units in names.
+
+- `2026-12-19T00:02+02:00` — Jo: "The disciplines should be skill md AND
+  hooks AND oxlint rules." Every code discipline must exist in three
+  layers where feasible: the `software_project_delivery` skill
+  (judgment), committed git hooks (pre-commit/pre-push gates), and
+  oxlint rules (machine enforcement), mirrored in CI. Implemented
+  2026-12-19 on `refactor/code-quality-review`; pointer map in
+  `docs/CODE-DISCIPLINES.md`, rationale and exceptions in
+  `docs/DECISIONS.md`.

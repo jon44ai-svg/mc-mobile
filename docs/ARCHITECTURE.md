@@ -73,9 +73,11 @@ concrete renderer.
 Playwright suite (desktop + mobile projects, production build via
 `vite preview`) and `bun run smoke:puppeteer` runs the Puppeteer
 boot/screenshot smoke. `bun run check` is the full gate: typecheck,
-type-aware oxlint, oxfmt, knip, Vitest. `bun run metrics` reports
-reproducible code-quality counts; `bun run lint:strict` is the
-non-gating ratchet for rules being driven to zero.
+type-aware oxlint, oxfmt, knip, the shrink-only lint ratchet, Vitest.
+`bun run metrics` reports reproducible code-quality counts;
+`bun run lint:strict` shows the strict-rule warnings whose counts the
+ratchet (`lint-ratchet.json`) only allows to shrink. The three-layer
+discipline map (skill, hooks, oxlint) is `docs/CODE-DISCIPLINES.md`.
 
 ## Code-quality conventions (2026-12-18)
 
