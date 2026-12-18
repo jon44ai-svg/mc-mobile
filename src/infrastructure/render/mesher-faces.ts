@@ -1,6 +1,6 @@
 // Cube face table: direction, shade, tile slot, corners.
 
-export type Vec3Tuple = readonly [number, number, number];
+type Vec3Tuple = readonly [number, number, number];
 
 export interface FaceDef {
   readonly dir: Vec3Tuple;

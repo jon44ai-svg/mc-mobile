@@ -1,7 +1,13 @@
-import * as THREE from 'three/webgpu';
+import type * as THREE from 'three/webgpu';
 
 /** Render quality tier; drives the pixel-ratio cap. */
 export type Quality = 'auto' | 'high' | 'balanced' | 'low';
+
+const FRAMES_BETWEEN_DPR_CHANGES = 45;
+const DPR_STEP = 0.25;
+const STEP_DOWN_EMA_RATIO = 1.35;
+const STEP_UP_EMA_RATIO = 1.12;
+const MIN_PIXEL_RATIO = 0.75;
 
 const QUALITY_DPR_CAP: Readonly<Record<Quality, number>> = {
   auto: 2,
@@ -15,7 +21,7 @@ export function initialPixelRatio(quality: Quality = 'auto', devicePixelRatio?: 
   const raw = devicePixelRatio ?? (typeof globalThis !== 'undefined' ? globalThis.devicePixelRatio || 1 : 1);
   const dpr = Number.isFinite(raw) && raw > 0 ? raw : 1;
   const cap = QUALITY_DPR_CAP[quality] ?? 2;
-  return Math.min(cap, Math.max(Math.min(0.75, dpr), Math.min(dpr, cap)));
+  return Math.min(cap, Math.max(Math.min(MIN_PIXEL_RATIO, dpr), Math.min(dpr, cap)));
 }
 
 /**
@@ -40,7 +46,7 @@ export class AdaptiveDpr {
     this.#renderer = renderer;
     this.#quality = quality;
     this.#max = initialPixelRatio(quality);
-    this.#min = Math.min(0.75, this.#max);
+    this.#min = Math.min(MIN_PIXEL_RATIO, this.#max);
     this.#current = this.#max;
     renderer.setPixelRatio(this.#current);
   }
@@ -49,7 +55,7 @@ export class AdaptiveDpr {
   setQuality(quality: Quality): void {
     this.#quality = quality;
     this.#max = initialPixelRatio(quality);
-    this.#min = Math.min(0.75, this.#max);
+    this.#min = Math.min(MIN_PIXEL_RATIO, this.#max);
     this.#apply(Math.min(this.#current, this.#max));
   }
 
@@ -67,7 +73,7 @@ export class AdaptiveDpr {
     this.#height = height;
     // Re-read the DPR cap (zoom / fold / display change) on resize.
     this.#max = initialPixelRatio(this.#quality);
-    this.#min = Math.min(0.75, this.#max);
+    this.#min = Math.min(MIN_PIXEL_RATIO, this.#max);
     this.#current = Math.min(this.#current, this.#max);
     this.#renderer.setPixelRatio(this.#current);
     // updateStyle=false: CSS owns the canvas box; inline px would freeze
@@ -82,13 +88,13 @@ export class AdaptiveDpr {
     this.#baselineMs = Math.min(this.#baselineMs * 1.001, sample);
     this.#emaMs = this.#emaMs * 0.92 + sample * 0.08;
     this.#framesSinceChange++;
-    if (this.#framesSinceChange < 45) return this.#current;
+    if (this.#framesSinceChange < FRAMES_BETWEEN_DPR_CHANGES) return this.#current;
     // Compare against the vsync baseline: at 60Hz frameMs can never go
     // below ~16.7, so an absolute step-up threshold is unreachable.
-    if (this.#emaMs > this.#baselineMs * 1.35 && this.#current > this.#min) {
-      this.#apply(Math.max(this.#min, this.#current - 0.25));
-    } else if (this.#emaMs < this.#baselineMs * 1.12 && this.#current < this.#max) {
-      this.#apply(Math.min(this.#max, this.#current + 0.25));
+    if (this.#emaMs > this.#baselineMs * STEP_DOWN_EMA_RATIO && this.#current > this.#min) {
+      this.#apply(Math.max(this.#min, this.#current - DPR_STEP));
+    } else if (this.#emaMs < this.#baselineMs * STEP_UP_EMA_RATIO && this.#current < this.#max) {
+      this.#apply(Math.min(this.#max, this.#current + DPR_STEP));
     }
     return this.#current;
   }

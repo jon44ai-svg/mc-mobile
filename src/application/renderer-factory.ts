@@ -17,6 +17,8 @@ export type { Quality } from '../infrastructure/render/adaptive-dpr';
  */
 
 export type BackendKind = 'webgpu' | 'webgl';
+
+const DEFAULT_INIT_TIMEOUT_MS = 10_000;
 export type BackendPreference = 'auto' | 'webgpu' | 'webgl';
 
 export interface DeviceLostInfo {
@@ -103,7 +105,8 @@ async function attemptInit(
   const state: { lost: DeviceLostInfo | null } = { lost: null };
   let live = false;
   const notify = (info: DeviceLostInfo): void => {
-    for (const callback of [...callbacks]) {
+    // Copy: listeners may unsubscribe during notify.
+    for (const callback of Array.from(callbacks)) {
       try {
         callback(info);
       } catch {
@@ -139,7 +142,7 @@ async function attemptInit(
   const timeoutMs =
     options.initTimeoutMs !== undefined && Number.isFinite(options.initTimeoutMs) && options.initTimeoutMs > 0
       ? options.initTimeoutMs
-      : 10_000;
+      : DEFAULT_INIT_TIMEOUT_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
@@ -196,8 +199,8 @@ export async function createRenderer(
     try {
       attempt = await attemptInit(canvas, options, true);
     } catch (retryError) {
-      const detail = retryError instanceof Error ? retryError.message : String(retryError);
-      throw new Error(`Renderer init failed and WebGL2 fallback failed: ${detail}`, { cause: firstError });
+      const firstDetail = firstError instanceof Error ? firstError.message : String(firstError);
+      throw new Error(`Renderer init failed (${firstDetail}) and WebGL2 fallback failed`, { cause: retryError });
     }
   }
 

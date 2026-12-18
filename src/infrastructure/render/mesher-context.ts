@@ -145,10 +145,3 @@ export function lightCurveAt(ctx: MeshContext, x: number, y: number, z: number):
   const level = Math.max(ctx.blockLight?.[idx] ?? 0, ctx.skyLight?.[idx] ?? 0);
   return LIGHT_CURVE[Math.min(15, level)] ?? 1;
 }
-
-/** Tile for a face slot (0 top, 1 side, 2 bottom). */
-export function tileForSlot(ctx: MeshContext, id: number, slot: 0 | 1 | 2): number {
-  if (slot === 0) return ctx.tileTop[id] ?? 0;
-  if (slot === 2) return ctx.tileBottom[id] ?? 0;
-  return ctx.tileSide[id] ?? 0;
-}

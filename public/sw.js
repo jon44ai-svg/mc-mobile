@@ -31,6 +31,7 @@ const CACHE_PREFIX = 'voxel-';
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${VERSION}`;
 const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${VERSION}`;
 const KNOWN_CACHES = new Set([SHELL_CACHE, RUNTIME_CACHE]);
+const SKIP_WAITING_MESSAGE = 'SKIP_WAITING';
 
 // Relative to the SW scope so the portable `base: './'` dist keeps working
 // from any mount path. Replaced at build time; the fallback keeps a
@@ -61,17 +62,16 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data === 'SKIP_WAITING') void self.skipWaiting();
+  if (event.data === SKIP_WAITING_MESSAGE) void self.skipWaiting();
 });
 
 // caches.match() searches every cache on the origin, including other
 // apps'; match only inside our own caches.
 async function matchOwn(request, options) {
-  for (const name of KNOWN_CACHES) {
-    const hit = await (await caches.open(name)).match(request, options);
-    if (hit) return hit;
-  }
-  return undefined;
+  const hits = await Promise.all(
+    [...KNOWN_CACHES].map(async (name) => (await caches.open(name)).match(request, options)),
+  );
+  return hits.find((hit) => hit !== undefined);
 }
 
 function cachePut(cacheName, request, response) {

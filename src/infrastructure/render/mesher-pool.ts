@@ -85,7 +85,8 @@ export class MesherPool {
 
   /** Retire+respawn workers whose job exceeded the budget. */
   checkWatchdog(now: number, budgetMs: number): void {
-    for (const entry of [...this.#entries]) {
+    // Copy: retire() splices #entries during iteration.
+    for (const entry of this.#entries.slice()) {
       if (entry.job !== null && now - entry.dispatchedAt > budgetMs) this.#retire(entry);
     }
   }

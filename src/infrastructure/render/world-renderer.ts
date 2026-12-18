@@ -16,14 +16,10 @@ import type { MesherError, MesherJob, MesherResult } from './mesher-worker';
 import { createAtlasTexture } from './texture-atlas';
 
 /**
- * Chunked voxel renderer: 16^3 chunks, opaque+translucent mesh each,
- * remeshed in a worker pool (transferable buffers) with a synchronous
- * main-thread fallback when Workers are unavailable or fail.
- *
- * Single Responsibility: chunk mesh lifetime + dirty tracking. Meshing
- * itself is the pure kernel (mesher-kernel.ts); materials/textures are
- * shared across chunks. The world is consumed through a structural
- * port, so tests/integrators can pass the real World or a stub.
+ * Chunked voxel renderer: opaque+translucent mesh per chunk, remeshed
+ * in a respawning worker pool; synchronous fallback only when Workers
+ * are unavailable or the pool's respawn budget is spent. Materials and
+ * atlas are shared across chunks; world consumed via structural port.
  */
 
 export interface WorldLike {
@@ -67,6 +63,8 @@ const MAX_WORKERS = 4;
 const DEFAULT_SYNC_BUDGET_PER_UPDATE = 8;
 const SYNC_TIME_BUDGET_MS = 4;
 const WORKER_JOB_TIMEOUT_MS = 5000;
+/** Material tint at daylight=0 (see setDaylight). */
+const NIGHT_TINT = { red: 0.52, green: 0.56, blue: 0.74 } as const;
 
 export class WorldRenderer {
   readonly group: THREE.Group;
@@ -156,23 +154,19 @@ export class WorldRenderer {
   }
 
   /**
-   * Day/night tint: 1 = full daylight (white), 0 = night (dim blue).
-   * The night floor is deliberately compressed (raised from
-   * 0.30/0.36/0.55): this single material colour multiplies baked
-   * vertex light, so a deep floor would crush torch-lit areas at
-   * night exactly when they should read. Sky-vs-torch contrast now
-   * comes from the baked light itself; the tint only sets the
-   * overall night mood, at the cost of brighter unlit nights.
+   * Day/night tint (1 = daylight, 0 = night). Night floor is
+   * compressed on purpose: this colour multiplies baked vertex light,
+   * so a deep floor would crush torch-lit areas at night.
    */
   setDaylight(factor: number): void {
     if (this.#disposed) return;
     this.#daylight = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 1;
-    const f = this.#daylight;
-    const r = 0.52 + 0.48 * f;
-    const g = 0.56 + 0.44 * f;
-    const b = 0.74 + 0.26 * f;
-    this.#opaqueMaterial.color.setRGB(r, g, b);
-    this.#translucentMaterial.color.setRGB(r, g, b);
+    const daylight = this.#daylight;
+    const red = NIGHT_TINT.red + (1 - NIGHT_TINT.red) * daylight;
+    const green = NIGHT_TINT.green + (1 - NIGHT_TINT.green) * daylight;
+    const blue = NIGHT_TINT.blue + (1 - NIGHT_TINT.blue) * daylight;
+    this.#opaqueMaterial.color.setRGB(red, green, blue);
+    this.#translucentMaterial.color.setRGB(red, green, blue);
   }
 
   get daylight(): number {
@@ -223,8 +217,6 @@ export class WorldRenderer {
     if (this.#ownsAtlas) this.#atlas.dispose();
   }
 
-  // ------------------------------------------------------------ lighting
-
   #computeLighting(): LightingResult {
     const t0 = performance.now();
     const result = computeLighting({
@@ -256,8 +248,6 @@ export class WorldRenderer {
       if (chunk.inFlight) chunk.version++;
     }
   }
-
-  // ---------------------------------------------------------------- pool
 
   #spawnPool(maxWorkers: number | undefined): void {
     if (typeof Worker === 'undefined') return;
@@ -346,8 +336,6 @@ export class WorldRenderer {
     this.#install(chunk, { opaque: result.opaque, translucent: result.translucent });
   }
 
-  // ---------------------------------------------------------------- sync
-
   #meshSync(chunk: ChunkRecord): void {
     const chunkSize = this.#chunkSize;
     const t0 = performance.now();
@@ -388,8 +376,6 @@ export class WorldRenderer {
       { x: chunk.cx * chunkSize, y: chunk.cy * chunkSize, z: chunk.cz * chunkSize },
     );
   }
-
-  // --------------------------------------------------------------- dirty
 
   /**
    * A changed voxel dirties its chunk plus any neighbour chunk it can
