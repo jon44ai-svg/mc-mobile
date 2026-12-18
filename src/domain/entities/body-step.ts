@@ -1,4 +1,6 @@
+import { SWIM } from '../../config/swim';
 import type { ISolidityProbe, Vec3 } from '../contracts';
+import { approachVelocity, submergedFraction } from '../swim';
 import { bodyCollides, type BodyState, type BodyStepResult } from './body';
 
 type Axis = 'x' | 'y' | 'z';
@@ -47,8 +49,27 @@ function moveBodyAxis(
   }
 }
 
-/** Advance physics; `wish` is desired horizontal velocity, knockback rides on top. */
-export function stepBody(state: BodyState, dtRaw: number, wish: Vec3, isSolid: ISolidityProbe): BodyStepResult {
+function swimVerticalVelocity(state: BodyState, surfaceY: number, sdt: number): number {
+  state.swimPhaseRadians += sdt * SWIM.mobBobRadiansPerSecond;
+  const fraction = submergedFraction(state.pos.y, state.height, surfaceY);
+  const spring = (fraction - SWIM.mobEquilibriumSubmergedFraction) * SWIM.buoyancySpringRate * 2;
+  const bob = Math.sin(state.swimPhaseRadians) * SWIM.mobBobAmplitudeBlocksPerSecond;
+  return approachVelocity(state.vel.y, spring + bob, SWIM.verticalDragRate, sdt);
+}
+
+/**
+ * Advance physics; `wish` is desired horizontal velocity, knockback
+ * rides on top. With `liquidSurfaceY` above the feet the body floats:
+ * buoyancy spring to the mob equilibrium + bobbing, dragged wish, no
+ * sinking (mobs used to fall through water to the pond floor).
+ */
+export function stepBody(
+  state: BodyState,
+  dtRaw: number,
+  wish: Vec3,
+  isSolid: ISolidityProbe,
+  liquidSurfaceY: number | null = null,
+): BodyStepResult {
   const result: MutableStepResult = { hitWall: false, steppedUp: false, landingImpact: 0 };
   if (!Number.isFinite(dtRaw) || !Number.isFinite(wish.x) || !Number.isFinite(wish.z)) return result;
   const dt = Math.max(0, Math.min(dtRaw, 0.25));
@@ -59,9 +80,13 @@ export function stepBody(state: BodyState, dtRaw: number, wish: Vec3, isSolid: I
     const decay = Math.exp(-6 * sdt);
     state.knock.x *= decay;
     state.knock.z *= decay;
-    state.vel.x = wish.x + state.knock.x;
-    state.vel.z = wish.z + state.knock.z;
-    state.vel.y = Math.max(state.vel.y - state.gravity * state.gravityScale * sdt, state.terminalVelocity);
+    const swimming = liquidSurfaceY !== null && state.pos.y < liquidSurfaceY;
+    const wishScale = swimming ? SWIM.mobHorizontalDragMultiplier : 1;
+    state.vel.x = wish.x * wishScale + state.knock.x;
+    state.vel.z = wish.z * wishScale + state.knock.z;
+    state.vel.y = swimming
+      ? swimVerticalVelocity(state, liquidSurfaceY, sdt)
+      : Math.max(state.vel.y - state.gravity * state.gravityScale * sdt, state.terminalVelocity);
     state.onGround = false;
     moveBodyAxis(state, 'y', state.vel.y * sdt, isSolid, result);
     moveBodyAxis(state, 'x', state.vel.x * sdt, isSolid, result);
