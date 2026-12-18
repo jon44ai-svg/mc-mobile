@@ -6,6 +6,7 @@ import { buildLightTable, computeLighting } from '../../domain/lighting';
 import type { LightTable, LightingResult } from '../../domain/lighting';
 import { buildBlockTable, meshChunk } from './mesher-kernel';
 import type { BlockTable, ChunkMesh, MeshBuffers } from './mesher-kernel';
+import { MesherPool } from './mesher-pool';
 import type { MesherError, MesherJob, MesherResult } from './mesher-worker';
 import { createAtlasTexture } from './texture-atlas';
 
@@ -71,13 +72,9 @@ interface ChunkRecord {
   /** Bumped per dispatch/edit; stale worker results are discarded. */
   version: number;
   inFlight: boolean;
+  /** Job currently owning this chunk; stale replies carry another id. */
+  currentJobId: number;
   meshed: boolean;
-}
-
-interface PoolWorker {
-  readonly worker: Worker;
-  busy: boolean;
-  dispatchedAt: number;
 }
 
 export const DEFAULT_CHUNK_SIZE = 16;
@@ -98,7 +95,7 @@ export class WorldRenderer {
   #lighting: LightingResult;
   #lightingDirty = false;
   #lightingMs = 0;
-  #pool: PoolWorker[] = [];
+  #pool: MesherPool | null = null;
   #jobSeq = 0;
   #lastMeshMs = 0;
   #daylight = 1;
@@ -154,6 +151,7 @@ export class WorldRenderer {
             dirty: true,
             version: 0,
             inFlight: false,
+            currentJobId: 0,
             meshed: false,
           });
         }
@@ -190,8 +188,8 @@ export class WorldRenderer {
       meshedChunks: meshed,
       quadsOpaque,
       quadsTranslucent,
-      workerCount: this.#pool.length,
-      usingWorkers: this.#pool.length > 0,
+      workerCount: this.#pool?.size ?? 0,
+      usingWorkers: (this.#pool?.size ?? 0) > 0,
       lastMeshMs: this.#lastMeshMs,
       lightingMs: this.#lightingMs,
     };
@@ -215,6 +213,7 @@ export class WorldRenderer {
    * overall night mood, at the cost of brighter unlit nights.
    */
   setDaylight(factor: number): void {
+    if (this.#disposed) return;
     this.#daylight = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 1;
     const f = this.#daylight;
     const r = 0.52 + 0.48 * f;
@@ -230,6 +229,7 @@ export class WorldRenderer {
 
   /** Mark every chunk dirty and dispatch/mesh immediately. */
   rebuild(): void {
+    if (this.#disposed) return;
     for (const chunk of this.#chunks.values()) chunk.dirty = true;
     this.#lightingDirty = true; // world data may have changed silently
     this.update(); // budgeted dispatch/sync, never mesh-all-in-one-frame
@@ -240,12 +240,11 @@ export class WorldRenderer {
     if (this.#disposed) return;
     // Relight before dispatching so no chunk meshes with stale light.
     if (this.#lightingDirty) this.#recomputeLighting();
-    if (this.#pool.length > 0) {
-      // Watchdog: a hung worker must not stall remeshing forever.
-      const now = performance.now();
-      if (this.#pool.some((e) => e.busy && now - e.dispatchedAt > 5000)) this.#failPool();
-      else this.#dispatch();
-      if (this.#pool.length > 0) return;
+    if (this.#pool !== null && this.#pool.size > 0) {
+      // Watchdog: a hung worker is retired+respawned, pool keeps going.
+      this.#pool.checkWatchdog(performance.now(), 5000);
+      this.#dispatch();
+      if (this.#pool !== null && this.#pool.size > 0) return;
     }
     let budget = this.#syncBudget;
     const deadline = performance.now() + 4; // time budget, min 1 chunk
@@ -262,8 +261,8 @@ export class WorldRenderer {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#unsubscribe();
-    for (const entry of this.#pool) entry.worker.terminate();
-    this.#pool = [];
+    this.#pool?.dispose();
+    this.#pool = null;
     for (const chunk of this.#chunks.values()) {
       chunk.opaqueMesh?.geometry.dispose();
       chunk.translucentMesh?.geometry.dispose();
@@ -322,57 +321,38 @@ export class WorldRenderer {
     if (typeof Worker === 'undefined') return;
     const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
     const requested = Number.isFinite(maxWorkers) ? Math.floor(maxWorkers as number) : 4;
-    const count = Math.max(1, Math.min(requested, cores - 1, 4));
-    try {
-      for (let i = 0; i < count; i++) {
-        const worker = new Worker(new URL('./mesher-worker.ts', import.meta.url), { type: 'module' });
-        const entry: PoolWorker = { worker, busy: false, dispatchedAt: 0 };
-        worker.addEventListener('message', (event: MessageEvent<MesherResult | MesherError>) => {
-          entry.busy = false;
-          if ('error' in event.data) {
-            // Quarantine the failing chunk; pool survives single bad jobs.
-            const chunk = this.#chunks.get(event.data.key);
-            if (chunk) {
-              chunk.inFlight = false;
-              chunk.dirty = false;
-            }
-          } else {
-            this.#applyResult(event.data);
-          }
+    const size = Math.max(1, Math.min(requested, cores - 1, 4));
+    const pool = new MesherPool({
+      size,
+      callbacks: {
+        onMessage: (message) => {
+          if ('error' in message) this.#applyError(message);
+          else this.#applyResult(message);
           this.#dispatch();
-        });
-        worker.addEventListener('error', () => {
-          this.#failPool();
-        });
-        worker.addEventListener('messageerror', () => {
-          this.#failPool();
-        });
-        this.#pool.push(entry);
-      }
-    } catch {
-      this.#failPool();
-    }
+        },
+        onJobLost: (job) => this.#requeue(job),
+        onEmpty: () => {
+          if (this.#pool === pool) this.#pool = null;
+        },
+      },
+    });
+    this.#pool = pool.size > 0 ? pool : null;
   }
 
-  #failPool(): void {
-    for (const entry of this.#pool) entry.worker.terminate();
-    this.#pool = [];
-    for (const chunk of this.#chunks.values()) {
-      if (chunk.inFlight) {
-        chunk.inFlight = false;
-        chunk.dirty = true;
-      }
-    }
+  /** Worker died holding a job: chunk goes back to dirty, never lost. */
+  #requeue(job: MesherJob): void {
+    const chunk = this.#chunks.get(job.key);
+    if (!chunk || chunk.currentJobId !== job.jobId) return;
+    chunk.currentJobId = 0;
+    chunk.inFlight = false;
+    chunk.dirty = true;
   }
 
   #dispatch(): void {
     if (this.#disposed) return;
-    for (const entry of this.#pool) {
-      if (entry.busy) continue;
+    while (this.#pool !== null && this.#pool.hasIdle) {
       const chunk = this.#nextDirty();
       if (!chunk) return;
-      entry.busy = true;
-      entry.dispatchedAt = performance.now();
       chunk.inFlight = true;
       chunk.dirty = false;
       chunk.version++;
@@ -399,14 +379,10 @@ export class WorldRenderer {
         sizeY: cs,
         sizeZ: cs,
       };
-      try {
-        entry.worker.postMessage(job, [snapshot.buffer, blockLight.buffer, skyLight.buffer]);
-      } catch {
-        entry.busy = false;
-        chunk.inFlight = false;
-        chunk.dirty = true;
-        this.#failPool();
-        return;
+      chunk.currentJobId = job.jobId;
+      if (!this.#pool.dispatch(job, [snapshot.buffer, blockLight.buffer, skyLight.buffer])) {
+        // Post failed; that worker was retired+respawned by the pool.
+        this.#requeue(job);
       }
     }
   }
@@ -418,9 +394,22 @@ export class WorldRenderer {
     return undefined;
   }
 
+  #applyError(error: MesherError): void {
+    const chunk = this.#chunks.get(error.key);
+    // Stale error: a newer job owns the chunk. Quarantining here would
+    // strand the chunk unmeshed until the next edit.
+    if (!chunk || chunk.currentJobId !== error.jobId) return;
+    chunk.currentJobId = 0;
+    chunk.inFlight = false;
+    // Edited since dispatch: remesh with fresh data instead of
+    // quarantining. Only a current-version failure quarantines.
+    chunk.dirty = error.version !== chunk.version;
+  }
+
   #applyResult(result: MesherResult): void {
     const chunk = this.#chunks.get(result.key);
-    if (!chunk || this.#disposed) return;
+    if (!chunk || this.#disposed || chunk.currentJobId !== result.jobId) return;
+    chunk.currentJobId = 0;
     chunk.inFlight = false;
     this.#lastMeshMs = result.meshMs;
     if (result.version !== chunk.version) {
