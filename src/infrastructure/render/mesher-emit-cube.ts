@@ -72,8 +72,8 @@ export function emitCubeFaces(
         // The two tangent offsets toward this vertex.
         let t1x = 0;
         let t1y = 0;
-        let t1z = 0;
-        let t2x = 0;
+        const t1z = 0;
+        const t2x = 0;
         let t2y = 0;
         let t2z = 0;
         if (dx === 0) {

@@ -62,7 +62,7 @@ export class DesktopControls {
     if (!doc) throw new TypeError('DesktopControls: no document available; pass options.document');
     this.#layer = layer;
     this.#doc = doc;
-    this.#win = options.window ?? (globalThis as unknown as DesktopEventTarget);
+    this.#win = options.window ?? globalThis;
     this.#state = state;
     this.#actions = actions;
     this.#cfg = cfg;

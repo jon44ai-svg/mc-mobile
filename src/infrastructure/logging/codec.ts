@@ -38,7 +38,7 @@ async function pipeThrough(bytes: Uint8Array, stream: CompressionStream | Decomp
     // oxlint-disable-next-line no-await-in-loop -- stream reads are sequential by nature
     const { done, value } = await reader.read();
     if (done) break;
-    if (value) chunks.push(value as Uint8Array);
+    if (value) chunks.push(value);
   }
   const total = chunks.reduce((n, c) => n + c.length, 0);
   const out = new Uint8Array(total);
