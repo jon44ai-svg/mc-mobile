@@ -108,3 +108,29 @@ test('arrow does not hit a target through a wall corner in the same sub-step', a
   }
   expect(hit?.kind).toBe('block');
 });
+
+test('moveStackBetween cannot split or merge a durability stack (wear duplication)', async () => {
+  const { moveStackBetween, spillForState } = await import('../src/domain/interact');
+  const worn = [{ itemId: 'iron-pickaxe', count: 2, durability: 10 }, null] as ({
+    itemId: string;
+    count: number;
+    durability?: number;
+  } | null)[];
+  const dest: typeof worn = [null, null];
+  expect(moveStackBetween(worn, 0, dest, 0, 1)).toBe(false); // partial split refused
+  expect(moveStackBetween(worn, 0, dest, 0)).toBe(true); // whole move keeps wear
+  expect(dest[0]).toEqual({ itemId: 'iron-pickaxe', count: 2, durability: 10 });
+  const mergeDest: typeof worn = [{ itemId: 'iron-pickaxe', count: 1 }, null];
+  expect(moveStackBetween(dest, 0, mergeDest, 0)).toBe(false);
+  // Broken/fractional stacks do not spill from a broken chest.
+  expect(
+    spillForState({
+      kind: 'chest',
+      slots: [
+        { itemId: 'iron-pickaxe', count: 1, durability: 0 },
+        { itemId: 'coal', count: 1.5 },
+        { itemId: 'coal', count: 3 },
+      ],
+    }),
+  ).toEqual([{ itemId: 'coal', count: 3 }]);
+});
