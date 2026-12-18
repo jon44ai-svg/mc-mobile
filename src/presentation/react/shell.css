@@ -750,6 +750,11 @@ textarea {
   opacity: 0.8;
 }
 
+.hotbar__slot--empty-stock {
+  opacity: 0.45;
+  filter: grayscale(0.8);
+}
+
 .hotbar__slot--selected {
   border-color: #fff;
   opacity: 1;
@@ -958,7 +963,11 @@ textarea {
   background: rgba(15, 23, 42, 0.95);
   color: var(--shell-text);
   font-weight: 600;
-  pointer-events: auto;
+  /* Never block game input: on short viewports a toast sits over the
+     crosshair, and a click/tap meant to place (or capture pointer lock)
+     hit the toast instead — placing looked broken, and the place-blocked
+     toast then blocked the retry too. Only the dismiss button is live. */
+  pointer-events: none;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
@@ -977,6 +986,7 @@ textarea {
 }
 
 .toast__dismiss {
+  pointer-events: auto;
   flex: none;
   width: 36px;
   height: 36px;

@@ -14,7 +14,7 @@ export function ItemIcon({ stack, showCount = true }: { stack: ItemStack | null;
     <span className="item-icon" aria-hidden="true">
       <span className="item-icon__swatch" style={{ background: def?.ui ?? '#888888' }} />
       <span className="item-icon__label">{def?.name ?? stack.itemId}</span>
-      {showCount && stack.count > 1 ? <span className="item-icon__count">{stack.count}</span> : null}
+      {showCount && stack.count !== 1 ? <span className="item-icon__count">{stack.count}</span> : null}
     </span>
   );
 }

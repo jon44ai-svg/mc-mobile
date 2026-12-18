@@ -497,7 +497,7 @@ export function HelpPanel(): ReactNode {
             <strong>Right thumb drag</strong> — look around
           </li>
           <li>
-            <strong>Tap</strong> — place the selected block
+            <strong>Tap</strong> — place the selected block (anywhere on the game view)
           </li>
           <li>
             <strong>Hold</strong> — break the targeted block (or hold BREAK)
