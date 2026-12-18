@@ -67,3 +67,9 @@ requirement changes, append a new entry that supersedes the old one.
   durations. Maintain a live kanban (space slug `mc-mobile-kanban`) with
   all requirements and their data, updated whenever status, fields or
   tasks change.
+- `2026-12-18T01:23+02:00` — Block placement must work on every path
+  (desktop RMB incl. capture click, touch tap anywhere on the game view,
+  HUD PLACE after hotbar selection, creative and survival) and must
+  never fail silently: rejection reasons are shown to the player, and
+  survival placement consumes inventory. Regression coverage:
+  `tests/placement.test.ts`, input adapter tests, `e2e/place.spec.ts`.

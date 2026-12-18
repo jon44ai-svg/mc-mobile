@@ -540,3 +540,39 @@ Status (decided/open), Who (Jo/Jewel).
   watch main CI/React Doctor/Pages and verify the Pages URL.
 - **Next wave (00:37 IST):** React Native Android app after merge;
   plan first + grill Jo (Expo vs bare, APK vs Play, WebView vs native).
+
+## 2026-12-18T01:23+02:00 — Block placement fixes (Jo bug report, wave 2)
+
+- **Report:** Jo: "Placing blocks has a bug where it doesn't work"
+  (platform unspecified).
+- **Root causes found by repro:** (1) touch tap-place window was 220ms
+  with hold-to-break at 350ms — a natural 220–350ms tap did nothing, and
+  taps in the left-45% joystick zone never placed; (2) survival default
+  hotbar shows block icons with count 0 (count only rendered when >1)
+  and placement failed silently, indistinguishable from broken;
+  (3) desktop first right-click was swallowed as the pointer-lock
+  capture click, and silent pointer-lock failure swallowed every click;
+  (4) aim used the camera quaternion, stale between look input and the
+  next rendered frame.
+- **Decision:** tap window runs until break engages (event-timestamp
+  timing, joystick-zone tap places); every placement rejection emits a
+  `place-blocked` reason toasted by the shell, 0 counts are shown and
+  dimmed, collecting a block auto-selects it when the selected slot
+  cannot place; RMB capture click places, silent lock failure falls
+  back to drag-look actions; aim derives from player yaw/pitch via
+  `lookDirection`. Placement rules extracted to pure
+  `src/domain/placement.ts` (`planPlacement`) for unit coverage.
+- **Continuation verification (same wave):** re-checked every claim
+  against main and found one more: (5) toasts had `pointer-events: auto`
+  and sit over the crosshair on short viewports, so a click/tap meant to
+  place (or capture pointer lock) hit the toast — and a place-blocked
+  toast would then block the retry. Toasts are now click-through except
+  the dismiss button. Also: a touchend delayed past the break timer by
+  jank still places when event timestamps show a quick tap.
+  `playwright.config.ts` honours `E2E_PORT` (no reuse) so parallel
+  worktrees never test another checkout's preview server. (6) Survival
+  drops required the matching tool for every block, so hand-breaking
+  grass/dirt/sand/logs collected nothing and the hotbar never left 0;
+  `tool` is now the preferred (speed) tool, with only pickaxe blocks
+  gated on a pickaxe (`src/domain/harvest.ts`, vanilla-like).
+- **Who:** Jewel (wave-2 workstream agent), pending Jo real-device check.
