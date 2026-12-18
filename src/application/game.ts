@@ -266,7 +266,9 @@ export class Game implements GamePort {
           for (let dz = -r; dz <= r; dz++) {
             if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
             const sy = chunked.surfaceY(dx + 0.5, dz + 0.5);
-            if (sy !== null && sy > CONFIG.world.waterLevel + 1) {
+            const surface = sy !== null ? chunked.get(dx, sy - 1, dz) : AIR;
+            const headroom = sy !== null && chunked.get(dx, sy, dz) === AIR && chunked.get(dx, sy + 1, dz) === AIR;
+            if (sy !== null && sy > CONFIG.world.waterLevel + 1 && surface === BLOCK.grass && headroom) {
               spawn = { x: dx + 0.5, y: sy, z: dz + 0.5, yaw: 0.7 };
               break outer;
             }
