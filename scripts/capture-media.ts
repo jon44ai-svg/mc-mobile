@@ -959,7 +959,9 @@ async function captureClip(
   const concatPath = join(frameDir, 'concat.txt');
   await writeFile(concatPath, `${concatLines.join('\n')}\n`);
 
-  const captureFps = Math.max(fpsBefore, fpsAfter);
+  // Min, not max: overlay-paused segments report inflated fps, while
+  // in-world software rendering is the rate that dilates game time.
+  const captureFps = Math.min(fpsBefore > 0 ? fpsBefore : fpsAfter, fpsAfter > 0 ? fpsAfter : fpsBefore);
   // Game dt clamps at 0.05s, so below 20fps game time runs at fps*0.05
   // of real time; speeding up by 20/fps restores approximately
   // real-time motion. Capped so very slow captures stay watchable.
@@ -1192,7 +1194,7 @@ function clipSpecs(): ClipSpec[] {
       name: '04-day-night-timelapse',
       description: 'Full day-night cycle timelapse from a flying camera (time stepped via staging hook)',
       mode: 'creative',
-      speedup: 'none',
+      speedup: 'auto',
       setup: async (page) => {
         const spawnPos = await playerPos(page);
         const scenic = { x: spawnPos.x - 10, y: spawnPos.y + 9, z: spawnPos.z + 10 };
@@ -1331,6 +1333,10 @@ async function main(): Promise<void> {
       if (shots.length === 0 && previous.screenshots !== undefined)
         shots = previous.screenshots.map((s) => ({ ...s, file: s.file.replace(/^screenshots\//, '') }));
       if (clips.length === 0 && previous.videos !== undefined) clips = previous.videos;
+      else if (previous.videos !== undefined) {
+        const prevByFile = new Map(previous.videos.map((c) => [c.file, c]));
+        clips = clips.map((c) => (c.captureFps === 0 ? (prevByFile.get(c.file) ?? c) : c));
+      }
     } catch {
       // No previous manifest; this pass is the whole record.
     }
