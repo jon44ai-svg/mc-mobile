@@ -66,6 +66,11 @@ export function itemDetail(itemId: string, stack?: ItemStack | null): string {
   if (!def) return itemId;
   const parts: string[] = [];
   if (def.category === 'blocks') parts.push('Block');
+  else if (def.armorSlot) {
+    const slot = `${def.armorSlot[0]?.toUpperCase()}${def.armorSlot.slice(1)}`;
+    parts.push(`${slot} armor · +${def.armorPoints} armor points`);
+  } else if (def.tool === 'bow') parts.push('Bow · ranged, needs arrows');
+  else if (def.id === 'shield') parts.push('Shield · hold to block');
   else if (def.category === 'tools') parts.push(`${def.tool[0]?.toUpperCase()}${def.tool.slice(1)} · tier ${def.tier}`);
   else if (def.category === 'food') parts.push(`Food · restores ${def.food} hunger`);
   else parts.push('Material');
