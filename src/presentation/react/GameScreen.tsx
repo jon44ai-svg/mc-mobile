@@ -7,6 +7,8 @@ import { itemDef } from '../../config/items';
 import type { GameEvent } from '../../domain/contracts';
 import { downloadLogExport } from '../../infrastructure/logging/browser';
 import { updateSettings } from '../settings-store';
+import { bowDraw01, deathRuleText, hudArmorPoints, resolvePanel } from './batch1-model';
+import { Batch1PanelOverlay } from './Batch1Panels';
 import { compassLabel, formatCoords } from './crafting';
 import { useShell } from './deps';
 import { FullscreenButton } from './fullscreen-button';
@@ -138,6 +140,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   loadingRef.current = loading;
   const deadRef = useRef(false);
   deadRef.current = hud.dead;
+  // Batch 1 panel (chest/furnace/…) is game-owned via hud.panel.
+  const panel = resolvePanel(hud);
+  const panelRef = useRef(false);
+  panelRef.current = panel !== null;
+  const closePanel = (): void => {
+    if (gameRef.current?.closePanel) gameRef.current.closePanel();
+    else pushToast(deps.toasts, 'Not available yet', 'info', 2200);
+  };
 
   const openOverlay = (next: Overlay): void => {
     setOverlay(next);
@@ -301,10 +311,10 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
 
   // Move focus into modal overlays (keyboard/screen-reader users).
   useEffect(() => {
-    if (overlay === 'none' && !hud.dead) return;
+    if (overlay === 'none' && !hud.dead && !panel) return;
     const el = document.querySelector<HTMLElement>('.overlay .btn--primary, .overlay button, .overlay a');
     el?.focus();
-  }, [overlay, hud.dead]);
+  }, [overlay, hud.dead, panel !== null]);
 
   // Live-apply settings to the running game.
   useEffect(() => {
@@ -346,7 +356,8 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       }
       if (deadRef.current) return;
       if (event.code === 'Escape') {
-        if (overlayRef.current !== 'none') closeOverlay();
+        if (panelRef.current) closePanel();
+        else if (overlayRef.current !== 'none') closeOverlay();
         else openOverlay('pause');
       } else if (event.code === 'KeyE' || event.code === 'KeyI') {
         if (overlayRef.current === 'inventory') closeOverlay();
@@ -442,6 +453,19 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             >
               Bag
             </button>
+            {hud.armor ? (
+              <button
+                type="button"
+                className="btn btn--hud"
+                aria-label={`Armor, ${hudArmorPoints(hud)} points`}
+                onClick={() => {
+                  if (gameRef.current?.openArmorPanel) gameRef.current.openArmorPanel();
+                  else pushToast(deps.toasts, 'Not available yet', 'info', 2200);
+                }}
+              >
+                Armor
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn--hud"
@@ -470,6 +494,18 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
 
         <div className={crosshairClass} aria-hidden="true">
           <span className="crosshair__dot" />
+          {bowDraw01(hud) !== null ? (
+            <span
+              className="bow-draw"
+              role="progressbar"
+              aria-label="Bow draw"
+              aria-valuenow={Math.round((bowDraw01(hud) ?? 0) * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <span className="bow-draw__fill" style={{ width: `${Math.round((bowDraw01(hud) ?? 0) * 100)}%` }} />
+            </span>
+          ) : null}
           {hud.crackProgress > 0 ? (
             <span className="crack-bar">
               <span className="crack-bar__fill" style={{ width: `${Math.round(hud.crackProgress * 100)}%` }} />
@@ -482,6 +518,18 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             <p className="hud__target" aria-live="off">
               {hud.targetName}
               {hud.targetBreakable ? '' : ' (unbreakable)'}
+            </p>
+          ) : null}
+          {hudArmorPoints(hud) > 0 ? (
+            <p
+              className="hud__armor"
+              role="meter"
+              aria-label="Armor points"
+              aria-valuenow={hudArmorPoints(hud)}
+              aria-valuemin={0}
+              aria-valuemax={20}
+            >
+              🛡 {hudArmorPoints(hud)}
             </p>
           ) : null}
           {hud.mode === 'survival' ? <Vitals health={hud.health} hunger={hud.hunger} /> : null}
@@ -547,6 +595,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         <div className="overlay overlay--death" role="alertdialog" aria-modal="true" aria-labelledby="death-title">
           <div className="panel">
             <h2 id="death-title">You died</h2>
+            <p>{deathRuleText(hud.keepInventory ?? settings.keepInventory)}</p>
             <div className="button-column">
               <button type="button" className="btn btn--primary btn--large" onClick={() => gameRef.current?.respawn()}>
                 Respawn
@@ -638,6 +687,15 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
           hud={hud}
           game={() => gameRef.current}
           onClose={() => closeOverlay()}
+          toast={(message, kind) => pushToast(deps.toasts, message, kind, 2200)}
+        />
+      ) : null}
+
+      {panel && overlay === 'none' && !hud.dead ? (
+        <Batch1PanelOverlay
+          hud={hud}
+          game={() => gameRef.current}
+          onClose={closePanel}
           toast={(message, kind) => pushToast(deps.toasts, message, kind, 2200)}
         />
       ) : null}

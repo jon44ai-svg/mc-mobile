@@ -491,6 +491,15 @@ export function SettingsPanel(): ReactNode {
         />
       </section>
 
+      <section className="panel" aria-labelledby="settings-gameplay">
+        <h2 id="settings-gameplay">Gameplay</h2>
+        <ToggleField
+          label="Keep inventory on death (off = items drop where you died)"
+          checked={settings.keepInventory}
+          onChange={(v) => patch({ keepInventory: v })}
+        />
+      </section>
+
       <section className="panel" aria-labelledby="settings-display">
         <h2 id="settings-display">Display</h2>
         <div className="button-row">

@@ -104,6 +104,11 @@ export function defaultHud(mode: GameMode = 'creative'): HudState {
     dead: false,
     saveFailed: false,
     objectives: [],
+    panel: null,
+    // armor/armorPoints stay absent until the game reports them, so the
+    // armor UI stays hidden pre-wiring instead of showing dead controls.
+    bowDraw: null,
+    keepInventory: false,
   };
 }
 
