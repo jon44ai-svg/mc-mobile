@@ -47,8 +47,10 @@ async function main(): Promise<void> {
   try {
     await waitForServer(server);
 
+    const executablePath = process.env['PUPPETEER_EXECUTABLE_PATH'];
     const browser = await launch({
       headless: true,
+      ...(executablePath !== undefined ? { executablePath } : {}),
       args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     });
     try {
@@ -62,31 +64,50 @@ async function main(): Promise<void> {
       page.on('pageerror', (err) => errors.push(err instanceof Error ? err.message : String(err)));
 
       await page.goto(`${URL}?webgl`, { waitUntil: 'load', timeout: 30_000 });
-      // Title -> Play -> Create & play -> in-game HUD.
+      // Title -> Play -> Create & play -> in-game HUD. Each click target
+      // must exist: a silent no-op click would let later waits pass on
+      // whatever screen happened to be showing.
       await page.waitForFunction(() => document.body.textContent?.includes('Voxel Sandbox'), { timeout: 10_000 });
-      await page.evaluate(() => {
+      const clickedPlay = await page.evaluate(() => {
         const link = Array.from(document.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Play');
-        link?.click();
+        if (link === undefined) return false;
+        link.click();
+        return true;
       });
+      if (!clickedPlay) fail('no "Play" link on the title screen');
       await page.waitForFunction(() => document.body.textContent?.includes('Create & play'), { timeout: 10_000 });
-      await page.evaluate(() => {
+      const clickedCreate = await page.evaluate(() => {
         const btn = Array.from(document.querySelectorAll('button')).find((b) =>
           b.textContent?.includes('Create & play'),
         );
-        btn?.click();
+        if (btn === undefined) return false;
+        btn.click();
+        return true;
       });
+      if (!clickedCreate) fail('no "Create & play" button on the worlds screen');
       await page.waitForSelector('#c', { visible: true, timeout: 15_000 });
       await page.waitForSelector('.hotbar__slot', { visible: true, timeout: 15_000 });
       await page.waitForFunction(() => window.__voxel !== undefined, { timeout: 15_000 });
 
-      const state = await page.evaluate(() => ({
-        booted: window.__voxel !== undefined,
-        slots: document.querySelectorAll('.hotbar__slot').length,
-        fatalHidden: document.getElementById('fatal')?.hidden ?? true,
-      }));
-      if (!state.booted && state.slots < 4) fail('game did not boot (no window.__voxel, hotbar not populated)');
-      if (state.slots < 4) fail(`expected at least 4 hotbar slots, found ${state.slots}`);
-      if (!state.fatalHidden) fail('#fatal overlay is visible');
+      const state = await page.evaluate(() => {
+        const fatal = document.getElementById('fatal');
+        const canvas = document.getElementById('c');
+        return {
+          booted: window.__voxel !== undefined,
+          backend: window.__voxel?.hud.backend,
+          slots: document.querySelectorAll('.hotbar__slot').length,
+          // Missing #fatal must fail, not default to "hidden".
+          fatalHidden: fatal !== null && fatal.hidden,
+          canvasSize: canvas instanceof HTMLCanvasElement ? { width: canvas.width, height: canvas.height } : null,
+        };
+      });
+      if (!state.booted) fail('game did not boot (no window.__voxel)');
+      // ?webgl forces the backend; anything else means the override broke.
+      if (state.backend !== 'webgl') fail(`expected webgl backend, got ${String(state.backend)}`);
+      if (state.slots !== 9) fail(`expected 9 hotbar slots, found ${state.slots}`);
+      if (!state.fatalHidden) fail('#fatal overlay is missing or visible');
+      if (state.canvasSize === null || state.canvasSize.width === 0 || state.canvasSize.height === 0)
+        fail(`game canvas has no size: ${JSON.stringify(state.canvasSize)}`);
 
       // Let a few frames render before capturing.
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -105,7 +126,7 @@ async function main(): Promise<void> {
       if (errors.length > 0) fail(`console/page errors:\n${errors.join('\n')}`);
 
       console.log(
-        `puppeteer-smoke: OK (booted, ${state.slots} hotbar slots, screenshot ${screenshot.length} bytes, ${distinctBytes} distinct byte values -> ${SCREENSHOT_PATH})`,
+        `puppeteer-smoke: OK (booted, backend=${state.backend}, ${state.slots} hotbar slots, screenshot ${screenshot.length} bytes, ${distinctBytes} distinct byte values -> ${SCREENSHOT_PATH})`,
       );
     } finally {
       await browser.close();
