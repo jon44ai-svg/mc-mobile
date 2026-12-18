@@ -34,6 +34,7 @@ export {
 export {
   type DeathDropMode,
   type DeathDropPlan,
+  deathCauseText,
   planDeathDrops,
   planRespawn,
   RESPAWN_HEALTH,
@@ -61,3 +62,12 @@ export {
   type ShieldBlockInput,
 } from './combat/shield';
 export { cloneStack, isLiveStack } from './combat/stack';
+export {
+  type CameraView,
+  mobDisplayName,
+  mobHealthBarVisible,
+  type MobHealthVisibilityInput,
+  mobHealthFraction,
+  projectToScreen,
+  type ScreenPoint,
+} from './combat/mob-health';

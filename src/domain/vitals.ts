@@ -12,6 +12,19 @@ export {
   vitalsDead,
   type VitalsState,
 } from './vitals/rules';
+export {
+  damageBearingRad,
+  damageFlashOpacity,
+  DISPLAY_MAX_HEALTH,
+  DISPLAY_MAX_HUNGER,
+  isLowHealth,
+  pipFills,
+  pipKind,
+  type PipKind,
+  REGEN_HUNGER_MIN,
+  regenState,
+  type RegenState,
+} from './vitals/display';
 import { GAME_MODE_POLICY } from '../config/game-mode';
 import {
   MAX_HEALTH,
