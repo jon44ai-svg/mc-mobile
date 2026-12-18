@@ -69,8 +69,49 @@ your generator where `Game` constructs `TerrainGenerator`.
 `three/addons/renderers/webgpu/WebGPURenderer.js` path. Nothing else imports a
 concrete renderer.
 
-**Tests**: `bun run test` runs Vitest over `tests/` (21 domain tests; no
-browser, no jsdom). `bun run e2e` runs the Playwright boot smoke (desktop +
-mobile projects, production build via `vite preview`) and
-`bun run smoke:puppeteer` runs the Puppeteer boot/screenshot smoke.
-`bun run check` is the full gate: typecheck, oxlint, oxfmt, Vitest.
+**Tests**: `bun run test` runs Vitest over `tests/`. `bun run e2e` runs the
+Playwright suite (desktop + mobile projects, production build via
+`vite preview`) and `bun run smoke:puppeteer` runs the Puppeteer
+boot/screenshot smoke. `bun run check` is the full gate: typecheck,
+type-aware oxlint, oxfmt, knip, Vitest. `bun run metrics` reports
+reproducible code-quality counts; `bun run lint:strict` is the
+non-gating ratchet for rules being driven to zero.
+
+## Code-quality conventions (2026-12-18)
+
+- **State machines**: implicit boolean/nullable state is replaced by
+  small hand-rolled typed FSMs (discriminated-union states and events,
+  invalid transitions are no-ops): session/play, save (generation
+  counter, load-settled gate so a save can never overwrite an
+  unrestored world), shell UI, mob AI, fullscreen, pointer-lock.
+- **Game-mode policy**: survival versus creative is one canonical
+  capability record, `GameModePolicy` in `src/config/game-mode.ts`;
+  layers consume `Pick<>` views instead of mode conditionals.
+- **Functions over classes**: pure functions plus explicit state
+  records and closures are the default. Classes remain for identity,
+  lifecycle or invariant holders. Constructors take explicit
+  dependencies (parameter object beyond ~3), establish invariants,
+  and do no I/O, async work or DOM access.
+- **DOM ownership**: React/Redact owns the DOM. Imperative DOM lives
+  only at true seams (canvas mount, pointer lock, fullscreen, texture
+  canvas, download/export) behind adapters with cleanup; shell and
+  game exchange typed control-element refs, not DOM ids.
+- **Config and literals**: semantic numbers and identifier strings
+  are named constants, const objects, union types or registries in
+  `src/config`; legitimate 0/1/-1, indices, local math and data
+  tables stay literal. RNG streams derive deterministically from
+  seed plus stream name and serialize/restore explicitly.
+- **Persistence**: raw IndexedDB behind the repository port; the meta
+  index is a cache reconciled against stored snapshots; saves are
+  validated as applicable (seed, preset, payload shape) before they
+  may be overwritten, otherwise quarantined.
+- **Terrain**: bounded and chunk generators share one deterministic
+  kernel (height, column, tree stages); output is golden-hash tested.
+  Chunk dirty tracking is capped with an overflow latch the renderer
+  reconciles against loaded chunks.
+- **Comments and names**: documentation lives here and in
+  `docs/DECISIONS.md` / `docs/REQUIREMENTS.md`, not in comments.
+  In-code comments state local why, invariants, tradeoffs or safety
+  constraints, verified against the code. Names are indicative:
+  predicate booleans, verb functions, noun types, units in names, one
+  term per concept across layers.

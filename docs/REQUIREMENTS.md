@@ -150,3 +150,38 @@ requirement changes, append a new entry that supersedes the old one.
   flowing water, stairs/slabs/fences, signs, jungle/swamp/savanna).
   Plan: `docs/BATCH1-PLAN.md`; kanban `batch1-*` tasks with
   pre-registered estimates.
+- `2026-12-18T23:20+02:00` — Jo: TypeScript nonos — excessive `?`,
+  `any`, `as`, files over 150 lines, excessive null-escaping, repeated
+  `new Rng(1337)`; config belongs in config; research best practices
+  first; too many globals; verify dead code with knip, async
+  correctness, tiny functions; read Uncle Bob (legal sources only);
+  evaluate state machines, TanStack, Redux/Zustand, TypeORM; 10
+  subagents review different parts and fix all major/high problems;
+  verify SOLID, DRY, YAGNI.
+- `2026-12-18T23:20+02:00` — Jo: "Don't you need state machine?"
+  Explicit state machines where transitions are implicit.
+- `2026-12-18T23:26+02:00` — Jo approved removing the stray `150:`
+  file in the code-quality worktree and continuing fixes (local
+  commits, no push/PR without separate approval).
+- `2026-12-18T23:27+02:00` — Jo: "Is `this` supposed to be used so
+  much?" Prefer pure functions, explicit state records and closures;
+  classes only where identity, lifecycle or invariants justify.
+  "Why are you doing DOM manipulation?" React/Redact owns the DOM;
+  imperative DOM only at true seams behind adapters with cleanup.
+  "Why so much porting and render and factory and comment?" Ports and
+  factories only where a real second implementation or test seam
+  exists; comments keep why/invariants, not what. Survival versus
+  creative logic must be centralized in a game-mode policy, not
+  scattered conditionals.
+- `2026-12-18T23:31+02:00` — Jo: "Verify all comments are truthful
+  and keep them consistent. Separate docs from code, docs should not
+  be comments."
+- `2026-12-18T23:33+02:00` — Jo: "Why so much magic numbers and
+  strings?" Semantic numbers and identifier strings become named
+  constants, const objects, union types and registries; legitimate
+  0/1/-1, indices and local math stay.
+- `2026-12-18T23:33+02:00` — Jo: "Use constructor well" and "Use
+  indicative names": explicit dependency injection, invariants valid
+  from birth, no constructor side effects or two-phase init;
+  intention-revealing names, predicate booleans, verb functions,
+  noun types, units in names.

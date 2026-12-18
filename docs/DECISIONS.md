@@ -887,3 +887,110 @@ Status (decided/open), Who (Jo/Jewel).
   radius; partial-box mesher shapes with voxel-boolean collision.
   Rationale and workstream split in `docs/BATCH1-PLAN.md`.
 - **Who:** Jewel (coordinator), implementing Jo's Batch 1 press.
+
+## 2026-12-18T23:20+02:00 — Code-quality wave: state machines and libraries
+
+- **Question:** Does the game need state machines, and should state or
+  persistence move to XState, Redux, Zustand or TypeORM?
+- **Decision:** Yes to explicit state machines, hand-rolled and typed
+  (discriminated-union states and events, invalid transitions are
+  no-ops): session/play, save (with generation counter and
+  load-settled gate), shell UI, mob AI, fullscreen and pointer-lock.
+  Not XState now; revisit if machines need hierarchy, parallel
+  regions, visual tooling or actor supervision. Keep TanStack Store
+  and Router; Redux and Zustand lose (duplicate store discipline, no
+  missing capability). TypeORM is rejected for this client-only
+  browser game (sql.js WASM, whole-database serialization,
+  decorator/strict-TypeScript friction); raw IndexedDB stays behind
+  the repository port, `idb`/Dexie deferred until query complexity
+  or migration pain proves the need. Uncle Bob principles were
+  applied from legal sources only (publisher material and legitimate
+  summaries); no pirated copy was downloaded.
+- **Who:** Jewel (10 reviewers + coordinator), implementing Jo's
+  direction. Status: decided.
+
+## 2026-12-18T23:27+02:00 — `this`, DOM, ports/factories, mode policy
+
+- **Decision:** Pure functions plus explicit state records and
+  closures are the default; classes remain only for identity,
+  lifecycle or invariant holders (GPU/worker owners, FSMs, Mob).
+  React/Redact owns the DOM; imperative DOM is confined to true
+  seams (canvas mount, pointer lock, fullscreen, texture canvas,
+  download/export) behind adapters with cleanup, and the legacy
+  DOM-id contract between shell and game is deleted in favour of
+  typed control-element refs. Ports and factories survive only
+  where a second implementation or test seam is real (renderer
+  WebGPU/WebGL, storage, workers, audio); ceremonial wrappers and
+  barrels were deleted. Survival versus creative is one canonical
+  `GameModePolicy` in `src/config/game-mode.ts` (capabilities such
+  as canFly, takesDamage, consumesInventory, hostilesEnabled);
+  domain, application and presentation consume `Pick<>` views of it
+  instead of scattered mode conditionals.
+- **Who:** Jewel, implementing Jo's questions. Status: decided.
+
+## 2026-12-18T23:31+02:00 — Truthful comments, docs separated from code
+
+- **Decision:** Every comment must be verified against actual
+  behaviour and use consistent terminology. Documentation lives in
+  `docs/`, not in comments; in-code comments remain only for local
+  why, invariants, non-obvious tradeoffs and safety constraints
+  that code cannot express. Claimed invariants should be encoded in
+  types, tests or assertions where feasible. Header essays and
+  what-restating filler were deleted or moved; comment lines fell
+  from 2,828 to 1,901 while file count grew from splits.
+- **Who:** Jewel, implementing Jo's rule. Status: decided.
+
+## 2026-12-18T23:33+02:00 — Magic numbers/strings, constructors, names
+
+- **Decision:** Repeated semantic numbers, tunables, thresholds,
+  sizes, timings, probabilities and seeds are named constants in
+  `src/config`, grouped by domain and derived where possible;
+  mode/state/event/storage-key/block/item/biome/result identifiers
+  are const objects, union types or registries, with typed
+  discriminated-union results instead of stringly comparisons.
+  Legitimate 0/1/-1, indices, local math and data tables stay.
+  Tuned oxlint `no-magic-numbers` runs as a non-gating ratchet
+  (`lint:strict`) until its count reaches zero. Constructors take
+  all required dependencies explicitly (parameter object beyond
+  ~3), establish invariants so objects are valid from birth, and
+  perform no side effects, async work, DOM, storage or network
+  access; async creation uses a named static factory only where
+  genuinely needed. Names are indicative: no cryptic abbreviations
+  (except id, url, fps, rng, hud, ao, uv), no generic buckets
+  (data/info/manager/helper/util/handler/process), one term per
+  concept across layers, predicate booleans, verb functions, noun
+  types, units in names where ambiguous.
+- **Who:** Jewel, implementing Jo's direction. Status: decided.
+
+## 2026-12-18T23:55+02:00 — Code-quality wave outcome and metrics
+
+- **Scope:** 10 read-only reviewers, then 8 disjoint fix streams
+  plus integration, on `refactor/code-quality-review` from Batch 1
+  `aa7e401`; local commits only, no push. Estimate pre-registered
+  median 150 minutes (p10-p90 75-300) for review, fix and verify.
+- **Critical fixed:** saving during `start()` loading could
+  overwrite an existing save with a fresh world; now gated by the
+  save machine until load settles, with a regression test verified
+  failing on the old code.
+- **Metrics before to after** (`bun run metrics`, reproducible):
+  files 76 to 281, total lines 23,481 to 27,113 (splits, FSMs,
+  policy, tests); files over 150 lines 44 to 21; lines containing
+  `this` 2,438 to 1,241; comment lines 2,828 to 1,901;
+  `document.` lines 23 to 17; DOM API lines 11 to 9; `as` lines
+  217 to 139; optional-chain lines 249 to 220; AST magic numbers
+  2,876 to 2,449; public-mutable fields 28 to 7. `any` and
+  non-null assertions remain zero in production code.
+- **Tooling:** knip dead-code gate and type-aware oxlint
+  (`no-floating-promises` actually firing) wired into
+  `bun run check` and CI; Pages deploy gated on tests; coverage
+  reported (baseline about 70% lines) without thresholds.
+- **Known remainder:** 21 files still over 150 lines (largest
+  InventorySheet, GameScreen, world-renderer; each single-cohesion,
+  further splitting needs component extraction, not slicing);
+  knip warn-tier unused exports/types (mostly barrel re-exports);
+  `lint:strict` ratchet counts (magic numbers chief among them);
+  deprecated MobSystem boolean config kept for test call sites;
+  application does not yet call `Vitals.setPolicy`. None of these
+  are known major/high correctness issues.
+- **Who:** Jewel (coordinator). Status: landed locally, pending
+  Jo review and push approval.
