@@ -1204,3 +1204,19 @@ Status (decided/open), Who (Jo/Jewel).
   (`feat/fd-*`) to rebase onto new main.
 - **Estimate:** Job 1 median 25m (p10 15, p90 60); Job 2 median
   60m (p10 30, p90 150), model-adjusted x0.25 class.
+## 2026-12-19 flicker + mob/health/swimming detail wave
+
+- **When:** 2026-12-19T01:22+02:00, Jo's video report (see
+  REQUIREMENTS). Branch `feat/flicker-mob-health-swim-detail` off
+  `1c81f17` (v0.3.1 screenshot-bug fixes) so the next build carries
+  both; local only, no push/PR/merge without Jo.
+- **Plan:** parallel disjoint streams — flicker root-cause from
+  frame diffs; procedural per-species mob textures (canvas atlas,
+  no external/AI assets, per-face mapping); richer health feedback
+  (half-hearts, damage flash/direction, mob health bars, creative
+  exempt); swimming detail (buoyancy, air/drowning, underwater
+  fog/tint, splash, mob swimming). Coordinator integrates,
+  verifies full check + visual evidence, builds single-file
+  v0.3.2 without overwriting v0.3.1.
+- **Prediction:** median 35m, p10 15m, p90 90m (kanban
+  `flicker-mob-health-swim-detail`).
