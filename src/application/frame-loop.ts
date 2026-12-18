@@ -1,3 +1,4 @@
+import { recordSharedFpsFrame } from './fps-history';
 import type { GameState } from './game-state';
 import { MAX_FRAME_DT_SECONDS } from './game-tuning';
 import { renderFrame } from './render-frame';
@@ -9,6 +10,13 @@ export function frameStep(state: GameState, frameTimeMs: number): void {
   const dtSeconds = Math.max(0, Math.min(frameMs / 1000, MAX_FRAME_DT_SECONDS));
   state.lastFrameAt = frameTimeMs;
   if (frameMs > 0) state.fps = state.fps * 0.92 + (1000 / Math.max(frameMs, 0.01)) * 0.08;
+  // FPS graph history: sampled while either FPS display is on (so enabling
+  // the graph after watching the number shows a pre-filled window), never
+  // while paused (rAF rate under an overlay is not game performance).
+  // Both off (default): one boolean check per frame, no sampling work.
+  if ((state.settings.showFps || state.settings.showFpsGraph) && !state.session.isPaused) {
+    recordSharedFpsFrame(frameMs);
+  }
   state.rendering?.adaptiveDpr.update(frameMs);
   const { player, rendering } = state;
   if (!player || !rendering) return;
