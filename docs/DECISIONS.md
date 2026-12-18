@@ -562,3 +562,28 @@ Status (decided/open), Who (Jo/Jewel).
   and dimension/redstone/settings pages, Java 26.4 game-file counts;
   full URLs in the catalogue.
 - **Who:** Jewel (wave-2 workstream agent, branch `feat/w2-vanilla`)
+## 2026-12-18T01:23+02:00 — Wave-2 plan written; Dependabot triage (recommendation, pending Jo/coordinator)
+
+- **Artifact:** `docs/NEXT-WAVE-PLAN.md` (branch `feat/w2-plan`, from main
+  `ac6dc47`). Sequencing proposed: 2a correctness residuals (mob-spawn
+  float coords, save quarantine + unified export, offline precache
+  manifest, progression soft-locks, compass, death-reload), 2b RMX3741
+  device/perf measurement + RN spike decision rubric, 2c parity depth
+  (block-state seam, torch lighting, chest/furnace, doors/beds, fluids,
+  farming). Multiplayer and infinite streaming revisited as plan only
+  (phased estimates, seams, risks); still deferred pending Jo. Estimates
+  raw + model-adjusted (overall x0.31; research .34, bugfix .54,
+  shell-ui .50, integration .43, deploy-ci .62).
+- **Dependabot triage (GitHub API, 2026-12-18):** exactly one open PR.
+  PR #4 `@vitejs/plugin-react` 5.2.0 -> 6.3.1 (head `aff0c8e`, base
+  `ac6dc47`, mergeable/clean, package.json + bun.lock only) is
+  **trivially green and safe**: all CI jobs + React Doctor success,
+  dev-only dependency, bare `react()` usage. Recommendation: merge
+  first, before wave-2/spike branches diverge. NOT merged by the
+  planning agent — coordinator/Jo decides. Failed docker update run
+  50177745824 created no PR and does not affect main; low priority,
+  check the update log once or drop the docker ecosystem if the
+  nginx/ngrok stack is retired.
+- **Status:** plan + recommendation only; no Jo decision recorded here.
+  Open questions for Jo are listed in NEXT-WAVE-PLAN.md section 10.
+- **Who:** Jewel (planning agent), Jo (decisions pending)
