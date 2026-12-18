@@ -238,7 +238,7 @@ describe('atlas tile map', () => {
   });
 
   it('tileUvRect maps index to the right cell with v1 above v0', () => {
-    expect(tileUvRect(0)).toEqual({ u0: 0, v0: 0.75, u1: 0.125, v1: 1 });
+    expect(tileUvRect(0)).toEqual({ u0: 0, v0: 1 - 1 / ATLAS_ROWS, u1: 0.125, v1: 1 });
     const last = tileUvRect(TILE_NAMES.length - 1);
     expect(last.u1).toBeLessThanOrEqual(1);
     expect(last.v0).toBeGreaterThanOrEqual(0);

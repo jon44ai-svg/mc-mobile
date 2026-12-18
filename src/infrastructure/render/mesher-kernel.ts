@@ -17,7 +17,7 @@
 
 /** Atlas layout shared with texture-atlas.ts. Tiles are 16x16 px. */
 export const ATLAS_COLS = 8;
-export const ATLAS_ROWS = 4;
+export const ATLAS_ROWS = 8;
 export const TILE_PX = 16;
 
 /** Every atlas tile, in atlas order (row-major from the top-left). */
@@ -47,6 +47,23 @@ export const TILE_NAMES = [
   'sandstone_top',
   'sandstone_side',
   'clay',
+  'chest',
+  'furnace',
+  'door',
+  'bed',
+  'ladder',
+  'crafting_table',
+  'farmland',
+  'wheat',
+  'carrot_crop',
+  'potato_crop',
+  'lava',
+  'sign',
+  'mud',
+  'jungle_log',
+  'jungle_leaves',
+  'acacia_log',
+  'acacia_leaves',
 ] as const;
 
 export type TileName = (typeof TILE_NAMES)[number];
@@ -96,6 +113,7 @@ export interface BlockRenderInfo {
   readonly emissive: number;
   readonly liquid: boolean;
   readonly cross: boolean;
+  readonly shape: string;
 }
 
 /** Indexed by block id; index 0 (air) and unknown ids are undefined. */
@@ -108,6 +126,7 @@ export interface BlockTableSource {
   readonly emissive: number;
   readonly liquid: boolean;
   readonly cross: boolean;
+  readonly shape?: string;
 }
 
 /**
@@ -127,6 +146,7 @@ export function buildBlockTable(blocks: Readonly<Record<number, BlockTableSource
       emissive: def.emissive,
       liquid: def.liquid,
       cross: def.cross,
+      shape: def.shape ?? (def.cross ? 'cross' : 'cube'),
     });
   }
   return Object.freeze(table);

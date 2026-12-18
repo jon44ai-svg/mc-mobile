@@ -877,3 +877,13 @@ Status (decided/open), Who (Jo/Jewel).
   `tool` is now the preferred (speed) tool, with only pickaxe blocks
   gated on a pickaxe (`src/domain/harvest.ts`, vanilla-like).
 - **Who:** Jewel (wave-2 workstream agent), pending Jo real-device check.
+
+## 2026-12-18T22:36+02:00 — Batch 1 architecture (coordinator)
+
+- **Decision:** block-entity sparse sidecar for per-voxel state;
+  block ids 23–44 allocated centrally; ore drops become raw items
+  smelted in the furnace; tap crafting retained alongside the 3×3
+  grid; streaming as chunk-map behind existing ports with capped
+  radius; partial-box mesher shapes with voxel-boolean collision.
+  Rationale and workstream split in `docs/BATCH1-PLAN.md`.
+- **Who:** Jewel (coordinator), implementing Jo's Batch 1 press.
