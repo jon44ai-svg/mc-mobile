@@ -1,0 +1,91 @@
+import { expect, test } from 'vitest';
+
+import { BLOCK, BLOCKS } from '../src/config/blocks';
+import { itemDef } from '../src/config/items';
+import { canCollectDrop } from '../src/domain/harvest';
+import { planPlacement, type PlacementInput } from '../src/domain/placement';
+import { lookDirection, raycastVoxel, type RaycastHit } from '../src/domain/raycast';
+import { World } from '../src/domain/world';
+
+function defOf(id: number) {
+  const def = BLOCKS[id];
+  if (!def) throw new Error(`missing block def ${id}`);
+  return def;
+}
+
+const hit: RaycastHit = { x: 10, y: 12, z: 10, nx: 0, ny: 1, nz: 0, blockId: BLOCK.grass, distance: 2 };
+
+function input(overrides: Partial<PlacementInput> = {}): PlacementInput {
+  return {
+    itemId: 'block:dirt',
+    item: itemDef('block:dirt'),
+    mode: 'creative',
+    ownedCount: 0,
+    hit,
+    existing: 0,
+    destinationInBounds: true,
+    overlapsPlayer: false,
+    ...overrides,
+  };
+}
+
+test('creative places on the hit face without consuming, even with 0 owned', () => {
+  expect(planPlacement(input())).toEqual({ ok: true, x: 10, y: 13, z: 10, blockId: BLOCK.dirt, consume: false });
+});
+
+test('survival places and consumes when stocked; out-of-stock is a named reason, not silence', () => {
+  expect(planPlacement(input({ mode: 'survival', ownedCount: 3 }))).toMatchObject({ ok: true, consume: true });
+  expect(planPlacement(input({ mode: 'survival', ownedCount: 0 }))).toEqual({ ok: false, reason: 'out-of-stock' });
+});
+
+test('every silent failure mode now has a reason', () => {
+  expect(planPlacement(input({ itemId: null, item: undefined }))).toEqual({ ok: false, reason: 'no-item' });
+  expect(planPlacement(input({ itemId: 'stick', item: itemDef('stick') }))).toEqual({
+    ok: false,
+    reason: 'not-placeable',
+  });
+  expect(planPlacement(input({ itemId: 'apple', item: itemDef('apple') }))).toEqual({ ok: false, reason: 'food' });
+  expect(planPlacement(input({ hit: null }))).toEqual({ ok: false, reason: 'no-target' });
+  expect(planPlacement(input({ hit: { ...hit, nx: 0, ny: 0, nz: 0 } }))).toEqual({
+    ok: false,
+    reason: 'no-target',
+  });
+  expect(planPlacement(input({ destinationInBounds: false }))).toEqual({ ok: false, reason: 'out-of-bounds' });
+  expect(planPlacement(input({ existing: BLOCK.stone }))).toEqual({ ok: false, reason: 'blocked' });
+  expect(planPlacement(input({ overlapsPlayer: true }))).toEqual({ ok: false, reason: 'too-close' });
+});
+
+test('water and flowers can be replaced; non-solid torch can be placed at the player', () => {
+  expect(planPlacement(input({ existing: BLOCK.water }))).toMatchObject({ ok: true });
+  expect(planPlacement(input({ existing: BLOCK.flower }))).toMatchObject({ ok: true });
+  expect(
+    planPlacement(input({ itemId: 'block:torch', item: itemDef('block:torch'), overlapsPlayer: true })),
+  ).toMatchObject({ ok: true, blockId: BLOCK.torch });
+});
+
+test('lookDirection matches movement basis and raycast aim (no stale camera)', () => {
+  expect(lookDirection(0, 0)).toEqual({ x: -0, y: 0, z: -1 });
+  const down = lookDirection(0, -Math.PI / 2);
+  expect(down.y).toBeCloseTo(-1);
+  const world = new World({ sizeX: 16, sizeY: 16, sizeZ: 16 });
+  world.set(8, 7, 7, BLOCK.grass);
+  const aimed = raycastVoxel(world, { x: 8.5, y: 9.62, z: 8.5 }, lookDirection(0, -0.9), 6);
+  expect(aimed).toMatchObject({ x: 8, y: 7, z: 7, ny: 1 });
+  // The planned destination is the cell above the ground block.
+  expect(planPlacement(input({ hit: aimed }))).toMatchObject({ ok: true, x: 8, y: 8, z: 7 });
+});
+
+test('survival hand-breaking common blocks collects drops; stone still needs a pickaxe', () => {
+  // Regression chain: hand-broken grass/dirt/sand/log used to drop nothing,
+  // so the survival hotbar stayed at 0 and placing never became possible.
+  const hand = itemDef('block:grass');
+  for (const id of [BLOCK.grass, BLOCK.dirt, BLOCK.sand, BLOCK.log, BLOCK.planks]) {
+    expect(canCollectDrop(defOf(id), hand)).toBe(true);
+  }
+  const stone = defOf(BLOCK.stone);
+  expect(canCollectDrop(stone, hand)).toBe(false);
+  expect(canCollectDrop(stone, undefined)).toBe(false);
+  expect(canCollectDrop(stone, itemDef('wood-pickaxe'))).toBe(true);
+  // No drop defined: never collects, even with a tool.
+  expect(canCollectDrop(defOf(BLOCK.glass), itemDef('wood-pickaxe'))).toBe(false);
+});
