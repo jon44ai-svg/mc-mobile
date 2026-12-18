@@ -1,5 +1,5 @@
 import type { GameEvent } from '../../domain/contracts';
-import { clamp, scaledIntensity } from './audio-math';
+import { clamp, HURT_AMOUNT_FULL_SCALE, LANDING_IMPACT_FULL_SCALE, scaledIntensity } from './audio-math';
 import { materialOf, materialVoice, noteSequence, type VoiceDeps } from './event-voices';
 import { dayPhaseSound, hostileGrowl, mobSound } from './mob-voices';
 import { classifyMobKind, crackScaling } from './sound-policy';
@@ -41,7 +41,7 @@ export function voiceEvent(deps: VoiceDeps, event: GameEvent, at: number): Voice
         t('sine', 300, 430, 0.035, 0.16),
       ];
     case 'landed': {
-      const intensity = scaledIntensity(event.impact, 14);
+      const intensity = scaledIntensity(event.impact, LANDING_IMPACT_FULL_SCALE);
       return [
         t('sine', 92, 44, 0.08 + 0.5 * intensity, 0.14 + 0.12 * intensity),
         noiseBurst(
@@ -60,7 +60,7 @@ export function voiceEvent(deps: VoiceDeps, event: GameEvent, at: number): Voice
       ];
     }
     case 'hurt':
-      return [t('square', 160, 110, 0.16 + 0.14 * scaledIntensity(event.amount, 20), 0.18)];
+      return [t('square', 160, 110, 0.16 + 0.14 * scaledIntensity(event.amount, HURT_AMOUNT_FULL_SCALE), 0.18)];
     case 'died':
       return [
         t('triangle', 392, 392, 0.2, 0.32),

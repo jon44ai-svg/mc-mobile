@@ -1,6 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 
+import { ERROR_TOAST_DEDUPE_MS, ERROR_TOAST_DURATION_MS } from './config/config';
 import { clearDebugHook } from './config/debug-hook';
 import { installGlobalErrorLogging, sessionStartEvent } from './infrastructure/logging/browser';
 import { createWorldStore } from './infrastructure/storage/world-store';
@@ -44,9 +45,9 @@ export function mountShell(deps: ShellDeps = createShellDeps()): () => void {
   const recentErrors = new Map<string, number>();
   const reportRuntimeError = (message: string): void => {
     const now = Date.now();
-    if (now - (recentErrors.get(message) ?? 0) < 10_000) return;
+    if (now - (recentErrors.get(message) ?? 0) < ERROR_TOAST_DEDUPE_MS) return;
     recentErrors.set(message, now);
-    pushToast(deps.toasts, message, 'error', 8000);
+    pushToast(deps.toasts, message, 'error', ERROR_TOAST_DURATION_MS);
   };
   window.addEventListener(
     'error',

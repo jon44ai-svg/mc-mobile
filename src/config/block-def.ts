@@ -48,7 +48,7 @@ export interface BlockDef {
   /** Item id dropped when broken (see config/items.ts), null = nothing. */
   readonly drop: string | null;
   readonly sound: SoundMaterial;
-  /** Fake emissive level 0-15 (no light propagation yet). */
+  /** Emitted light level 0-15, seeded into block-light propagation. */
   readonly emissive: number;
   readonly liquid: boolean;
   /** Falls when unsupported (sand/gravel). */

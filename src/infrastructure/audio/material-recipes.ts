@@ -47,8 +47,7 @@ function recipe(partial: Partial<MaterialRecipe> & Pick<MaterialRecipe, 'materia
 }
 
 /**
- * Material -> synth recipe table (plan §8.3). Every `SoundMaterial` in the
- * block registry has exactly one entry; tests enforce coverage.
+ * Every SoundMaterial has exactly one recipe; tests enforce coverage.
  */
 export const MATERIAL_RECIPES: Readonly<Record<SoundMaterial, MaterialRecipe>> = Object.freeze({
   grass: recipe({

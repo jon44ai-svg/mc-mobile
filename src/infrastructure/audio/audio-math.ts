@@ -67,6 +67,10 @@ export function envelopeGainAt(elapsed: number, attack: number, decay: number, p
   return peak * 0.001 ** t;
 }
 
+/** Physical payload values that map to intensity 1. */
+export const LANDING_IMPACT_FULL_SCALE = 14;
+export const HURT_AMOUNT_FULL_SCALE = 20;
+
 /** Impact/amount payloads may be normalized or physical; squash both to [0, 1]. */
 export function scaledIntensity(value: number, fullScale: number): number {
   if (Number.isNaN(value) || value <= 0) return 0;

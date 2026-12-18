@@ -24,6 +24,11 @@ export const FOOD_STACK_SIZE = 16;
 export const DAY_CYCLE_SECONDS = 600;
 export const DAY_START_TIME = 0.32;
 
+export const DEFAULT_SFX_VOLUME = 1;
+export const DEFAULT_MUSIC_VOLUME = 0.6;
+export const ERROR_TOAST_DEDUPE_MS = 10_000;
+export const ERROR_TOAST_DURATION_MS = 8_000;
+
 export type GameMode = 'creative' | 'survival';
 
 export const GAME_MODES: readonly GameMode[] = Object.freeze(['creative', 'survival']);

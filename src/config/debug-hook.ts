@@ -7,8 +7,10 @@ export interface DebugHookTarget<T> {
   __voxel?: T;
 }
 
+export const DEBUG_HOOK_QUERY_PARAM = 'voxel-debug';
+
 export function debugHookEnabled(dev: boolean, search: string): boolean {
-  return dev || new URLSearchParams(search).get('voxel-debug') === '1';
+  return dev || new URLSearchParams(search).get(DEBUG_HOOK_QUERY_PARAM) === '1';
 }
 
 export function exposeDebugHook<T>(value: T, target: DebugHookTarget<T>, enabled: boolean): void {

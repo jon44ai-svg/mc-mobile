@@ -168,7 +168,7 @@ describe('pure audio math', () => {
   });
 
   test('haptic patterns and rate limits exist for the feedback events', () => {
-    for (const type of ['block-broken', 'block-placed', 'hurt', 'landed', 'objective']) {
+    for (const type of ['block-broken', 'block-placed', 'hurt', 'landed', 'objective'] as const) {
       expect(HAPTIC_PATTERNS[type]?.length).toBeGreaterThan(0);
     }
     expect(RATE_LIMIT_MS['block-crack']).toBeGreaterThan(0);

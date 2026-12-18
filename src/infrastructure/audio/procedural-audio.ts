@@ -1,4 +1,4 @@
-import { DAY_START_TIME } from '../../config/config';
+import { DAY_START_TIME, DEFAULT_MUSIC_VOLUME, DEFAULT_SFX_VOLUME } from '../../config/config';
 import type { GameEvent, IAudioPort } from '../../domain/contracts';
 import { clamp01 } from './audio-math';
 import type { AudioContextLike, ProceduralAudioOptions } from './audio-types';
@@ -31,8 +31,8 @@ export class ProceduralAudio implements IAudioPort {
   #wind: WindBed | null = null;
   #disposed = false;
   #paused = false;
-  #sfxVolume = 1;
-  #musicVolume = 0.6;
+  #sfxVolume = DEFAULT_SFX_VOLUME;
+  #musicVolume = DEFAULT_MUSIC_VOLUME;
   #muted = false;
   #ambience: AmbienceParams = ambienceParams(DAY_START_TIME, false);
 

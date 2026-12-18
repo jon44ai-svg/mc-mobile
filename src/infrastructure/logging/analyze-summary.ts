@@ -1,7 +1,6 @@
 import type { LogExport } from '../../domain/logging';
 import type { ActionStats, ErrorCluster, LogSummary } from './analyze-types';
 
-
 export function formatTimestampMs(t: number): string {
   const s = Math.floor(t / 1000);
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;

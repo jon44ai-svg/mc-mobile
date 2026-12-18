@@ -1,9 +1,10 @@
 /** Generative music/ambience recipes: harmony, pentatonic pool, day mix. */
+import { DAY_START_TIME } from '../../config/config';
 import { clamp01 } from './audio-math';
 
 /**
- * Generative harmony (plan §8.4): Am–F–C–G, one chord per bar-pair, MIDI
- * chord tones. Melody random-walks the A-minor pentatonic pool above it.
+ * Generative harmony: Am-F-C-G chord tones (MIDI); melody random-walks
+ * the A-minor pentatonic pool above it. One chord per CHORD_SECONDS.
  */
 export const CHORD_PROGRESSION: readonly (readonly number[])[] = Object.freeze([
   Object.freeze([57, 60, 64]), // Am
@@ -58,7 +59,7 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
  * Underwater muffles both buses and silences wind/wildlife.
  */
 export function ambienceParams(dayFraction: number, underwater: boolean): AmbienceParams {
-  const fraction = Number.isNaN(dayFraction) ? 0.4 : ((dayFraction % 1) + 1) % 1;
+  const fraction = Number.isNaN(dayFraction) ? DAY_START_TIME : ((dayFraction % 1) + 1) % 1;
   const sunElevation = Math.sin((fraction - 0.25) * Math.PI * 2);
   const daylight = smoothstep(-0.25, 0.55, sunElevation);
   const night = 1 - daylight;

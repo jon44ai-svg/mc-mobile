@@ -1,8 +1,8 @@
 /** When sounds may play: action scaling, rate limits, haptics, mob voicing. */
 import type { GameEvent } from '../../domain/contracts';
-import { clamp01, scaledIntensity } from './audio-math';
+import { clamp01, LANDING_IMPACT_FULL_SCALE, scaledIntensity } from './audio-math';
 
-/** How a material recipe is re-voiced per action (plan §8.3 variants). */
+/** How a material recipe is re-voiced per action. */
 export type MaterialAction = 'break' | 'place' | 'step';
 
 export interface ActionScaling {
@@ -36,7 +36,9 @@ export function crackScaling(progress: number): ActionScaling {
 }
 
 /** Minimum ms between identical sounds, keyed by sound family. */
-export const RATE_LIMIT_MS: Readonly<Record<string, number>> = Object.freeze({
+export type GameEventType = GameEvent['type'];
+
+export const RATE_LIMIT_MS: Readonly<Partial<Record<GameEventType, number>>> = Object.freeze({
   'block-broken': 50,
   'block-placed': 50,
   'place-blocked': 600,
@@ -86,8 +88,8 @@ export function createSoundRateLimiter(): SoundRateLimiter {
   };
 }
 
-/** Haptic patterns (plan §8.6); feature-detected and throttled by the engine. */
-export const HAPTIC_PATTERNS: Readonly<Record<string, readonly number[]>> = Object.freeze({
+/** Haptic patterns by event type; throttled by createHapticGate. */
+export const HAPTIC_PATTERNS: Readonly<Partial<Record<GameEventType, readonly number[]>>> = Object.freeze({
   'block-placed': Object.freeze([8]),
   'block-broken': Object.freeze([15]),
   landed: Object.freeze([30]),
@@ -97,6 +99,9 @@ export const HAPTIC_PATTERNS: Readonly<Record<string, readonly number[]>> = Obje
 
 /** Minimum ms between haptics (hurt has its own, longer, gate in the engine). */
 export const HAPTIC_MIN_INTERVAL_MS = 60;
+export const HURT_HAPTIC_GATE_MS = 200;
+/** Landing impact (scaled 0-1) below which no haptic fires. */
+export const LANDING_HAPTIC_MIN_INTENSITY = 0.55;
 
 export type MobTemperament = 'passive' | 'hostile';
 
@@ -130,10 +135,14 @@ export function createHapticGate(
   return (event, nowMs) => {
     if (!enabled) return;
     let pattern: readonly number[] | undefined = HAPTIC_PATTERNS[event.type];
-    if (event.type === 'landed' && scaledIntensity(event.impact, 14) < 0.55) pattern = undefined;
+    if (
+      event.type === 'landed' &&
+      scaledIntensity(event.impact, LANDING_IMPACT_FULL_SCALE) < LANDING_HAPTIC_MIN_INTENSITY
+    )
+      pattern = undefined;
     if (!pattern) return;
     if (event.type === 'hurt') {
-      if (nowMs - lastHurtAt < 200) return;
+      if (nowMs - lastHurtAt < HURT_HAPTIC_GATE_MS) return;
       lastHurtAt = nowMs;
     } else {
       if (nowMs - lastAt < HAPTIC_MIN_INTERVAL_MS) return;
