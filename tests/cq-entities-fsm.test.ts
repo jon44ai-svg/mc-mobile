@@ -134,3 +134,31 @@ test('moveStackBetween cannot split or merge a durability stack (wear duplicatio
     }),
   ).toEqual([{ itemId: 'coal', count: 3 }]);
 });
+
+test('vitals policy gates damage/hunger; eat while dead refused; timer overflow kept', async () => {
+  const { CREATIVE_POLICY, Vitals } = await import('../src/domain/vitals');
+  const creative = new Vitals(20, 20, CREATIVE_POLICY);
+  expect(creative.damage(5)).toBe(0);
+  creative.tick(1000, 1);
+  expect(creative.hunger).toBe(20);
+  const dead = new Vitals(0, 10);
+  expect(dead.eat(5)).toBe(false);
+  const hungry = new Vitals(20, 20);
+  hungry.tick(200, 0); // 200*0.35=70s of drain timer -> at least one hunger point, remainder kept
+  expect(hungry.hunger).toBeLessThan(20);
+});
+
+test('block-entities load canonicalises keys and rejects NaN crop/fluid state', async () => {
+  const { BlockEntities } = await import('../src/domain/block-entities');
+  const entities = new BlockEntities();
+  entities.load({
+    '01,2,3': { kind: 'crop', stage: Number.NaN },
+    '1e2,0,0': { kind: 'fluid', level: Number.NaN, source: false },
+  });
+  expect(entities.get(1, 2, 3)).toEqual({ kind: 'crop', stage: 0 });
+  expect(entities.get(100, 0, 0)).toEqual({ kind: 'fluid', level: 0, source: false });
+  const snapshot = entities.serialize();
+  const crop = snapshot['1,2,3'];
+  if (crop?.kind === 'crop') crop.stage = 3;
+  expect(entities.get(1, 2, 3)).toEqual({ kind: 'crop', stage: 0 });
+});
