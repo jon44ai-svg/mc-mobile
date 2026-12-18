@@ -25,8 +25,11 @@
 // full launch. SKIP_WAITING remains available for an explicit future
 // "update available" prompt.
 const VERSION = '__SW_VERSION__';
-const SHELL_CACHE = `voxel-shell-${VERSION}`;
-const RUNTIME_CACHE = `voxel-runtime-${VERSION}`;
+// Cache Storage is per-origin, and github.io origins are shared by every
+// project of the same user: only ever touch caches with our own prefix.
+const CACHE_PREFIX = 'voxel-';
+const SHELL_CACHE = `${CACHE_PREFIX}shell-${VERSION}`;
+const RUNTIME_CACHE = `${CACHE_PREFIX}runtime-${VERSION}`;
 const KNOWN_CACHES = new Set([SHELL_CACHE, RUNTIME_CACHE]);
 
 // Relative to the SW scope so the portable `base: './'` dist keeps working
@@ -48,7 +51,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((names) => Promise.all(names.filter((n) => !KNOWN_CACHES.has(n)).map((n) => caches.delete(n))))
+      .then((names) =>
+        Promise.all(
+          names.filter((n) => n.startsWith(CACHE_PREFIX) && !KNOWN_CACHES.has(n)).map((n) => caches.delete(n)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -56,6 +63,16 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') void self.skipWaiting();
 });
+
+// caches.match() searches every cache on the origin, including other
+// apps'; match only inside our own caches.
+async function matchOwn(request, options) {
+  for (const name of KNOWN_CACHES) {
+    const hit = await (await caches.open(name)).match(request, options);
+    if (hit) return hit;
+  }
+  return undefined;
+}
 
 function cachePut(cacheName, request, response) {
   if (response.ok && response.status === 200) {
@@ -73,9 +90,9 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      caches
-        .match('./index.html', { ignoreSearch: true, ignoreVary: true })
-        .then((hit) => hit ?? fetch(request).then((response) => cachePut(SHELL_CACHE, './index.html', response))),
+      matchOwn('./index.html', { ignoreSearch: true, ignoreVary: true }).then(
+        (hit) => hit ?? fetch(request).then((response) => cachePut(SHELL_CACHE, './index.html', response)),
+      ),
     );
     return;
   }
@@ -85,15 +102,15 @@ self.addEventListener('fetch', (event) => {
       // ignoreVary: precache fetches carry no Origin header while page
       // module requests do; with `Vary: Origin` on the asset response a
       // plain match misses and offline boot fails on the shell chunk.
-      caches
-        .match(request, { ignoreVary: true })
-        .then((hit) => hit ?? fetch(request).then((response) => cachePut(RUNTIME_CACHE, request, response))),
+      matchOwn(request, { ignoreVary: true }).then(
+        (hit) => hit ?? fetch(request).then((response) => cachePut(RUNTIME_CACHE, request, response)),
+      ),
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request, { ignoreVary: true }).then((hit) => {
+    matchOwn(request, { ignoreVary: true }).then((hit) => {
       const network = fetch(request)
         .then((response) => cachePut(RUNTIME_CACHE, request, response))
         .catch(() => hit);
