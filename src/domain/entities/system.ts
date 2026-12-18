@@ -1,12 +1,19 @@
 import type { GameEvent, Vec3 } from '../contracts';
 import { Rng } from '../rng';
 import { separateMobs, updateMob } from './ai';
-import type { HurtResult, MobSystemConfig, MobSystemState, ResolvedMobConfig } from './config';
+import {
+  resolveMobConfig,
+  type HurtResult,
+  type MobSystemConfig,
+  type MobSystemState,
+  type ResolvedMobConfig,
+} from './config';
 import type { MobUpdateContext } from './context';
 import { yawToward, type MobKind, type Temperament } from './defs';
 import { Mob } from './mob';
 import type { MobSpawnPolicy } from './policy';
 import { rollMobDrops, trySpawnMob } from './spawn';
+import { FLEE_SECONDS, MAX_UPDATE_SECONDS, UPDATE_SUBSTEP_SECONDS } from './tuning';
 
 export class MobSystem {
   readonly #cfg: ResolvedMobConfig;
@@ -14,16 +21,7 @@ export class MobSystem {
   readonly #state: MobSystemState;
 
   constructor(config: MobSystemConfig = {}) {
-    this.#cfg = {
-      passiveCap: config.passiveCap ?? 10,
-      hostileCap: config.hostileCap ?? 6,
-      spawnInterval: config.spawnInterval ?? 1.2,
-      minSpawnDistance: config.minSpawnDistance ?? 10,
-      maxSpawnDistance: config.maxSpawnDistance ?? 28,
-      despawnDistance: config.despawnDistance ?? 44,
-      grassBlockId: config.grassBlockId ?? 1,
-      seed: config.seed ?? 0x6d6f62,
-    };
+    this.#cfg = resolveMobConfig(config);
     this.#state = {
       mobs: [],
       spawnTimer: 0,
@@ -42,10 +40,6 @@ export class MobSystem {
 
   setSpawnPolicy(policy: MobSpawnPolicy): void {
     this.#state.policy = policy;
-  }
-
-  set passivesEnabled(enabled: boolean) {
-    this.#state.policy = { ...this.#state.policy, passivesEnabled: enabled };
   }
 
   all(): readonly Mob[] {
@@ -104,16 +98,16 @@ export class MobSystem {
     mob.dispatch({
       type: 'hurt',
       fleeYaw: yawToward(mob.pos.x - fromPos.x, mob.pos.z - fromPos.z),
-      fleeSeconds: 3,
+      fleeSeconds: FLEE_SECONDS,
     });
     return { mob, died: false, drops: [], events: [{ type: 'mob-sound', kind: mob.kind }] };
   }
 
   update(dtRaw: number, ctx: MobUpdateContext): GameEvent[] {
     const events: GameEvent[] = [];
-    let remaining = Number.isFinite(dtRaw) ? Math.max(0, Math.min(dtRaw, 5)) : 0;
+    let remaining = Number.isFinite(dtRaw) ? Math.max(0, Math.min(dtRaw, MAX_UPDATE_SECONDS)) : 0;
     while (remaining > 0) {
-      const dt = Math.min(remaining, 0.05);
+      const dt = Math.min(remaining, UPDATE_SUBSTEP_SECONDS);
       remaining -= dt;
       this.#tick(dt, ctx, events);
     }

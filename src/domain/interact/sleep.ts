@@ -1,6 +1,6 @@
 import type { DayPhase } from '../clock';
 
-/** Clock time to wake at: start of day phase (see clock.ts). */
+/** Clock time to wake at: 0.3 is the start of the day phase in clock.ts (dawn is 0.22-0.3). */
 export const DAWN_WAKE_TIME = 0.3;
 
 export type SleepRefusal = 'daytime' | 'monsters-nearby';

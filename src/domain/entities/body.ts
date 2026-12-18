@@ -1,6 +1,7 @@
 import { CONFIG } from '../../config/config';
 import type { ISolidityProbe, Vec3 } from '../contracts';
 import { wrapAngle } from './defs';
+import { KNOCKBACK_POP_UP_SPEED } from './tuning';
 
 /**
  * AABB body physics as pure functions over an explicit state record.
@@ -119,7 +120,7 @@ export function applyBodyKnockback(state: BodyState, from: Vec3, strength = 6): 
   }
   state.knock.x += dx * strength;
   state.knock.z += dz * strength;
-  if (state.onGround) state.vel.y = Math.max(state.vel.y, 3.5);
+  if (state.onGround) state.vel.y = Math.max(state.vel.y, KNOCKBACK_POP_UP_SPEED);
   state.onGround = false;
 }
 

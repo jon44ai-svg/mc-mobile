@@ -4,6 +4,14 @@ import { wrapAngle } from './defs';
 import { mobFsmTimerExpired } from './fsm';
 import { hostileSpeed, type Targeting } from './hostile';
 import type { Mob } from './mob';
+import {
+  AMBIENT_SOUND_RADIUS,
+  CLIFF_LOOKAHEAD_BLOCKS,
+  CLIFF_MAX_DROP_BLOCKS,
+  FLEE_SPEED_MULTIPLIER,
+  TURN_RATE_CALM,
+  TURN_RATE_HOSTILE,
+} from './tuning';
 
 /** Idle ⇄ wander (and flee expiry): advance timer, dispatch on expiry, return wish speed. */
 function wanderSpeed(mob: Mob, dt: number, ctx: MobUpdateContext): number {
@@ -32,15 +40,15 @@ function fleeSpeed(mob: Mob, dt: number, ctx: MobUpdateContext): number {
       wanderYaw: mob.steerYaw,
     });
   }
-  return mob.def.speed * 1.6;
+  return mob.def.speed * FLEE_SPEED_MULTIPLIER;
 }
 
 function avoidCliff(mob: Mob, ctx: MobUpdateContext, speed: number): number {
   if (speed <= 0 || mob.state === 'chase' || !mob.body.onGround) return speed;
-  const aheadX = mob.pos.x - Math.sin(mob.steerYaw) * 1.3;
-  const aheadZ = mob.pos.z - Math.cos(mob.steerYaw) * 1.3;
+  const aheadX = mob.pos.x - Math.sin(mob.steerYaw) * CLIFF_LOOKAHEAD_BLOCKS;
+  const aheadZ = mob.pos.z - Math.cos(mob.steerYaw) * CLIFF_LOOKAHEAD_BLOCKS;
   const groundY = ctx.surfaceY(Math.floor(aheadX), Math.floor(aheadZ));
-  if (groundY !== null && groundY >= mob.pos.y - 2.5) return speed;
+  if (groundY !== null && groundY >= mob.pos.y - CLIFF_MAX_DROP_BLOCKS) return speed;
   const targetYaw = wrapAngle(mob.steerYaw + Math.PI + ctx.rng.range(-0.6, 0.6));
   mob.dispatch({ type: 'steer', targetYaw, minTimer: mob.state === 'wander' ? 1 : 0 });
   mob.steerToward(targetYaw);
@@ -51,7 +59,7 @@ export function updateMob(mob: Mob, dt: number, ctx: MobUpdateContext, events: G
   if (mob.advanceTimers(dt)) {
     mob.resetSoundTimer(ctx.rng.range(4, 11));
     const d = Math.hypot(mob.pos.x - ctx.playerPos.x, mob.pos.z - ctx.playerPos.z);
-    if (d <= 24) events.push({ type: 'mob-sound', kind: mob.kind });
+    if (d <= AMBIENT_SOUND_RADIUS) events.push({ type: 'mob-sound', kind: mob.kind });
   }
 
   const target: Targeting = {
@@ -68,7 +76,7 @@ export function updateMob(mob: Mob, dt: number, ctx: MobUpdateContext, events: G
   else speed = wanderSpeed(mob, dt, ctx);
 
   speed = avoidCliff(mob, ctx, speed);
-  mob.turn(dt, mob.state === 'chase' || mob.state === 'attack' ? 6 : 3.5);
+  mob.turn(dt, mob.state === 'chase' || mob.state === 'attack' ? TURN_RATE_HOSTILE : TURN_RATE_CALM);
 
   if (mob.def.hops && speed > 0 && mob.hopDue(dt)) {
     mob.body.jump(1);

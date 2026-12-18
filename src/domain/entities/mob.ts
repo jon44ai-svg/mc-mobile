@@ -4,6 +4,7 @@ import type { MobInit } from './config';
 import { MOB_DEFS, wrapAngle, type MobDef, type MobKind, type MobState } from './defs';
 import { EntityBody } from './entity-body';
 import { advanceMobFsmTimer, initialMobFsm, transitionMobFsm, type MobFsmEvent, type MobFsmState } from './fsm';
+import { HURT_FLASH_SECONDS, KNOCKBACK_STRENGTH_HOSTILE, KNOCKBACK_STRENGTH_PASSIVE } from './tuning';
 
 export class Mob {
   readonly id: number;
@@ -28,13 +29,7 @@ export class Mob {
     this.id = init.id;
     this.kind = init.kind;
     this.def = MOB_DEFS[init.kind];
-    this.body = new EntityBody(init.pos, {
-      width: this.def.width,
-      height: this.def.height,
-      gravityScale: this.def.gravityScale,
-      terminalVelocity: this.def.terminalVelocity,
-      jumpVelocity: this.def.jumpVelocity,
-    });
+    this.body = new EntityBody(init.pos, this.def);
     this.#health = this.def.maxHealth;
     this.#yaw = wrapAngle(init.yaw);
     this.#steerYaw = this.#yaw;
@@ -118,8 +113,8 @@ export class Mob {
 
   takeDamage(amount: number, fromPos: Vec3): boolean {
     this.#health -= amount;
-    this.#hurtTimer = 0.25;
-    this.body.applyKnockback(fromPos, this.hostile ? 5 : 6.5);
+    this.#hurtTimer = HURT_FLASH_SECONDS;
+    this.body.applyKnockback(fromPos, this.hostile ? KNOCKBACK_STRENGTH_HOSTILE : KNOCKBACK_STRENGTH_PASSIVE);
     return this.dead;
   }
 

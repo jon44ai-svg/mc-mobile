@@ -4,6 +4,18 @@ import type { MobUpdateContext } from './context';
 import { yawToward } from './defs';
 import { LOST_TARGET_SECONDS } from './fsm';
 import type { Mob } from './mob';
+import {
+  ARROW_AIM_GRAVITY_COMPENSATION,
+  CHASE_SPEED_MULTIPLIER,
+  LOST_TARGET_DISTANCE,
+  LOST_TARGET_HEIGHT,
+  MELEE_HEIGHT,
+  PERCEPTION_HEIGHT,
+  PLAYER_TORSO_HEIGHT,
+  RANGED_BACKOFF_DISTANCE,
+  RANGED_BACKOFF_MULTIPLIER,
+  SKELETON_EYE_HEIGHT,
+} from './tuning';
 
 export interface Targeting {
   readonly dx: number;
@@ -18,16 +30,16 @@ function shootAtPlayer(mob: Mob, ctx: MobUpdateContext, target: Targeting): numb
     mob.startAttackCooldown(mob.def.rangedCooldown);
     const power = 0.35 + 0.25 * Math.min(1, target.dist / mob.def.rangedRange);
     const flight = target.dist / Math.max(1, arrowSpeed(power));
-    const gravityDrop = 0.5 * ARROW_GRAVITY * flight * flight * 1.15;
-    const origin: Vec3 = { x: mob.pos.x, y: mob.pos.y + 1.62, z: mob.pos.z };
+    const gravityDrop = 0.5 * ARROW_GRAVITY * flight * flight * ARROW_AIM_GRAVITY_COMPENSATION;
+    const origin: Vec3 = { x: mob.pos.x, y: mob.pos.y + SKELETON_EYE_HEIGHT, z: mob.pos.z };
     const aim: Vec3 = {
       x: ctx.playerPos.x - origin.x,
-      y: ctx.playerPos.y + 1.2 + gravityDrop - origin.y,
+      y: ctx.playerPos.y + PLAYER_TORSO_HEIGHT + gravityDrop - origin.y,
       z: ctx.playerPos.z - origin.z,
     };
     ctx.shootArrow?.(createArrow(origin, aim, power, mob.id), mob);
   }
-  return target.dist < 6 ? -mob.def.speed * 0.8 : 0;
+  return target.dist < RANGED_BACKOFF_DISTANCE ? -mob.def.speed * RANGED_BACKOFF_MULTIPLIER : 0;
 }
 
 export type WanderSpeed = (mob: Mob, dt: number, ctx: MobUpdateContext) => number;
@@ -40,11 +52,11 @@ export function hostileSpeed(
   events: GameEvent[],
   wanderSpeed: WanderSpeed,
 ): number {
-  const perceives = target.dist <= mob.def.perceptionRadius && Math.abs(target.dy) <= 5;
+  const perceives = target.dist <= mob.def.perceptionRadius && Math.abs(target.dy) <= PERCEPTION_HEIGHT;
   if (perceives) mob.dispatch({ type: 'perceived-player' });
   if (mob.state !== 'chase' && mob.state !== 'attack') return wanderSpeed(mob, dt, ctx);
 
-  if (target.dist > 24 || Math.abs(target.dy) > 8) {
+  if (target.dist > LOST_TARGET_DISTANCE || Math.abs(target.dy) > LOST_TARGET_HEIGHT) {
     const fsm = mob.fsm;
     const lost = fsm.kind === 'chase' || fsm.kind === 'attack' ? fsm.lostTimer : 0;
     mob.dispatch({
@@ -59,10 +71,15 @@ export function hostileSpeed(
   }
 
   mob.steerToward(yawToward(target.dx, target.dz));
-  if (mob.def.rangedRange > 0 && ctx.shootArrow && target.dist <= mob.def.rangedRange && Math.abs(target.dy) <= 5) {
+  if (
+    mob.def.rangedRange > 0 &&
+    ctx.shootArrow &&
+    target.dist <= mob.def.rangedRange &&
+    Math.abs(target.dy) <= PERCEPTION_HEIGHT
+  ) {
     return shootAtPlayer(mob, ctx, target);
   }
-  if (target.dist <= mob.def.attackRange && Math.abs(target.dy) <= 2) {
+  if (target.dist <= mob.def.attackRange && Math.abs(target.dy) <= MELEE_HEIGHT) {
     mob.dispatch({ type: 'player-in-range' });
     if (mob.attackCooldown <= 0) {
       mob.startAttackCooldown(mob.def.attackCooldown);
@@ -72,7 +89,7 @@ export function hostileSpeed(
     return 0;
   }
   mob.dispatch({ type: 'player-out-of-range' });
-  return mob.def.speed * 1.15;
+  return mob.def.speed * CHASE_SPEED_MULTIPLIER;
 }
 
 /** Ground wanderers/fleeing passives never stroll off a >2.5-block drop. */
