@@ -1,6 +1,6 @@
 import type { ISolidityProbe, Vec3 } from '../contracts';
 import {
-  aabbOverlapsBlock,
+  bodyOverlapsBlock,
   applyBodyKnockback,
   bodyCollides,
   bodyJump,
@@ -51,7 +51,7 @@ export class EntityBody {
   }
 
   overlapsBlock(bx: number, by: number, bz: number): boolean {
-    return aabbOverlapsBlock(this.#state.pos, this.#state.width, this.#state.height, bx, by, bz);
+    return bodyOverlapsBlock(this.#state, bx, by, bz);
   }
 
   applyKnockback(from: Vec3, strength = 6): void {

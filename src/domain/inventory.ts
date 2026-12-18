@@ -1,7 +1,7 @@
 import { canCraftWith, craftIn, craftManyIn, maxCraftIn, type CraftInputs } from './inventory-craft';
 import { addToSlots, cleanupSlots, countItem, removeFromSlots, type ItemStack, type Slots } from './stacks';
 import { deserializeSlots, serializeSlots } from './stacks-io';
-import { damageToolIn, insertAtSlot, moveSlotIn, tidySlots } from './stacks-move';
+import { damageToolIn, insertAtSlot, moveStackBetween, tidySlots } from './stacks-move';
 
 export { halfStackCount, type ItemStack } from './stacks';
 
@@ -41,7 +41,8 @@ export class Inventory {
     return removeFromSlots(this.slots, itemId, count);
   }
   moveSlot(from: number, to: number, count?: number): boolean {
-    return moveSlotIn(this.slots, from, to, count);
+    this.cleanup();
+    return moveStackBetween(this.slots, from, this.slots, to, count);
   }
   insertAt(slotIndex: number, itemId: string, count: number): number {
     return insertAtSlot(this.slots, slotIndex, itemId, count);

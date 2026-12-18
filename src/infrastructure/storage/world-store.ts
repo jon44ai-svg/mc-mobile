@@ -14,7 +14,6 @@ export {
   createMemoryWorldStore,
 } from './memory-local-stores';
 export type { KeyValueStorage } from './memory-local-stores';
-export { createSaveCoordinator, type SaveCoordinator } from './save-coordinator';
 
 /** Legacy keys from the removed parallel stack; reconciled/deleted, never written. */
 export const LEGACY_WORLD_KEY_PREFIX = 'world:';

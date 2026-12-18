@@ -77,7 +77,13 @@ export function syncViewModel(state: GameState): void {
 export function syncWindow(state: GameState): void {
   const { world, chunked, player } = state;
   if (!world || !player || !chunked) return;
-  const origin = recentredOrigin(world, state.windowOrigin, player.pos);
+  // Edits mirror via onChange; the dirty set only tracks chunk
+  // load/unload. Drain it so it stays bounded, and if entries were
+  // evicted (overflow) reconcile by refilling the window from the
+  // chunked source of truth instead of trusting the mirror.
+  const overflowed = chunked.consumeDirtyOverflow();
+  chunked.drainDirtyChunks();
+  const origin = recentredOrigin(world, state.windowOrigin, player.pos) ?? (overflowed ? state.windowOrigin : null);
   if (!origin) return;
   state.windowOrigin = origin;
   fillWindow(world, chunked, origin);

@@ -1,12 +1,5 @@
 /** Mobs & entities: species data (defs), explicit FSM (fsm), pure AABB body (body), MobSystem spawning/damage. */
-export {
-  aabbCollides,
-  aabbOverlapsBlock,
-  type BodyState,
-  type BodyStepResult,
-  createBodyState,
-  type EntityBodyConfig,
-} from './entities/body';
+export { type BodyState, type BodyStepResult, createBodyState, type EntityBodyConfig } from './entities/body';
 export { stepBody } from './entities/body-step';
 export { type HurtResult, type MobInit, type MobSystemConfig } from './entities/config';
 export { type MobUpdateContext } from './entities/context';

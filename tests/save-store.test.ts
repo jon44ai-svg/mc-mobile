@@ -8,7 +8,6 @@ import {
   FallbackWorldStore,
   LocalStorageWorldStore,
   MemoryWorldStore,
-  createSaveCoordinator,
   createWorldStore,
   loadWorld,
   saveWorld,
@@ -134,36 +133,6 @@ describe('canonical save keys', () => {
     backing.setItem('voxel-sandbox:world-data:w-old', 'legacy-again');
     await store.remove('w-old');
     expect(await store.load('w-old')).toBeNull();
-  });
-});
-
-describe('save coordinator', () => {
-  test('a throwing save does not poison later saves', async () => {
-    const coordinator = createSaveCoordinator();
-    coordinator.markDirty();
-    await expect(coordinator.requestSave(() => Promise.reject(new Error('disk full')))).resolves.toBe(false);
-    expect(coordinator.dirty).toBe(true);
-    await expect(coordinator.requestSave(() => Promise.resolve(true))).resolves.toBe(true);
-    expect(coordinator.dirty).toBe(false);
-  });
-
-  test('edits during an in-flight save stay dirty (no lost-edit race)', async () => {
-    const coordinator = createSaveCoordinator();
-    coordinator.markDirty();
-    const gate: { release: ((ok: boolean) => void) | null } = { release: null };
-    const pending = coordinator.requestSave(
-      () =>
-        new Promise<boolean>((resolve) => {
-          gate.release = resolve;
-        }),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    coordinator.markDirty();
-    gate.release?.(true);
-    await expect(pending).resolves.toBe(true);
-    expect(coordinator.dirty).toBe(true);
-    await expect(coordinator.requestSave(() => Promise.resolve(true))).resolves.toBe(true);
-    expect(coordinator.dirty).toBe(false);
   });
 });
 

@@ -9,7 +9,12 @@ import type { GameState } from './game-state';
  * flows can warn instead of silently discarding progress.
  */
 export function saveNow(state: GameState): Promise<boolean> {
-  state.saveChain = state.saveChain.then(() => saveOnce(state));
+  // A throwing snapshot/encode resolves false without poisoning the
+  // chain: the next save still runs (SaveMachine keeps it dirty).
+  state.saveChain = state.saveChain.then(
+    () => saveOnce(state),
+    () => saveOnce(state),
+  );
   return state.saveChain;
 }
 

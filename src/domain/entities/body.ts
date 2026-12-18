@@ -1,4 +1,5 @@
 import { CONFIG } from '../../config/config';
+import { bodyCollides as sharedBodyCollides, bodyOverlapsBlock as sharedBodyOverlapsBlock } from '../aabb';
 import type { ISolidityProbe, Vec3 } from '../contracts';
 import { wrapAngle } from './defs';
 import { KNOCKBACK_POP_UP_SPEED } from './tuning';
@@ -6,9 +7,8 @@ import { KNOCKBACK_POP_UP_SPEED } from './tuning';
 /**
  * AABB body physics as pure functions over an explicit state record.
  * `EntityBody` is a thin compatibility wrapper; new code can use the
- * functions directly. The collision helpers are shared with the player
- * body shape (player.ts has identical collides/overlaps code and can
- * adopt `aabbCollides`/`aabbOverlapsBlock` at integration).
+ * functions directly. Collision/overlap math is the shared aabb.ts
+ * implementation the player uses (one copy, contact-snapping included).
  */
 
 export interface EntityBodyConfig {
@@ -60,49 +60,12 @@ export function createBodyState(pos: Vec3, cfg: EntityBodyConfig): BodyState {
   };
 }
 
-/** Does an AABB of width/height with feet-centre at (px,py,pz) hit a solid voxel? */
-export function aabbCollides(
-  width: number,
-  height: number,
-  px: number,
-  py: number,
-  pz: number,
-  isSolid: ISolidityProbe,
-): boolean {
-  const w2 = width / 2;
-  const EPS = 1e-6;
-  const x0 = Math.floor(px - w2);
-  const x1 = Math.floor(px + w2 - EPS);
-  const y0 = Math.floor(py);
-  const y1 = Math.floor(py + height - EPS);
-  const z0 = Math.floor(pz - w2);
-  const z1 = Math.floor(pz + w2 - EPS);
-  for (let x = x0; x <= x1; x++)
-    for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) if (isSolid(x, y, z)) return true;
-  return false;
-}
-
-export function aabbOverlapsBlock(
-  pos: Vec3,
-  width: number,
-  height: number,
-  bx: number,
-  by: number,
-  bz: number,
-): boolean {
-  const w2 = width / 2;
-  return (
-    bx < pos.x + w2 &&
-    bx + 1 > pos.x - w2 &&
-    by < pos.y + height &&
-    by + 1 > pos.y &&
-    bz < pos.z + w2 &&
-    bz + 1 > pos.z - w2
-  );
-}
-
 export function bodyCollides(state: BodyState, px: number, py: number, pz: number, isSolid: ISolidityProbe): boolean {
-  return aabbCollides(state.width, state.height, px, py, pz, isSolid);
+  return sharedBodyCollides({ widthBlocks: state.width, heightBlocks: state.height }, isSolid, px, py, pz);
+}
+
+export function bodyOverlapsBlock(state: BodyState, bx: number, by: number, bz: number): boolean {
+  return sharedBodyOverlapsBlock({ widthBlocks: state.width, heightBlocks: state.height }, state.pos, bx, by, bz);
 }
 
 export function applyBodyKnockback(state: BodyState, from: Vec3, strength = 6): void {

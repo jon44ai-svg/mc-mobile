@@ -2,41 +2,65 @@ import { itemDef } from '../config/items';
 import { cleanupSlots, type ItemStack, type Slots } from './stacks';
 
 /**
- * Move between slots: empty dest moves/splits, same item merges to
- * the limit, different item swaps only for a whole-stack move.
+ * Move a stack between two slot arrays (player inventory <-> chest,
+ * chest <-> chest, ...), empty destination takes `count` (default whole stack, splitting when
+ * partial); same item merges up to the stack limit with the remainder
+ * staying behind; different item swaps, whole-stack moves only.
+ * Durability rides along on whole-stack moves. Returns true on change.
+ * Moving within one array delegates to the same rules (from === to is
+ * a no-op). Neither array is resized.
  */
-export function moveSlotIn(slots: Slots, from: number, to: number, count?: number): boolean {
-  cleanupSlots(slots);
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from === to) return false;
-  const source = slots[from];
-  if (!source || from < 0 || to < 0 || from >= slots.length || to >= slots.length) return false;
+export function moveStackBetween(
+  fromSlots: (ItemStack | null)[],
+  fromIndex: number,
+  toSlots: (ItemStack | null)[],
+  toIndex: number,
+  count?: number,
+): boolean {
+  if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex)) return false;
+  if (fromSlots === toSlots && fromIndex === toIndex) return false;
+  if (fromIndex < 0 || fromIndex >= fromSlots.length) return false;
+  if (toIndex < 0 || toIndex >= toSlots.length) return false;
+  const source = fromSlots[fromIndex] ?? null;
+  if (!source || !Number.isInteger(source.count) || source.count <= 0) return false;
+  const def = itemDef(source.itemId);
+  if (!def) return false;
   const amount = count ?? source.count;
   if (!Number.isInteger(amount) || amount <= 0 || amount > source.count) return false;
-  const destination = slots[to] ?? null;
-  const definition = itemDef(source.itemId);
-  if (!definition) return false;
-  if (destination === null) {
+  const dest = toSlots[toIndex] ?? null;
+  if (dest !== null && (!Number.isInteger(dest.count) || dest.count <= 0)) return false;
+  // Durability rides only on whole-stack moves to an empty slot or a swap;
+  // splitting/merging a worn stack would duplicate or erase wear.
+  if (source.durability !== undefined && amount !== source.count) return false;
+  if (
+    dest !== null &&
+    dest.itemId === source.itemId &&
+    (source.durability !== undefined || dest.durability !== undefined)
+  )
+    return false;
+
+  if (dest === null) {
     if (amount === source.count) {
-      slots[to] = source;
-      slots[from] = null;
+      toSlots[toIndex] = source;
+      fromSlots[fromIndex] = null;
     } else {
       source.count -= amount;
-      slots[to] = { itemId: source.itemId, count: amount };
+      toSlots[toIndex] = { itemId: source.itemId, count: amount };
     }
     return true;
   }
-  if (destination.itemId === source.itemId) {
-    const space = definition.stack - destination.count;
+  if (dest.itemId === source.itemId) {
+    const space = def.stack - dest.count;
     if (space <= 0) return false;
     const moved = Math.min(space, amount);
-    destination.count += moved;
+    dest.count += moved;
     source.count -= moved;
-    if (source.count <= 0) slots[from] = null;
+    if (source.count <= 0) fromSlots[fromIndex] = null;
     return true;
   }
   if (amount !== source.count) return false;
-  slots[to] = source;
-  slots[from] = destination;
+  toSlots[toIndex] = source;
+  fromSlots[fromIndex] = dest;
   return true;
 }
 
