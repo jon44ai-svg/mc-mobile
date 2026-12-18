@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 
 import { AIR, blockDef } from '../../config/blocks';
-import { TILE_INDEX, tileUvRect } from './mesher-kernel';
 import { createAtlasTexture } from './texture-atlas';
+import { applyTileToCrossGeometries, applyTilesToCubeGeometry } from './viewmodel-uv';
 
 /**
  * Held-block viewmodel: a small atlas-textured cube (or crossed quads
@@ -21,6 +21,7 @@ export interface ViewModelOptions {
 }
 
 const SWING_SECONDS = 0.28;
+const DEFAULT_SIZE = 0.3;
 
 export class ViewModel {
   readonly group: THREE.Group;
@@ -29,6 +30,7 @@ export class ViewModel {
   readonly #material: THREE.MeshBasicNodeMaterial;
   readonly #cube: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicNodeMaterial>;
   readonly #cross: THREE.Group;
+  readonly #crossGeometries: THREE.PlaneGeometry[] = [];
   readonly #basePos: THREE.Vector3;
   readonly #camera: THREE.Camera;
   #blockId: number = AIR;
@@ -39,7 +41,8 @@ export class ViewModel {
   constructor(camera: THREE.Camera, options: ViewModelOptions = {}) {
     this.#ownsAtlas = options.atlas === undefined;
     this.#atlas = options.atlas ?? createAtlasTexture();
-    const size = options.size ?? 0.3;
+    const size =
+      options.size !== undefined && Number.isFinite(options.size) && options.size > 0 ? options.size : DEFAULT_SIZE;
     this.#camera = camera;
     this.#material = new THREE.MeshBasicNodeMaterial({
       map: this.#atlas,
@@ -60,7 +63,9 @@ export class ViewModel {
     // Crossed quads for flower/torch-style blocks.
     this.#cross = new THREE.Group();
     for (const rotY of [Math.PI / 4, -Math.PI / 4]) {
-      const quad = new THREE.Mesh(new THREE.PlaneGeometry(size, size), this.#material);
+      const geometry = new THREE.PlaneGeometry(size, size);
+      this.#crossGeometries.push(geometry);
+      const quad = new THREE.Mesh(geometry, this.#material);
       quad.rotation.y = rotY;
       this.#cross.add(quad);
     }
@@ -92,16 +97,17 @@ export class ViewModel {
     if (def.cross) {
       this.#cube.visible = false;
       this.#cross.visible = true;
-      this.#applyTileToCross(def.tiles.side);
+      applyTileToCrossGeometries(this.#crossGeometries, def.tiles.side);
     } else {
       this.#cross.visible = false;
       this.#cube.visible = true;
-      this.#applyTilesToCube(def.tiles.top, def.tiles.side, def.tiles.bottom);
+      applyTilesToCubeGeometry(this.#cube.geometry, def.tiles.top, def.tiles.side, def.tiles.bottom);
     }
   }
 
   /** Start (or restart) the swing animation. */
   swing(): void {
+    if (this.#disposed) return;
     if (this.#swingT > 0.55) this.#swingT = 0; // no mid-arc snap on rapid clicks
   }
 
@@ -138,10 +144,9 @@ export class ViewModel {
 
     // Portrait: keep the cube on-screen by clamping x to the frustum.
     let baseX = this.#basePos.x;
-    const cam = this.#camera as THREE.PerspectiveCamera;
-    if (typeof cam.fov === 'number' && typeof cam.aspect === 'number' && cam.aspect > 0) {
-      const halfH = Math.tan((cam.fov * Math.PI) / 180 / 2) * Math.abs(this.#basePos.z);
-      baseX = Math.min(baseX, halfH * cam.aspect * 0.72);
+    if (this.#camera instanceof THREE.PerspectiveCamera && this.#camera.aspect > 0) {
+      const halfHeight = Math.tan((this.#camera.fov * Math.PI) / 180 / 2) * Math.abs(this.#basePos.z);
+      baseX = Math.min(baseX, halfHeight * this.#camera.aspect * 0.72);
     }
     this.group.position.set(baseX + bobX, this.#basePos.y + bobY + swingY, this.#basePos.z + swingZ);
     this.group.rotation.set(0.12 + swingRotX, -0.55, 0.05);
@@ -149,6 +154,7 @@ export class ViewModel {
 
   /** Day/night tint, matching WorldRenderer.setDaylight. */
   setDaylight(factor: number): void {
+    if (this.#disposed) return;
     const f = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 1;
     // Held item stays a touch brighter than the world at night.
     const lift = 0.45 + 0.55 * f;
@@ -160,44 +166,8 @@ export class ViewModel {
     this.#disposed = true;
     this.group.removeFromParent();
     this.#cube.geometry.dispose();
-    for (const child of this.#cross.children) {
-      if (child instanceof THREE.Mesh) child.geometry.dispose();
-    }
+    for (const geometry of this.#crossGeometries) geometry.dispose();
     this.#material.dispose();
     if (this.#ownsAtlas) this.#atlas.dispose();
-  }
-
-  /** Remap BoxGeometry UVs: face order +x,-x,+y,-y,+z,-z, 4 verts each. */
-  #applyTilesToCube(top: string, side: string, bottom: string): void {
-    const uv = this.#cube.geometry.getAttribute('uv');
-    const tiles = [side, side, top, bottom, side, side];
-    for (let face = 0; face < 6; face++) {
-      const rect = tileUvRect(TILE_INDEX[tiles[face] ?? ''] ?? 0);
-      for (let i = 0; i < 4; i++) {
-        const v = face * 4 + i;
-        // Canonical BoxGeometry face UVs: (0,1),(1,1),(0,0),(1,0).
-        // Remap from these, not current values, so setBlock is idempotent.
-        const u = i === 1 || i === 3 ? 1 : 0;
-        const w = i === 0 || i === 1 ? 1 : 0;
-        uv.setXY(v, rect.u0 + u * (rect.u1 - rect.u0), rect.v0 + w * (rect.v1 - rect.v0));
-      }
-    }
-    uv.needsUpdate = true;
-  }
-
-  #applyTileToCross(tile: string): void {
-    const rect = tileUvRect(TILE_INDEX[tile] ?? 0);
-    for (const child of this.#cross.children) {
-      if (!(child instanceof THREE.Mesh)) continue;
-      const uv = child.geometry.getAttribute('uv');
-      for (let i = 0; i < uv.count; i++) {
-        // PlaneGeometry UVs start as the unit square; remap from the
-        // canonical corners by position in the attribute.
-        const cornerU = i === 1 || i === 3 ? 1 : 0;
-        const cornerV = i === 0 || i === 1 ? 1 : 0;
-        uv.setXY(i, rect.u0 + cornerU * (rect.u1 - rect.u0), rect.v0 + cornerV * (rect.v1 - rect.v0));
-      }
-      uv.needsUpdate = true;
-    }
   }
 }
