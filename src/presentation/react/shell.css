@@ -1305,18 +1305,6 @@ textarea {
   word-break: break-word;
 }
 
-/* On coarse pointers the dismiss button must not swallow gameplay taps:
-   on short viewports (landscape phones) the toast row overlaps the action
-   cluster, and its dismiss button sat exactly over PLACE — tapping PLACE
-   dismissed the toast and placed nothing (wave-2 integration e2e).
-   Toasts auto-expire; keyboard/AT dismissal still works. Fine pointers
-   keep a clickable dismiss. */
-@media (pointer: coarse) {
-  .toast__dismiss {
-    pointer-events: none;
-  }
-}
-
 .toast__dismiss {
   pointer-events: auto;
   flex: none;
@@ -1328,6 +1316,18 @@ textarea {
   color: var(--shell-text);
   font-size: 18px;
   cursor: pointer;
+}
+
+/* On coarse pointers the dismiss button must not swallow gameplay taps:
+   on short viewports (landscape phones) the toast row overlaps the action
+   cluster, and its dismiss button sat exactly over PLACE — tapping PLACE
+   dismissed the toast and placed nothing (wave-2 integration e2e).
+   Toasts auto-expire; keyboard/AT dismissal still works. Fine pointers
+   keep a clickable dismiss. */
+@media (pointer: coarse) {
+  .toast__dismiss {
+    pointer-events: none;
+  }
 }
 
 /* Landscape phones: shrink the dock so the view stays usable. */
