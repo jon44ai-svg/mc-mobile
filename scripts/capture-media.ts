@@ -1062,11 +1062,12 @@ function clipSpecs(): ClipSpec[] {
         await waitFrames(page, 6);
         for (let i = 0; i < 2; i++) {
           await page.mouse.down();
-          await sleep(700);
+          await sleep(450);
           await page.mouse.up();
           await sleep(500);
           await panYaw(page, 0.35, 4, 140);
         }
+        const afterBreaks = await countBlocks(page);
         // Place planks, brick, glass from the hotbar (Digit keys).
         for (const key of ['Digit4', 'Digit8', 'Digit7', 'Digit4']) {
           await page.keyboard.press(key);
@@ -1086,8 +1087,11 @@ function clipSpecs(): ClipSpec[] {
         await page.keyboard.up('KeyS');
         await panYaw(page, -0.8, 12, 160);
         const after = await countBlocks(page);
-        if (after === before) throw new Error('place/break clip did not change the world');
-        log(`place/break world blocks ${before} -> ${after}`);
+        // Net count can coincidentally return to the start (break 4,
+        // place 4), so assert on the dip and recovery instead.
+        if (afterBreaks >= before || after <= afterBreaks)
+          throw new Error(`place/break clip edits not verified (${before} -> ${afterBreaks} -> ${after})`);
+        log(`place/break world blocks ${before} -> ${afterBreaks} -> ${after}`);
       },
     },
     {
