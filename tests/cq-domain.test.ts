@@ -14,3 +14,25 @@ describe('cq-domain regressions', () => {
     expect(Math.min(...block)).toBe(14);
   });
 });
+
+import { RECIPES } from '../src/config/items';
+import { GRID_RECIPES, gridRecipeInputs, matchGrid } from '../src/domain/grid-crafting';
+
+describe('recipe registries', () => {
+  it('every tap recipe is grid-craftable with identical output/count/inputs', () => {
+    for (const tap of RECIPES) {
+      const grid = GRID_RECIPES.find((r) => r.id === tap.id);
+      expect(grid, tap.id).toBeDefined();
+      expect(grid?.output).toBe(tap.output);
+      expect(grid?.count).toBe(tap.count);
+      expect(grid === undefined ? {} : gridRecipeInputs(grid)).toEqual(tap.inputs);
+    }
+  });
+
+  it('iron axe and shovel match on the grid', () => {
+    const axe = ['iron', 'iron', null, 'iron', 'stick', null, null, 'stick', null];
+    expect(matchGrid(axe)?.output).toBe('iron-axe');
+    const shovel = ['iron', null, null, 'stick', null, null, 'stick', null, null];
+    expect(matchGrid(shovel)?.output).toBe('iron-shovel');
+  });
+});
