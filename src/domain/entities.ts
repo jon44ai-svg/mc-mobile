@@ -407,6 +407,7 @@ export interface MobUpdateContext {
    * Feet Y of the surface at a column (top of the highest solid block),
    * or null when the column has no surface (void / out of world).
    */
+  /** Receives integer voxel-column coordinates (the spawner floors). */
   readonly surfaceY: (x: number, z: number) => number | null;
   /**
    * Block id of the surface block at a column, or null. Required for the
@@ -583,11 +584,16 @@ export class MobSystem {
     for (let attempt = 0; attempt < 8; attempt++) {
       const angle = ctx.rng.range(0, Math.PI * 2);
       const dist = ctx.rng.range(this.#minSpawnDistance, this.#maxSpawnDistance);
-      const x = ctx.playerPos.x + Math.cos(angle) * dist;
-      const z = ctx.playerPos.z + Math.sin(angle) * dist;
-      const y = ctx.surfaceY(x, z);
+      // Floor to the voxel column before any world lookup: surface probes
+      // are integer-column contracts (World.get returns AIR for floats,
+      // which silently vetoed every ambient spawn). Spawn at column centre.
+      const bx = Math.floor(ctx.playerPos.x + Math.cos(angle) * dist);
+      const bz = Math.floor(ctx.playerPos.z + Math.sin(angle) * dist);
+      const x = bx + 0.5;
+      const z = bz + 0.5;
+      const y = ctx.surfaceY(bx, bz);
       if (y === null) continue;
-      if (passiveTurn && ctx.surfaceBlockId && ctx.surfaceBlockId(x, z) !== this.#grassBlockId) continue;
+      if (passiveTurn && ctx.surfaceBlockId && ctx.surfaceBlockId(bx, bz) !== this.#grassBlockId) continue;
       const kind = hostileTurn
         ? (ctx.rng.pick(HOSTILE_SPAWN_TABLE) ?? 'zombie')
         : (ctx.rng.pick(PASSIVE_KINDS) ?? 'pig');
@@ -669,7 +675,7 @@ export class MobSystem {
     if (speed > 0 && mob.state !== 'chase' && mob.body.onGround) {
       const aheadX = mob.pos.x - Math.sin(mob.targetYaw) * 1.3;
       const aheadZ = mob.pos.z - Math.cos(mob.targetYaw) * 1.3;
-      const groundY = ctx.surfaceY(aheadX, aheadZ);
+      const groundY = ctx.surfaceY(Math.floor(aheadX), Math.floor(aheadZ));
       if (groundY === null || groundY < mob.pos.y - 2.5) {
         mob.targetYaw = wrapAngle(mob.targetYaw + Math.PI + ctx.rng.range(-0.6, 0.6));
         if (mob.state === 'wander') mob.timer = Math.max(mob.timer, 1);

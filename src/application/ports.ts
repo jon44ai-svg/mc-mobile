@@ -37,6 +37,48 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   diagnosticsEnabled: true,
 });
 
+const QUALITIES: readonly Settings['quality'][] = ['auto', 'high', 'balanced', 'low'];
+const BACKENDS: readonly Settings['backend'][] = ['auto', 'webgpu', 'webgl'];
+
+function clampSetting(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+function boolSetting(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function oneOfSetting<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
+/**
+ * Validate/clamp an unknown value into a complete Settings object.
+ * Single owner of settings validation: shell persistence, save-snapshot
+ * restore and import all funnel through here (field-by-field degrade to
+ * DEFAULT_SETTINGS, never throw).
+ */
+export function sanitizeSettings(raw: unknown): Settings {
+  const src: Record<string, unknown> = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const d = DEFAULT_SETTINGS;
+  return {
+    sensitivity: clampSetting(src['sensitivity'], 0.2, 3, d.sensitivity),
+    fov: clampSetting(src['fov'], 50, 110, d.fov),
+    invertY: boolSetting(src['invertY'], d.invertY),
+    quality: oneOfSetting(src['quality'], QUALITIES, d.quality),
+    buttonScale: clampSetting(src['buttonScale'], 0.7, 1.5, d.buttonScale),
+    buttonOpacity: clampSetting(src['buttonOpacity'], 0.3, 1, d.buttonOpacity),
+    leftHanded: boolSetting(src['leftHanded'], d.leftHanded),
+    sfxVolume: clampSetting(src['sfxVolume'], 0, 1, d.sfxVolume),
+    musicVolume: clampSetting(src['musicVolume'], 0, 1, d.musicVolume),
+    muted: boolSetting(src['muted'], d.muted),
+    reducedMotion: boolSetting(src['reducedMotion'], d.reducedMotion),
+    showFps: boolSetting(src['showFps'], d.showFps),
+    backend: oneOfSetting(src['backend'], BACKENDS, d.backend),
+    diagnosticsEnabled: boolSetting(src['diagnosticsEnabled'], d.diagnosticsEnabled),
+  };
+}
+
 export type WorldPreset = 'normal' | 'flat' | 'island' | 'mountains';
 
 export interface WorldMeta {
@@ -72,8 +114,19 @@ export interface HudState {
   readonly objectives: readonly { readonly id: string; readonly text: string; readonly done: boolean }[];
 }
 
+/** A stored save could not be loaded and was quarantined, not overwritten. */
+export interface SaveRecoveryInfo {
+  readonly worldId: string;
+  readonly reason: string;
+  readonly detail: string;
+}
+
 export interface GameCallbacks {
   onEvent(event: GameEvent): void;
+  /** Settings restored from the loaded save snapshot (shell should adopt). */
+  onSettingsRestored?(settings: Settings): void;
+  /** Save was corrupt/incompatible: quarantined, saving blocked until choice. */
+  onSaveRecovery?(info: SaveRecoveryInfo): void;
   onHud(state: HudState): void;
   onPauseRequest(): void;
   onReady(backend: string): void;

@@ -100,3 +100,14 @@ requirement changes, append a new entry that supersedes the old one.
   Alt+Enter shortcut (F is fly, F11 is the browser's), graceful
   Add-to-Home-Screen hint where the API is unsupported (iPhone
   Safari). See `docs/DECISIONS.md` 2026-12-18T01:33+02:00.
+- `2026-12-18T01:23+02:00` — Wave-2 residuals group A (M8 follow-ups):
+  fix ambient mob-spawn float-coordinate defect with real-World
+  regression test; corrupt/incompatible/newer-version/size-mismatched
+  saves are quarantined with a user-visible recovery path (export /
+  delete / fresh only on choice), never conflated with absent or
+  overwritten; one canonical export format (`VOXEL1.`) with import
+  accepting both legacy formats, round-trip + corrupt-rejection + size
+  caps tested; guarantee minimum diamond availability across seeds/sizes
+  and fix flat-preset survival soft-lock; restore settings from the save
+  snapshot and widen save checksum coverage. Verify `bun run check`,
+  logical commits per item, no push.

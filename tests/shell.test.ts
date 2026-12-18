@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_SETTINGS } from '../src/application/ports';
 import { RECIPES } from '../src/config/items';
-import { encodeSave, snapshotFromWorld } from '../src/domain/save';
+import { decodeSave, encodeSave, snapshotFromWorld } from '../src/domain/save';
 import { World } from '../src/domain/world';
 import { canCraftRecipe, compassLabel, countInInventory, recipeStatus } from '../src/presentation/react/crafting';
 import { createShellDeps } from '../src/presentation/react/deps';
@@ -249,10 +249,15 @@ describe('worlds repository + export/import', () => {
     expect(repo2.listWorlds().map((w) => w.id)).toEqual(['w3']);
 
     const code = await repo2.exportWorld(meta);
+    expect(code.startsWith('VOXEL1.')).toBe(true); // canonical format
     const imported = await repo2.importWorld(code, 20);
     expect(imported?.id).not.toBe('w3');
     expect(imported?.name).toContain('imported');
-    expect(await worldStore.load(imported?.id ?? '')).toBe(saveData);
+    // Stored snapshot is re-encoded under the final meta (ids agree).
+    const stored = decodeSave((await worldStore.load(imported?.id ?? '')) ?? '');
+    expect(stored?.meta.id).toBe(imported?.id);
+    expect(stored?.meta.name).toContain('imported');
+    expect(stored?.dataRle).toBe(decodeSave(saveData)?.dataRle);
     // Corrupt save payload inside an otherwise valid export is rejected.
     expect(await repo2.importWorld(encodeWorldExport(meta, 'blocks!'))).toBeNull();
 

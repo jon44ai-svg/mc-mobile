@@ -6,6 +6,7 @@ import type { GameCallbacks, GamePort, WorldMeta } from '../../application/ports
 import { RECIPES, itemDef } from '../../config/items';
 import type { GameEvent } from '../../domain/contracts';
 import { downloadLogExport } from '../../infrastructure/logging/browser';
+import { updateSettings } from '../settings-store';
 import { compassLabel, formatCoords, recipeStatus } from './crafting';
 import { useShell } from './deps';
 import { FullscreenButton } from './fullscreen-button';
@@ -189,6 +190,18 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       onHud(state): void {
         setHud(deps.hud, state);
         if (state.dead) setPhase(deps.session, 'dead', meta.id);
+      },
+      onSettingsRestored(restored): void {
+        updateSettings(deps.settings, restored);
+      },
+      onSaveRecovery(info): void {
+        pushToast(
+          deps.toasts,
+          `This world's save could not be loaded (${info.reason}). It was quarantined, not overwritten — ` +
+            'export, delete or start fresh from the Worlds screen. Saving is paused until you choose.',
+          'error',
+          12_000,
+        );
       },
       onPauseRequest(): void {
         if (overlayRef.current === 'none') {

@@ -12,7 +12,7 @@ import { ObjectiveTracker } from '../domain/objectives';
 import { Player } from '../domain/player';
 import { raycastVoxel, type RaycastHit } from '../domain/raycast';
 import { Rng } from '../domain/rng';
-import { applySaveToWorld, decodeSave, encodeSave, snapshotFromWorld } from '../domain/save';
+import { applySaveToWorld, classifySave, encodeSave, quarantineSave, snapshotFromWorld } from '../domain/save';
 import { TerrainGenerator } from '../domain/terrain/terrain-generator';
 import { Vitals } from '../domain/vitals';
 import { World } from '../domain/world';
@@ -133,6 +133,8 @@ export class Game implements GamePort {
   #stepDistance = 0;
   #underwaterSeconds = 0;
   #spawn = { x: 24.5, y: 24, z: 24.5, yaw: 0.7 };
+  /** True when a present save was unloadable: never overwrite it. */
+  #saveBlocked = false;
   #disposers: (() => void)[] = [];
   #hud: HudState;
 
@@ -181,10 +183,26 @@ export class Game implements GamePort {
     try {
       const text = await store.load(meta.id);
       if (this.#disposed) return;
-      const snapshot = text ? decodeSave(text) : null;
-      if (text && !snapshot) {
+      const classification = classifySave(text, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
+      if (classification.status === 'invalid') {
+        // Present but unloadable (corrupt / newer version / size or id
+        // mismatch): quarantine a copy, block all saving, and surface the
+        // recovery choice. The generated world below is in-memory only
+        // until the user exports/deletes/starts fresh on the Worlds screen.
+        this.#saveBlocked = true;
+        if (text !== null) {
+          try {
+            await quarantineSave(store, meta.id, text);
+          } catch {
+            /* quarantine is best-effort; blocking saves still protects the original */
+          }
+        }
+        callbacks.onSaveRecovery?.({ worldId: meta.id, reason: classification.reason, detail: classification.detail });
+      }
+      const snapshot = classification.status === 'ok' ? classification.snapshot : null;
+      if (classification.status === 'invalid') {
         loadOutcome = 'failure';
-        loadDetail = 'save present but undecodable (corrupt or incompatible)';
+        loadDetail = classification.detail;
       }
       if (snapshot && applySaveToWorld(world, snapshot)) {
         loaded = true;
@@ -201,6 +219,13 @@ export class Game implements GamePort {
         this.#vitals = new Vitals(snapshot.health, snapshot.hunger);
         this.#clock.setTime(snapshot.timeOfDay);
         if (snapshot.objectives !== undefined) this.#objectives.restore(snapshot.objectives);
+        // Restore settings captured with the save (already sanitized by the
+        // codec) before renderer/audio are built from them, and let the
+        // shell adopt them so its settings UI/store agree with the game.
+        if (snapshot.settings) {
+          this.#settings = snapshot.settings;
+          callbacks.onSettingsRestored?.(snapshot.settings);
+        }
         if (player.embedded && !player.depenetrate()) this.#respawn(false);
         loadOutcome = 'success';
       } else if (snapshot) {
@@ -208,9 +233,19 @@ export class Game implements GamePort {
         loadDetail = 'save decoded but could not be applied';
       }
     } catch (err) {
-      loaded = false; // corrupt/unavailable save: fresh generated world
       loadOutcome = 'failure';
       loadDetail = err instanceof Error ? err.message : String(err);
+      // Storage unavailable is not "absent": a save may exist that we simply
+      // could not read, so block overwriting it this session too.
+      if (!this.#saveBlocked) {
+        this.#saveBlocked = true;
+        callbacks.onSaveRecovery?.({
+          worldId: meta.id,
+          reason: 'unavailable',
+          detail: 'save storage could not be read',
+        });
+      }
+      loaded = false;
     }
     this.#log({ kind: 'load', outcome: loadOutcome, ...(loadDetail === undefined ? {} : { detail: loadDetail }) });
     this.#log({
@@ -354,7 +389,7 @@ export class Game implements GamePort {
     this.#emitHud(true);
     this.#last = performance.now();
     renderer.setAnimationLoop((t) => this.#loop(t));
-    if (!loaded) void this.saveNow();
+    if (!loaded && !this.#saveBlocked) void this.saveNow();
   }
 
   pause(): void {
@@ -522,6 +557,7 @@ export class Game implements GamePort {
   }
 
   async #saveOnce(): Promise<void> {
+    if (this.#saveBlocked) return; // quarantined save: user choice required first
     const world = this.#world;
     const player = this.#player;
     if (!world || !player || !this.#started) return;
@@ -937,12 +973,9 @@ export class Game implements GamePort {
   }
 
   #surfaceY(x: number, z: number): number | null {
-    const world = this.#world;
-    if (!world || x < 0 || x >= world.sx || z < 0 || z >= world.sz) return null;
-    for (let y = world.sy - 1; y >= 0; y--) {
-      if (isSolidBlock(world.get(x, y, z))) return y + 1;
-    }
-    return null;
+    // World.surfaceY floors float world coords to the voxel column;
+    // feeding floats to world.get() directly always reads AIR.
+    return this.#world?.surfaceY(x, z) ?? null;
   }
 
   #loop(t: number): void {
@@ -1035,10 +1068,7 @@ export class Game implements GamePort {
         const events = this.#mobs.update(dt, {
           isSolid: (x, y, z) => this.#isSolid(x, y, z),
           surfaceY: (x, z) => this.#surfaceY(x, z),
-          surfaceBlockId: (x, z) => {
-            const y = this.#surfaceY(x, z);
-            return y === null ? null : (this.#world?.get(x, y - 1, z) ?? null);
-          },
+          surfaceBlockId: (x, z) => this.#world?.surfaceBlockId(x, z) ?? null,
           playerPos: player.pos,
           isNight: this.#clock.isNight,
           rng: this.#mobRng,

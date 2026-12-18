@@ -653,3 +653,47 @@ Status (decided/open), Who (Jo/Jewel).
   enlarges the window and exit doesn't shrink it — spec restores the
   project viewport.
 - **Who:** Jo (requirement), Jewel (implementation, wave-2 agent).
+## 2026-12-18T01:33+02:00 — Wave-2 residuals group A (domain/save/world)
+
+- **Ambient mob spawn:** root cause was float spawn candidates fed into
+  integer-only `World.get` via surface probes, so every candidate looked
+  like void. Fix at both layers: `MobSystem` floors candidates to voxel
+  columns (spawn at column centre, cliff lookups floored too) and
+  `World.surfaceY/surfaceBlockId` accept float world coordinates.
+  Regression tests run against a real `World` with integer-only probes.
+- **Save quarantine over silent overwrite:** `classifySave` distinguishes
+  absent (generate fresh) from invalid with reason (corrupt,
+  newer-version, size-mismatch, id-mismatch, too-large; 1M-char cap).
+  Invalid saves are copied to `<worldId>:quarantine`, the original is
+  untouched, the game blocks all saving for the session (storage-
+  unavailable also blocks — it is not "absent"), and the Worlds screen
+  offers export-quarantined / start-fresh (confirmed, quarantine kept) /
+  delete-quarantined-copy. A fresh world happens only on explicit choice.
+- **One export format:** canonical export is the domain `VOXEL1.` code
+  for every world (never-played = edits-only snapshot). Import accepts
+  `VOXEL1.`, the legacy shell JSON wrapper, and raw stored-save JSON;
+  corrupt/oversized/size-mismatched imports reject whole, with no silent
+  size coercion. Collision imports re-encode the snapshot under the
+  final meta. Exporting a corrupt save quarantines + errors instead of
+  exporting an empty world.
+- **Diamond floor + flat progression (GEN_VERSION 2):** deterministic
+  top-up guarantees `minimumDiamondOre = max(6, ceil(area/384))` diamond
+  ore (stone-only, y<=6 band, fallback scan) for every preset/size;
+  worlds above the floor are untouched. Rationale: ~25% of 48x48 worlds
+  rolled zero diamond, making the tier unreachable by luck. Flat preset
+  gains underground ores, the diamond floor, a deterministic starter
+  grove (log/leaves->apples) and sparse flowers — flat survival was a
+  soft-lock with no wood/food/ores. Surface plot stays flat, spawn clear.
+  Full-RLE saves are unaffected by the generator change; only
+  edits-only baselines regenerate differently.
+- **Settings restore + checksum:** snapshot settings are sanitized by the
+  single `sanitizeSettings` validator (now in `application/ports`, shell
+  store re-exports it), restored by the game before renderer/audio
+  creation, and adopted by the shell via `onSettingsRestored`. Dilemma:
+  this makes per-world settings override global settings on load — that
+  is the recorded intent of capturing settings in the snapshot; revisit
+  if Jo wants global settings to win. Checksum now covers
+  settings/objectives/savedAt; legacy checksums still verify and upgrade
+  on re-encode so existing saves keep loading.
+- **Who:** Jewel (wave-2 residuals group A agent), branch
+  `feat/w2-residuals-a`, no push.
