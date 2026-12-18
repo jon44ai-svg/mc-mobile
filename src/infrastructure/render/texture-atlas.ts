@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu';
 
 import { tilePixelsToIconDataUrl } from './atlas-icon-dom';
-import { ATLAS_COLS, ATLAS_ROWS, TILE_INDEX, TILE_NAMES, TILE_PX, tileUvRect } from './mesher-tiles';
+import { ATLAS_COLS, ATLAS_ROWS, ATLAS_TEXTURE_HEIGHT, ATLAS_TEXTURE_WIDTH, TILE_PX } from './atlas-layout';
+import { buildPaddedAtlasPixels } from './atlas-padding';
+import { TILE_INDEX, TILE_NAMES, tileUvRect } from './mesher-tiles';
 import type { TileUvRect } from './mesher-tiles';
 import { TILE_PAINTERS } from './tile-painters';
 
@@ -64,18 +66,30 @@ function atlasPixels(): AtlasPixels {
   return cachedPixels;
 }
 
-/** Three.js atlas texture: nearest-filtered (crisp pixels, no bleed), sRGB. */
+/** Anisotropy for grazing-angle ground; three clamps to device caps. */
+const ATLAS_ANISOTROPY = 8;
+
+/**
+ * Three.js atlas texture: nearest magnification (crisp pixels up
+ * close), trilinear mipmapped minification over the gutter-padded
+ * atlas. Minifying with plain NearestFilter and no mipmaps made
+ * distant/grazing tiles sparkle and flicker under any camera motion
+ * (each screen pixel point-samples one texel of a noisy 16px tile).
+ */
 export function createAtlasTexture(): THREE.DataTexture {
-  const { data, width, height } = atlasPixels();
+  const padded = buildPaddedAtlasPixels(atlasPixels().data);
+  const width = ATLAS_TEXTURE_WIDTH;
+  const height = ATLAS_TEXTURE_HEIGHT;
   const flipped = new Uint8Array(width * height * 4);
   const rowBytes = width * 4;
   for (let row = 0; row < height; row++) {
-    flipped.set(data.subarray(row * rowBytes, (row + 1) * rowBytes), (height - 1 - row) * rowBytes);
+    flipped.set(padded.subarray(row * rowBytes, (row + 1) * rowBytes), (height - 1 - row) * rowBytes);
   }
   const texture = new THREE.DataTexture(flipped, width, height, THREE.RGBAFormat);
   texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = ATLAS_ANISOTROPY;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
