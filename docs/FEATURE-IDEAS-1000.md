@@ -132,7 +132,7 @@
 97. Nautilus shell — conduit crafting ingredient
 98. Echo shard — recovery compass ingredient
 99. Recovery compass — points to last death location
-100. Brush tool — archaeology excavation of suspicious blocks
+100.  Brush tool — archaeology excavation of suspicious blocks
 
 ## Mobs & Entities (101-150)
 
