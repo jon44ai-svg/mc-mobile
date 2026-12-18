@@ -15,6 +15,9 @@ export interface MesherJob {
   readonly key: string;
   readonly version: number;
   readonly data: Uint8Array;
+  /** Whole-world light levels; optional for protocol compatibility. */
+  readonly blockLight?: Uint8Array | undefined;
+  readonly skyLight?: Uint8Array | undefined;
   readonly sx: number;
   readonly sy: number;
   readonly sz: number;
@@ -74,6 +77,8 @@ scope.addEventListener('message', (event) => {
       sizeY: job.sizeY,
       sizeZ: job.sizeZ,
       table,
+      blockLight: job.blockLight,
+      skyLight: job.skyLight,
     });
     const result: MesherResult = {
       jobId: job.jobId,
