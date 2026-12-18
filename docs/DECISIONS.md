@@ -1193,6 +1193,7 @@ Status (decided/open), Who (Jo/Jewel).
   meshing — native streaming needs budgeted/worklet/native mesher.
 
 ## 2026-12-19 01:29 IST — land v0.3.1, world size, test APKs
+
 - **Decision (Jo):** land v0.3.1 via PR, merge only on fully
   green CI + React Doctor; then world-size wave (1024x96x1024
   extent, render distance decoupled, default 128) before Batch 2;
