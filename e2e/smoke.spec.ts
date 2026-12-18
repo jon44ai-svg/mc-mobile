@@ -158,3 +158,47 @@ test('missing hashed asset returns 404, not the SPA shell', async ({ request }) 
   const res = await request.get('/assets/__definitely-missing__.js');
   expect(res.status()).toBe(404);
 });
+
+test('fullscreen toggle exists on title/HUD/pause and clicking never crashes', async ({ page }, testInfo) => {
+  test.setTimeout(90_000); // fullscreen dance + world generation on SwiftShader
+  const viewport = page.viewportSize();
+  const { errors } = await gotoTitle(page, queryFor(testInfo));
+  const titleToggle = page.getByTestId('fullscreen-toggle');
+  await expect(titleToggle).toBeVisible();
+  await expect(titleToggle).toHaveAttribute('aria-pressed', /true|false/);
+  // Headless fullscreen may enter or reject; either is handled gracefully
+  // (rejection shows a toast, never an unhandled rejection/pageerror).
+  await titleToggle.click();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('heading', { name: 'Voxel Sandbox' })).toBeVisible();
+  // Alt+Enter shortcut path likewise must not crash.
+  await page.keyboard.press('Alt+Enter');
+  await page.waitForTimeout(300);
+  await expect(titleToggle).toBeVisible();
+  // Headless fullscreen resizes the window and exit does not shrink it
+  // back, leaving a huge SwiftShader canvas; restore the project size.
+  await page.evaluate(async () => {
+    try {
+      await document.exitFullscreen();
+    } catch {
+      /* not fullscreen: fine */
+    }
+  });
+  if (viewport) await page.setViewportSize(viewport);
+
+  await createAndEnterWorld(page);
+  const hudToggle = page.locator('.hud').getByTestId('fullscreen-toggle');
+  await expect(hudToggle).toBeVisible();
+  // force: Playwright's scroll-into-view hangs after a headless
+  // fullscreen enter/exit cycle (fixed-position shell, resized window);
+  // the title click above already proved the real-click path.
+  await hudToggle.click({ force: true });
+  await page.waitForTimeout(300);
+  await expect(page.locator('.hotbar')).toBeVisible();
+  await expect(page.locator('#fatal')).toBeHidden();
+
+  await page.getByRole('button', { name: 'Pause game' }).click({ force: true });
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+  await expect(page.locator('.overlay').getByTestId('fullscreen-toggle')).toBeVisible();
+  expect(errors).toEqual([]);
+});

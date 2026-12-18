@@ -613,3 +613,43 @@ Status (decided/open), Who (Jo/Jewel).
   (export before reloading). Persisting a capped tail behind the same
   `DiagnosticLogPort` is the seam if crash reports become a need.
 - **Who:** Jo (requirement), Jewel wave-2 `feat/w2-logging`.
+## 2026-12-18T01:33+02:00 — Fullscreen toggle (wave 2)
+
+- **Requirement:** Jo: "Also add full screen".
+- **Decision:** Fullscreen API on the document element (whole shell:
+  canvas + HUD + overlays), via an injectable `FullscreenController`
+  (`src/presentation/fullscreen.ts`, webkit spellings included) and one
+  shared `FullscreenButton` placed in the HUD top bar (⛶), pause menu,
+  title menu, and Settings → Display. State syncs from
+  `fullscreenchange`, so Esc/swipe exits relabel every button.
+- **Shortcut:** Alt+Enter (installed once in `main.tsx`, ignored while
+  typing). Plain F is already toggle-fly; F11 is browser-owned and
+  does not set `document.fullscreenElement`, so intercepting it would
+  desync state — F11 still works as browser fullscreen, resize handles
+  it, button label just stays "Enter".
+- **Failure is a value:** `toggle()` never throws/rejects; unsupported
+  and rejected (headless, no activation, iframe policy) return a
+  result the UI explains with a toast. iPhone Safari has no element
+  Fullscreen API: the button stays enabled and explains Share → Add
+  to Home Screen (PWA manifest already ships); if already running
+  standalone it says so. No dead disabled button / unreachable tooltip.
+- **Pointer lock / pause:** fullscreen code never touches pause or
+  pointer-lock state. Esc exiting fullscreen may also drop pointer
+  lock; the existing lock-exit → pause path owns that, and Resume
+  re-locks on click. Exiting via the pause-menu button keeps the
+  pause overlay up. HUD button is for touch/unlocked use (cursor is
+  hidden while pointer-locked).
+- **Resize/orientation:** no new code — enter/exit fires `resize`,
+  which game.ts already binds (with `orientationchange`) to renderer
+  size/DPR/camera aspect.
+- **Wake lock:** deferred. Fullscreen ≠ playing (pause menu can sit
+  fullscreen), so tying wake lock to fullscreen is the wrong seam;
+  revisit tied to playing state if Jo wants it.
+- **Tests:** 11 unit tests (mocked document: support detection,
+  enter/exit, rejection + sync-throw, webkit, browser-driven exit
+  sync, shortcut predicate/installer); e2e spec asserting the button
+  on title/HUD/pause and click + Alt+Enter never crash, green on
+  desktop/mobile/mobile-landscape. Headless quirk: fullscreen
+  enlarges the window and exit doesn't shrink it — spec restores the
+  project viewport.
+- **Who:** Jo (requirement), Jewel (implementation, wave-2 agent).

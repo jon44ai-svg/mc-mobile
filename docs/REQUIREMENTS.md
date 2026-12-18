@@ -95,3 +95,8 @@ requirement changes, append a new entry that supersedes the old one.
   `bun run logs:analyze`. Consent default + rationale in
   `docs/DECISIONS.md`; how-to in `docs/LOGGING.md`. Branch
   `feat/w2-logging`.
+- `2026-12-18T01:33+02:00` — Fullscreen toggle: Jo: "Also add full
+  screen". Button in HUD + pause + title + Settings → Display,
+  Alt+Enter shortcut (F is fly, F11 is the browser's), graceful
+  Add-to-Home-Screen hint where the API is unsupported (iPhone
+  Safari). See `docs/DECISIONS.md` 2026-12-18T01:33+02:00.

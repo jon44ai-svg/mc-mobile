@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 
 import { installGlobalErrorLogging, sessionStartEvent } from './infrastructure/logging/browser';
 import { createWorldStore } from './infrastructure/storage/world-store';
+import { installFullscreenShortcut, sharedFullscreen } from './presentation/fullscreen';
 import { createShellDeps, type ShellDeps } from './presentation/react/deps';
 import { createShellRouter } from './presentation/react/router';
 import { pushToast } from './presentation/react/stores';
@@ -75,6 +76,9 @@ mountShell(
     worldStore,
   }),
 );
+
+// Alt+Enter fullscreen toggle, live on title/settings/game alike.
+installFullscreenShortcut(sharedFullscreen());
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

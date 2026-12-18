@@ -7,6 +7,7 @@ import type { GameMode } from '../../domain/contracts';
 import { resetSettings, updateSettings } from '../settings-store';
 import { useShell } from './deps';
 import { LogPanel } from './LogPanel';
+import { FullscreenButton } from './fullscreen-button';
 import { mostRecentWorld, pushToast, removeWorldFromSession, setWorlds, upsertWorld } from './stores';
 import { ScreenShell } from './ui';
 import { WORLD_PRESETS, WORLD_SIZES, createWorldMeta } from './worlds';
@@ -56,6 +57,7 @@ export function TitleScreen(): ReactNode {
           <a className="btn btn--large" href="#/help">
             Help
           </a>
+          <FullscreenButton onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)} />
         </nav>
         <p className="title-footnote">Creative by default · Survival is opt-in per world</p>
       </div>
@@ -384,6 +386,13 @@ export function SettingsPanel(): ReactNode {
         />
       </section>
 
+      <section className="panel" aria-labelledby="settings-display">
+        <h2 id="settings-display">Display</h2>
+        <div className="button-row">
+          <FullscreenButton showHint onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)} />
+        </div>
+      </section>
+
       <section className="panel" aria-labelledby="settings-graphics">
         <h2 id="settings-graphics">Graphics</h2>
         <RangeField
@@ -511,6 +520,9 @@ export function HelpPanel(): ReactNode {
           <li>
             <strong>Hotbar</strong> — tap a slot to select; open the bag to reassign slots and craft
           </li>
+          <li>
+            <strong>⛶ button</strong> (top right) — fullscreen on/off
+          </li>
         </ul>
       </section>
       <section className="panel" aria-labelledby="help-desktop">
@@ -528,6 +540,9 @@ export function HelpPanel(): ReactNode {
           <li>
             <strong>1–9</strong> select hotbar slot · <strong>E</strong> inventory &amp; crafting · <strong>F</strong>{' '}
             toggle fly (creative)
+          </li>
+          <li>
+            <strong>Alt+Enter</strong> — toggle fullscreen · <strong>Esc</strong> exits fullscreen / pauses
           </li>
         </ul>
       </section>
