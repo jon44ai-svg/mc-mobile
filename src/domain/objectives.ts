@@ -1,7 +1,10 @@
-/**
- * Objective quest chain: counter-driven progress from the GameEvent stream
- * plus addProgress() for event-less actions. Counters accumulate in
- * parallel; current() surfaces the first incomplete objective for the HUD.
- */
-export * from './objectives/defs';
-export * from './objectives/tracker';
+/** Objective quest chain: counters from GameEvents plus addProgress for event-less actions. */
+export {
+  type ObjectiveDef,
+  type ObjectiveMetric,
+  OBJECTIVES,
+  type ObjectiveSave,
+  type ObjectiveTrackerOptions,
+  type ObjectiveView,
+} from './objectives/defs';
+export { ObjectiveTracker } from './objectives/tracker';

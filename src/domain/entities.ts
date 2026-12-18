@@ -1,15 +1,37 @@
-/**
- * Mobs & entities: pure domain. Species are data (defs), AI is an explicit
- * FSM (fsm) driven by events, physics is pure functions over a body state
- * record (body), and MobSystem owns spawning/despawning/damage intake.
- */
-export * from './entities/body';
-export * from './entities/body-step';
-export * from './entities/entity-body';
-export * from './entities/config';
-export * from './entities/context';
-export * from './entities/defs';
-export * from './entities/fsm';
-export * from './entities/mob';
-export * from './entities/policy';
-export * from './entities/system';
+/** Mobs & entities: species data (defs), explicit FSM (fsm), pure AABB body (body), MobSystem spawning/damage. */
+export {
+  aabbCollides,
+  aabbOverlapsBlock,
+  type BodyState,
+  type BodyStepResult,
+  createBodyState,
+  type EntityBodyConfig,
+} from './entities/body';
+export { stepBody } from './entities/body-step';
+export { type HurtResult, type MobInit, type MobSystemConfig } from './entities/config';
+export { type MobUpdateContext } from './entities/context';
+export {
+  HOSTILE_KINDS,
+  isHostileKind,
+  MOB_DEFS,
+  type MobDef,
+  type MobDrop,
+  type MobKind,
+  type MobState,
+  PASSIVE_KINDS,
+  type Temperament,
+  yawToward,
+} from './entities/defs';
+export { EntityBody } from './entities/entity-body';
+export {
+  advanceMobFsmTimer,
+  initialMobFsm,
+  LOST_TARGET_SECONDS,
+  type MobFsmEvent,
+  type MobFsmState,
+  mobFsmTimerExpired,
+  transitionMobFsm,
+} from './entities/fsm';
+export { Mob } from './entities/mob';
+export { CREATIVE_SPAWN_POLICY, type MobSpawnPolicy, SURVIVAL_SPAWN_POLICY } from './entities/policy';
+export { MobSystem } from './entities/system';

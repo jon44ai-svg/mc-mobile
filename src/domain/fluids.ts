@@ -1,10 +1,18 @@
-/**
- * Flowing water/lava + buckets: cellular sim over block source/sink ports
- * plus the block-entity sidecar. Level 0-7 spread strength; sources are 7,
- * and a fluid block with no sidecar entry is an implicit (static) source.
- * Down-first flow, infinite-water promotion, water+lava -> cobblestone.
- * Scheduling is budgeted wavefront ticks; see fluids/sim.ts.
- */
-export * from './fluids/cells';
-export * from './fluids/sim';
-export * from './fluids/state';
+/** Flowing water/lava + buckets: level 0-7, sources 7, no sidecar entry = implicit static source. */
+export {
+  DEFAULT_FLUID_BUDGET,
+  emptyBucket,
+  fillBucket,
+  FLUID_SOURCE_LEVEL,
+  FLUID_SPREAD_DECREMENT,
+  FLUID_TICK_SECONDS,
+  fluidAt,
+  type FluidCell,
+  type FluidKind,
+  fluidKindOfBlock,
+  type FluidTickResult,
+  type FluidWorld,
+  LAVA_TICK_DIVISOR,
+} from './fluids/cells';
+export { FluidSim } from './fluids/sim';
+export { type FluidSimState } from './fluids/state';

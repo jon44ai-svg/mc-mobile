@@ -1,3 +1,19 @@
+/** Health/hunger rules with injected SurvivalPolicy (no mode checks). */
+export {
+  createVitalsState,
+  CREATIVE_POLICY,
+  damageVitals,
+  eatVitals,
+  fallDamageForImpact,
+  healVitals,
+  MAX_HEALTH,
+  MAX_HUNGER,
+  SURVIVAL_POLICY,
+  type SurvivalPolicy,
+  tickVitals,
+  vitalsDead,
+  type VitalsState,
+} from './vitals/rules';
 import {
   MAX_HEALTH,
   MAX_HUNGER,
@@ -12,8 +28,6 @@ import {
   type SurvivalPolicy,
   type VitalsState,
 } from './vitals/rules';
-
-export * from './vitals/rules';
 
 export class Vitals {
   readonly #state: VitalsState;
