@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../../config/config';
 import type { DiagnosticLogPort, LogEventInput } from '../../domain/logging';
 import { encodeLogCode } from './codec';
 import type { EventLog } from './event-log';
@@ -8,8 +9,8 @@ import type { EventLog } from './event-log';
  * both exports are direct responses to a user click.
  */
 
-/** Keep in sync with package.json "version". */
-export const APP_VERSION = '0.2.0';
+/** Re-exported for existing importers; defined in config from package.json. */
+export { APP_VERSION };
 
 export interface DeviceSummary {
   readonly os: string;

@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../../config/config';
 import type { LogExport } from '../../domain/logging';
 import { EventLog } from './event-log';
 
@@ -7,7 +8,7 @@ import { EventLog } from './event-log';
  * want to catch: place attempts that never trigger (no-target), plus a
  * repeated runtime error. Deterministic clock → stable fixture.
  */
-export function buildSampleLogExport(appVersion = '0.2.0'): LogExport {
+export function buildSampleLogExport(appVersion = APP_VERSION): LogExport {
   let now = Date.parse('2026-12-18T01:30:00+02:00');
   const log = new EventLog({ now: () => now, sessionId: 'sample01' });
   const at = (seconds: number): void => {

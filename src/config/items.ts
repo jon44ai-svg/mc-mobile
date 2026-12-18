@@ -1,4 +1,5 @@
 import { BLOCKS, type ToolKind } from './blocks';
+import { DEFAULT_STACK_SIZE } from './config';
 
 /**
  * Item registry: blocks-as-items plus non-block items (tools, food, materials).
@@ -30,14 +31,14 @@ export interface ItemDef {
 }
 
 function item(partial: Partial<ItemDef> & Pick<ItemDef, 'id' | 'name' | 'ui'>): ItemDef {
-  const def = {
+  const def: Omit<ItemDef, 'category'> & Pick<ItemDef, 'id' | 'name' | 'ui'> = {
     blockId: null,
-    tool: 'none' as ToolKind,
+    tool: 'none',
     tier: 0,
     speed: 1,
     durability: Infinity,
     food: 0,
-    stack: 64,
+    stack: DEFAULT_STACK_SIZE,
     armorSlot: null,
     armorPoints: 0,
     damage: 1,
