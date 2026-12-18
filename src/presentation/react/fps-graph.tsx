@@ -33,7 +33,7 @@ const containerStyle: CSSProperties = {
   pointerEvents: 'none',
 };
 
-const statsStyle: CSSProperties = { whiteSpace: 'nowrap' };
+const statsStyle: CSSProperties = { whiteSpace: 'normal', overflowWrap: 'break-word' };
 
 export function FpsGraph(): ReactNode {
   const deps = useShell();

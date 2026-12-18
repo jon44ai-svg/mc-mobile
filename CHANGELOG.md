@@ -6,6 +6,26 @@ Media for each release is actual gameplay footage (see
 `release-assets/<version>/manifest.json` for provenance; capture forces the
 WebGL2 backend via `?webgl`, disclosed there).
 
+## [0.3.1] — 2026-12-19 (screenshot/video bug wave)
+
+### Fixed
+
+- Chunk holes/floating slices/black masses while moving: window
+  recentre loop starved sync meshing; border light changes now
+  dirty neighbouring chunks; embedded player is rescued upward.
+- Target label no longer reports the eye's own block; toasts stack
+  below the objective; zero-count hotbar slots clear; hotbar
+  labels legible (no ellipsis truncation).
+- Single-file build script updated for the mesher-pool move.
+
+### Added
+
+- "Copy logs to clipboard" (exact export payload, fallback for
+  file:// and WebViews), realtime FPS + FPS-over-time graph
+  settings, and an "Export metrics" button (copy + download:
+  fps/frame times, memory, GPU identity, CPU cores/long tasks,
+  chunk/mesh/entity stats; unavailable fields marked honestly).
+
 ## [0.3.0] — 2026-12-18 (Batch 1: top-20)
 
 Jo's Batch 1 press (feature-prioritization board) implemented all 20

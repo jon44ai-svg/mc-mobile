@@ -42,7 +42,7 @@ function stripWorkerSpawn(): Plugin {
     name: 'voxel-single-file-strip-worker',
     enforce: 'pre',
     transform(code, id) {
-      if (!id.endsWith('world-renderer.ts')) return null;
+      if (!id.endsWith('mesher-pool.ts')) return null;
       if (!code.includes(WORKER_SPAWN)) {
         fail(`worker spawn expression not found in ${id}; update WORKER_SPAWN in this script`);
       }
@@ -53,7 +53,7 @@ function stripWorkerSpawn(): Plugin {
       );
     },
     buildEnd() {
-      if (!replaced) fail('world-renderer.ts was never transformed; worker spawn not stripped');
+      if (!replaced) fail('mesher-pool.ts was never transformed; worker spawn not stripped');
     },
   };
 }
