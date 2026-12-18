@@ -18,7 +18,18 @@ export interface RaycastHit {
   distance: number;
 }
 
-/** Voxel raycast (Amanatides & Woo DDA); zero normal = origin inside block. */
+/**
+ * Ray-distance window (blocks) inside which axis crossings count as one
+ * corner/edge crossing. Far below a visible chord through a side cell.
+ */
+const CORNER_TIE_EPSILON_BLOCKS = 1e-9;
+
+/**
+ * Voxel raycast (Amanatides & Woo DDA). The origin cell is never a hit:
+ * an eye inside a block sees through it (backface-culled), so reporting
+ * it labelled the crosshair with that block in every direction while
+ * the player looked at sky. The first cell entered beyond it can hit.
+ */
 export function raycastVoxel(
   world: IBlockSource,
   origin: Vec3,
@@ -53,41 +64,39 @@ export function raycastVoxel(
   let ny = 0;
   let nz = 0;
   let t = 0;
-  let first = true;
+  let isOriginCell = true;
 
   // Step budget: a huge finite maxDist must not step billions of cells.
   let budget = Math.ceil(maxDist * 3) + 3;
   while (t <= maxDist && budget-- > 0) {
-    if (world.inBounds(x, y, z)) {
+    if (!isOriginCell && world.inBounds(x, y, z)) {
       const id = world.get(x, y, z);
-      // Starting inside a selectable block: report it with a zero normal so
-      // callers can distinguish it (break head block, never place).
-      if (id !== AIR && selectable(id) && (!first || (nx === 0 && ny === 0 && nz === 0))) {
-        return { x, y, z, nx, ny, nz, blockId: id, distance: t };
-      }
+      if (id !== AIR && selectable(id)) return { x, y, z, nx, ny, nz, blockId: id, distance: t };
     }
-    first = false;
-    if (tmx <= tmy && tmx <= tmz) {
+    isOriginCell = false;
+    // Step every axis tied at the next crossing together: a ray through a
+    // cell corner/edge enters only the diagonal cell, never the side
+    // cells it touches at a point (those labelled the crosshair with a
+    // block the player was not looking at). Normal keeps x>y>z priority
+    // among tied axes, so placement lands in a face-adjacent cell.
+    t = Math.min(tmx, tmy, tmz);
+    nx = 0;
+    ny = 0;
+    nz = 0;
+    if (tmx <= t + CORNER_TIE_EPSILON_BLOCKS) {
       x += stepX;
-      t = tmx;
       tmx += tdx;
       nx = -stepX;
-      ny = 0;
-      nz = 0;
-    } else if (tmy <= tmz) {
+    }
+    if (tmy <= t + CORNER_TIE_EPSILON_BLOCKS) {
       y += stepY;
-      t = tmy;
       tmy += tdy;
-      nx = 0;
-      ny = -stepY;
-      nz = 0;
-    } else {
+      if (nx === 0) ny = -stepY;
+    }
+    if (tmz <= t + CORNER_TIE_EPSILON_BLOCKS) {
       z += stepZ;
-      t = tmz;
       tmz += tdz;
-      nx = 0;
-      ny = 0;
-      nz = -stepZ;
+      if (nx === 0 && ny === 0) nz = -stepZ;
     }
   }
   return null;
