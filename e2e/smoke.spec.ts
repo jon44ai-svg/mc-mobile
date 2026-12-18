@@ -159,39 +159,42 @@ test('PWA assets are served and service worker registers', async ({ page, reques
     .toBe(true);
 });
 
-test('overlay opened during lazy game loading pauses the simulation', async ({ page }, testInfo) => {
-  test.setTimeout(90_000); // gated chunk + SwiftShader boot under CI load
-  // Hold the lazy game chunk until the pause overlay is open, reproducing
-  // the load-time race deterministically. The SW is stubbed out because
-  // service-worker fetches bypass page.route (and would serve the chunk
-  // from precache once item 1 lands).
-  await page.route('**/sw.js', (route) =>
-    route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }),
-  );
-  let releaseChunk: () => void = () => undefined;
-  const chunkGate = new Promise<void>((resolve) => {
-    releaseChunk = resolve;
+// Service workers blocked: the SW script fetch bypasses page.route, so a
+// stubbed sw.js never installs — the real SW precaches and then serves the
+// gated game chunk from cache, defeating the gate below.
+test.describe('overlay during lazy load (no service worker)', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('overlay opened during lazy game loading pauses the simulation', async ({ page }, testInfo) => {
+    test.setTimeout(90_000); // gated chunk + SwiftShader boot under CI load
+    // Hold the lazy game chunk until the pause overlay is open, reproducing
+    // the load-time race deterministically.
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- reassigned by the gate promise executor
+    let releaseChunk: () => void = () => undefined;
+    const chunkGate = new Promise<void>((resolve) => {
+      releaseChunk = resolve;
+    });
+    await page.route('**/assets/game-*.js', async (route) => {
+      await chunkGate;
+      await route.continue();
+    });
+    await gotoTitle(page, queryFor(testInfo));
+    await page.getByRole('link', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: /Create & play/ }).click();
+    await expect(page.getByText('Generating world…')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+    releaseChunk();
+    // Game finishes booting behind the overlay, but must stay paused.
+    await expect(page.getByText('Generating world…')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+    await expect.poll(async () => page.evaluate(() => window.__voxel?.hud.paused)).toBe(true);
+    const timeBefore = await page.evaluate(() => window.__voxel?.hud.timeOfDay);
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => window.__voxel?.hud.timeOfDay)).toBe(timeBefore);
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect.poll(async () => page.evaluate(() => window.__voxel?.hud.paused)).toBe(false);
   });
-  await page.route('**/assets/game-*.js', async (route) => {
-    await chunkGate;
-    await route.continue();
-  });
-  await gotoTitle(page, queryFor(testInfo));
-  await page.getByRole('link', { name: 'Play', exact: true }).click();
-  await page.getByRole('button', { name: /Create & play/ }).click();
-  await expect(page.getByText('Generating world…')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
-  releaseChunk();
-  // Game finishes booting behind the overlay, but must stay paused.
-  await expect(page.getByText('Generating world…')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
-  await expect.poll(async () => page.evaluate(() => window.__voxel?.hud.paused)).toBe(true);
-  const timeBefore = await page.evaluate(() => window.__voxel?.hud.timeOfDay);
-  await page.waitForTimeout(700);
-  expect(await page.evaluate(() => window.__voxel?.hud.timeOfDay)).toBe(timeBefore);
-  await page.getByRole('button', { name: 'Resume' }).click();
-  await expect.poll(async () => page.evaluate(() => window.__voxel?.hud.paused)).toBe(false);
 });
 
 test('save failure is surfaced and quit warns before discarding progress', async ({ page }, testInfo) => {
@@ -227,13 +230,6 @@ test('offline after first visit: shell and lazy game chunk boot from precache', 
   // Fresh profile (per-test context): first visit is online, title only —
   // the game chunk is never fetched by the page itself before going
   // offline, so booting proves install-time precache, not runtime cache.
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') console.log('[offline-test console]', msg.text());
-  });
-  page.on('pageerror', (err) => console.log('[offline-test pageerror]', err.message));
-  page.on('requestfailed', (req) =>
-    console.log('[offline-test requestfailed]', req.url(), req.failure()?.errorText),
-  );
   await gotoTitle(page, queryFor(testInfo));
   await expect
     .poll(

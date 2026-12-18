@@ -12,7 +12,11 @@ import type { InputState } from './input-state';
  *    honoured while pointer-locked, or in drag-look fallback mode (below).
  *  - LMB hold -> setBreakHeld, RMB hold -> setPlaceHeld (button-specific
  *    release; the game owns repeat cadence). Context menu prevented.
- *  - KeyF -> onToggleFly, KeyE -> onInventory, Escape -> onPause.
+ *  - KeyF -> onToggleFly, KeyE -> onInventory. Escape is NOT handled here:
+ *    the shell owns overlay keys (Escape/E/digits toggle overlays), and a
+ *    second Escape handler here double-fired with the shell's — the shell
+ *    saw the just-opened pause overlay and closed it in the same keydown.
+ *    Pointer-lock exit (below) still fires onPause.
  *  - Pointer lock: clicking the layer while unlocked requests lock and does
  *    not fire an action. The request promise is always caught (B05) — a
  *    rejection (Esc cooldown, unsupported) never becomes an unhandled
@@ -75,7 +79,7 @@ export interface DesktopDocument extends DesktopEventTarget {
 export interface DesktopControlsOptions {
   /** Live settings getter; read per event so changes apply immediately. */
   readonly settings?: () => DesktopSettings;
-  /** Pause request (Escape while unlocked, or pointer-lock exit). Must be idempotent. */
+  /** Pause request (pointer-lock exit only; shell owns Escape). Must be idempotent. */
   readonly onPause?: () => void;
   readonly onToggleFly?: () => void;
   readonly onInventory?: () => void;
@@ -303,7 +307,7 @@ export class DesktopControls {
   #onKeyDown = (e: DesktopEventLike): void => {
     const code = e.code ?? '';
     // Keys belong to overlay controls (sliders/buttons/inputs) when focused
-    // there; only Escape still reaches the game. Prevents Space/arrows being
+    // there; Escape is shell-owned and ignored here. Prevents Space/arrows being
     // stolen from settings UI while an overlay is open.
     if (code !== 'Escape' && isFormControlTarget(e.target)) return;
     if (PREVENT_DEFAULT_CODES.has(code)) e.preventDefault();
@@ -318,9 +322,8 @@ export class DesktopControls {
       this.#options.onToggleFly?.();
     } else if (code === 'KeyE') {
       this.#options.onInventory?.();
-    } else if (code === 'Escape' && !this.#locked()) {
-      this.#options.onPause?.();
     }
+    // Escape: shell-owned (see header); lock exit fires onPause instead.
   };
 
   #onKeyUp = (e: DesktopEventLike): void => {
