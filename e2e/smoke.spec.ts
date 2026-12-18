@@ -131,7 +131,9 @@ test('PWA assets are served and service worker registers', async ({ page, reques
   const swRes = await request.get('/sw.js');
   expect(swRes.status()).toBe(200);
   const swText = await swRes.text();
-  expect(swText).toContain('voxel-shell-');
+  // Cache names are built from the scoped prefix: voxel-shell-<version>.
+  expect(swText).toContain("const CACHE_PREFIX = 'voxel-';");
+  expect(swText).toContain('`${CACHE_PREFIX}shell-${VERSION}`');
   // Build-generated precache: placeholders replaced, lazy chunk listed.
   expect(swText).not.toContain('__SW_VERSION__');
   expect(swText).not.toContain('__PRECACHE_MANIFEST__');
