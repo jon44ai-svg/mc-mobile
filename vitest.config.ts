@@ -2,11 +2,11 @@ import { defineConfig, mergeConfig } from 'vitest/config';
 
 import viteConfig from './vite.config';
 
-/**
- * Vitest inherits the Vite config (resolve/plugins) and only adds test
- * settings. `include` is pinned to tests/ so Playwright specs in e2e/ are
- * never swallowed by the unit runner.
- */
+// Inherits the Vite config (resolve/plugins). `include` excludes e2e/ so
+// Playwright specs are never swallowed by the unit runner. Coverage is
+// report-only (no thresholds yet): `bun run test:coverage`. Coverage
+// instrumentation slows the heavy worldgen tests past the default 5s
+// timeout, so coverage runs get a longer one; plain runs keep 5s.
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -14,6 +14,13 @@ export default mergeConfig(
       include: ['tests/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}'],
       environment: 'node',
       globals: false,
+      testTimeout: process.argv.includes('--coverage') ? 60_000 : 5_000,
+      coverage: {
+        provider: 'v8',
+        reporter: ['text', 'json-summary'],
+        include: ['src/**/*.{ts,tsx}'],
+        exclude: ['src/**/*.d.ts', 'src/main.tsx'],
+      },
     },
   }),
 );
