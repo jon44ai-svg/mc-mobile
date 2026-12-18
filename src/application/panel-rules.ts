@@ -22,7 +22,7 @@ export function panelHudState(record: PanelRecord, entities: BlockEntities): Ope
   if (!panel) return null;
   if (panel.kind === 'chest' && panel.pos) {
     const chest = ensureChest(entities, panel.pos.x, panel.pos.y, panel.pos.z);
-    return { kind: 'chest', pos: panel.pos, chestSlots: chest.slots.map((st) => (st ? { ...st } : null)) };
+    return { kind: 'chest', pos: panel.pos, chestSlots: chest.slots.map((st) => (st ? Object.assign({}, st) : null)) };
   }
   if (panel.kind === 'furnace' && panel.pos) {
     const f = ensureFurnace(entities, panel.pos.x, panel.pos.y, panel.pos.z);
@@ -49,7 +49,7 @@ export function panelHudState(record: PanelRecord, entities: BlockEntities): Ope
     return {
       kind: 'crafting-table',
       pos: panel.pos,
-      craftingGrid: record.grid.map((c) => (c ? { ...c } : null)),
+      craftingGrid: record.grid.map((c) => (c ? Object.assign({}, c) : null)),
       craftingResult: match ? { itemId: match.output, count: match.count } : null,
     };
   }

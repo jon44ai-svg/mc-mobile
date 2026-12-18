@@ -13,7 +13,7 @@ describe('Game save gate during start() loading', () => {
   it('rejects saves until the load settles, leaving the stored save untouched', async () => {
     const existingSave = '{"existing":"save"}';
     let stored: string | null = existingSave;
-    let releaseLoad: (text: string | null) => void = () => undefined;
+    let releaseLoad: (text: string | null) => void = () => stored;
     const store: IWorldStore = {
       load: () =>
         new Promise<string | null>((resolve) => {

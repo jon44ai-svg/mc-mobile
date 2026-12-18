@@ -193,3 +193,26 @@ describe('createGameRng', () => {
     expect(createGameRng(43).world.next()).not.toBe(createGameRng(42).world.next());
   });
 });
+
+import { gameModePolicy } from '../src/application/state/game-mode';
+
+describe('gameModePolicy', () => {
+  it('survival capabilities', () => {
+    const policy = gameModePolicy('survival');
+    expect(policy.hasStarterKit).toBe(true);
+    expect(policy.canFly).toBe(false);
+    expect(policy.canCraft).toBe(true);
+    expect(policy.takesDamage).toBe(true);
+    expect(policy.breaksInstantly).toBe(false);
+  });
+
+  it('creative capabilities are the complement where rules differ', () => {
+    const policy = gameModePolicy('creative');
+    expect(policy.hasCreativePalette).toBe(true);
+    expect(policy.canFly).toBe(true);
+    expect(policy.canCraft).toBe(false);
+    expect(policy.takesDamage).toBe(false);
+    expect(policy.hasInfiniteHotbarCounts).toBe(true);
+    expect(Object.isFrozen(policy)).toBe(true);
+  });
+});
