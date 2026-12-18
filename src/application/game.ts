@@ -12,7 +12,14 @@ import { ObjectiveTracker } from '../domain/objectives';
 import { Player } from '../domain/player';
 import { raycastVoxel, type RaycastHit } from '../domain/raycast';
 import { Rng } from '../domain/rng';
-import { applySaveToWorld, classifySave, encodeSave, quarantineSave, snapshotFromWorld } from '../domain/save';
+import {
+  applySaveToWorld,
+  classifySave,
+  encodeSave,
+  quarantineSave,
+  restoredDeadState,
+  snapshotFromWorld,
+} from '../domain/save';
 import { TerrainGenerator } from '../domain/terrain/terrain-generator';
 import { Vitals } from '../domain/vitals';
 import { World } from '../domain/world';
@@ -116,7 +123,8 @@ export class Game implements GamePort {
   #fpsLogTimer = 0;
   #autosaveTimer = 0;
   #dirtySave = false;
-  #saveChain: Promise<void> = Promise.resolve();
+  #saveFailed = false;
+  #saveChain: Promise<boolean> = Promise.resolve(true);
   readonly #breakSources = new Set<string>();
   readonly #placeSources = new Set<string>();
 
@@ -217,6 +225,9 @@ export class Game implements GamePort {
         this.#hotbar = [...snapshot.hotbar];
         this.#inventory = Inventory.deserialize(snapshot.inventory, 36);
         this.#vitals = new Vitals(snapshot.health, snapshot.hunger);
+        // Death survives quit/reload: restore the death screen (Respawn /
+        // Save & quit) instead of a zero-health player who can walk around.
+        this.#dead = restoredDeadState(snapshot, meta.mode);
         this.#clock.setTime(snapshot.timeOfDay);
         if (snapshot.objectives !== undefined) this.#objectives.restore(snapshot.objectives);
         // Restore settings captured with the save (already sanitized by the
@@ -226,7 +237,7 @@ export class Game implements GamePort {
           this.#settings = snapshot.settings;
           callbacks.onSettingsRestored?.(snapshot.settings);
         }
-        if (player.embedded && !player.depenetrate()) this.#respawn(false);
+        if (!this.#dead && player.embedded && !player.depenetrate()) this.#respawn(false);
         loadOutcome = 'success';
       } else if (snapshot) {
         loadOutcome = 'failure';
@@ -549,18 +560,20 @@ export class Game implements GamePort {
     this.#resize();
   }
 
-  saveNow(): Promise<void> {
+  saveNow(): Promise<boolean> {
     // Serialize saves: concurrent autosave/pause/quit writes must not
-    // land out of order and resurrect an older snapshot.
+    // land out of order and resurrect an older snapshot. Resolves false
+    // when the write failed so quit flows can warn instead of silently
+    // discarding progress.
     this.#saveChain = this.#saveChain.then(() => this.#saveOnce());
     return this.#saveChain;
   }
 
-  async #saveOnce(): Promise<void> {
-    if (this.#saveBlocked) return; // quarantined save: user choice required first
+  async #saveOnce(): Promise<boolean> {
+    if (this.#saveBlocked) return false; // quarantined save: user choice required first
     const world = this.#world;
     const player = this.#player;
-    if (!world || !player || !this.#started) return;
+    if (!world || !player || !this.#started) return true; // nothing to persist yet
     const snapshot = snapshotFromWorld(world, {
       meta: { ...this.#args.meta, updatedAt: Date.now() },
       player: { pos: { ...player.pos }, yaw: player.yaw, pitch: player.pitch },
@@ -569,6 +582,7 @@ export class Game implements GamePort {
       inventory: this.#inventory.serialize(),
       health: this.#vitals.health,
       hunger: this.#vitals.hunger,
+      dead: this.#dead,
       timeOfDay: this.#clock.time,
       settings: this.#settings,
       objectives: this.#objectives.serialize(),
@@ -578,14 +592,26 @@ export class Game implements GamePort {
       await this.#args.store.save(this.#args.meta.id, encodeSave(snapshot));
       this.#dirtySave = false;
       this.#log({ kind: 'save', outcome: 'success' });
+      this.#saveFailed = false;
       this.#emit({ type: 'saved' });
-    } catch (err) {
-      // Storage full/unavailable: keep playing; next autosave retries.
+      this.#emitHud(true);
+      return true;
+    } catch (error) {
+      // Storage full/unavailable: keep playing and retry on the next
+      // autosave, but surface it — silent failure loses progress on quit.
       this.#log({
         kind: 'save',
         outcome: 'failure',
-        detail: err instanceof Error ? err.message : String(err),
+        detail: error instanceof Error ? error.message : String(error),
       });
+      this.#saveFailed = true;
+      this.#dirtySave = true;
+      this.#emit({
+        type: 'save-failed',
+        message: error instanceof Error ? error.message : String(error),
+      });
+      this.#emitHud(true);
+      return false;
     }
   }
 
@@ -627,6 +653,7 @@ export class Game implements GamePort {
     player.pitch = -0.15;
     this.#vitals.reset();
     this.#dead = false;
+    this.#dirtySave = true; // persist the resurrection, not just the death
     if (announce) this.#emit({ type: 'respawned' });
     this.#emitHud(true);
   }
@@ -1197,6 +1224,7 @@ export class Game implements GamePort {
       flying: this.#flying,
       paused: this.#paused,
       dead: this.#dead,
+      saveFailed: this.#saveFailed,
       objectives: this.#objectives.all().map((o) => ({ id: o.id, text: o.description, done: o.complete })),
     };
   }

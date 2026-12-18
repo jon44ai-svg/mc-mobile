@@ -16,7 +16,9 @@ import { defineConfig, devices } from '@playwright/test';
  * The spec asserts hud.backend matches the project, so a silent WebGL
  * fallback in the WebGPU project fails instead of passing vacuously.
  */
-const PORT = 4173;
+// E2E_PORT lets parallel worktrees/agents run suites side by side;
+// reuseExistingServer would otherwise silently test another tree's build.
+const PORT = Number(process.env['E2E_PORT'] ?? 4173);
 // Optional override (e.g. reuse Puppeteer's Chrome where the Playwright
 // browser download is unavailable); normally unset after `bun run setup:browsers`.
 const executablePath = process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH'];
@@ -35,6 +37,9 @@ const webglLaunch = {
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
+  // SwiftShader boot + terrain gen can exceed the 5s default on loaded
+  // runners; assertions still fail fast on real breakage via polling.
+  expect: { timeout: 15_000 },
   forbidOnly: isCi,
   retries: isCi ? 1 : 0,
   ...(isCi ? { workers: 2 } : {}),

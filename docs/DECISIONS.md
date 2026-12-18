@@ -697,3 +697,56 @@ Status (decided/open), Who (Jo/Jewel).
   on re-encode so existing saves keep loading.
 - **Who:** Jewel (wave-2 residuals group A agent), branch
   `feat/w2-residuals-a`, no push.
+## 2026-12-18T01:23+02:00 — Wave-2 residuals group B (shell/PWA/HUD)
+
+- **Question/Dilemma:** Close the M8 residuals in the shell/PWA/HUD
+  group on branch `feat/w2-residuals-b` (from main ac6dc47), in
+  parallel with place-bug/inventory/fullscreen/logging workstreams.
+- **Decision (1, SW precache):** Build-generated precache manifest —
+  a Vite plugin collects every dist file (shell JS/CSS, lazy game
+  chunk, mesher worker, icons, manifest), content-hashes them into
+  the SW version, and rewrites placeholders in `dist/sw.js` (build
+  fails if placeholders are absent). Install does **not**
+  `skipWaiting`: a new SW waits until old-version clients close so an
+  open session is never stranded with deleted/404ing hashed chunks;
+  the update applies on the next full launch (SKIP_WAITING message
+  retained for a future explicit update prompt). Navigations serve
+  the precached shell cache-first for version consistency. Cache
+  matches use `ignoreVary` — precache fetches carry no `Origin`
+  header while module requests do, and `Vary: Origin` otherwise makes
+  offline boot miss the shell chunk (found by the fresh-profile
+  offline e2e, which now covers online-title-only → offline reload →
+  create world → game boots).
+- **Decision (2, compass):** The minimap arrow (rotate `-yaw`) was
+  correct; `compassLabel` indexed by `+yaw` and mirrored east/west.
+  Facing is `(-sin yaw, -cos yaw)`, north=-Z, east=+X, so label by
+  bearing `-yaw`; all eight directions pinned in tests.
+- **Decision (3, death reload):** Persist `dead` in the save snapshot
+  (checksum covers it only when present, so legacy saves still
+  verify; legacy health<=0 infers death; creative never restores
+  dead). Death → quit/reload restores the death screen instead of a
+  zero-health-alive player; respawn marks the save dirty so the
+  resurrection persists too.
+- **Decision (4, overlay during load):** An overlay opened while the
+  lazy game chunk loads is applied as a pause when `start()` resolves
+  (including visibility-hide during load); closing an overlay mid-load
+  returns phase to `loading`, not `playing`. Continuation found the
+  e2e red after item 1 landed: the SW script fetch bypasses
+  `page.route`, so the stubbed `sw.js` never installed and the real SW
+  served the gated chunk from precache (test now blocks service
+  workers). That exposed a real bug: unlocked Escape double-fired —
+  DesktopControls `onPause` (document) opened pause, React flushed,
+  then the shell handler (window) saw the open overlay and closed it
+  in the same keydown. Shell now solely owns Escape (like E);
+  DesktopControls fires `onPause` only on pointer-lock exit.
+- **Decision (5, save failure):** Save errors are surfaced, never
+  swallowed: `save-failed` event → error toast + persistent HUD
+  banner + pause/death overlay notice; `saveNow()` resolves boolean
+  and quit after a failed save becomes a two-step "Quit without
+  saving" confirmation. Autosave keeps retrying (dirty flag stays).
+- **Rationale:** Each residual was a silent-failure/mirroring class
+  bug; fixes prefer explicit state (persisted dead, boolean save
+  result, content-addressed SW version) over inference at read time,
+  with legacy-save compatibility preserved.
+- **Status:** decided (implemented, one commit per item; not pushed)
+- **Who:** Jewel (wave-2 workstream agent, Jo's tasking)

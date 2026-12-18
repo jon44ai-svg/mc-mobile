@@ -494,6 +494,21 @@ textarea {
   align-self: center;
 }
 
+.hud__save-error {
+  position: absolute;
+  top: calc(76px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(127, 29, 29, 0.88);
+  color: #fecaca;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 @media (max-width: 620px) {
   .hud__objective {
     order: 3;

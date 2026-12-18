@@ -111,3 +111,15 @@ requirement changes, append a new entry that supersedes the old one.
   and fix flat-preset survival soft-lock; restore settings from the save
   snapshot and widen save checksum coverage. Verify `bun run check`,
   logical commits per item, no push.
+- `2026-12-18T01:23+02:00` — Wave-2 residuals group B requirements
+  (shell/PWA/HUD, branch `feat/w2-residuals-b`): (1) offline after
+  first visit must work via build-generated SW precache of hashed
+  JS/CSS + lazy game chunk, with versioned caches and no
+  skipWaiting-stranded sessions, proven by a fresh-profile offline
+  e2e; (2) compass cardinal label must agree with the minimap arrow;
+  (3) death → quit/reload must restore the death state (or respawn),
+  never zero-health-alive; (4) an overlay opened during lazy game
+  loading must pause the simulation until closed; (5) save failures
+  must be visibly surfaced and quit must warn before discarding
+  progress. Verify `bun run check` + e2e; logical commits per item;
+  do not push.

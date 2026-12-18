@@ -53,6 +53,13 @@ export interface SaveSnapshot {
   readonly inventory: readonly (ItemStack | null)[];
   readonly health: number;
   readonly hunger: number;
+  /**
+   * Death state at save time. Absent in pre-2026-12-18 saves, where
+   * health <= 0 implies it (see restoredDeadState). Persisting it means
+   * death -> quit/reload restores the death screen instead of a
+   * zero-health-but-alive player.
+   */
+  readonly dead?: boolean;
   /** Day fraction in [0, 1). */
   readonly timeOfDay: number;
   /** Optional device/world settings captured with the save. */
@@ -77,6 +84,7 @@ export interface SnapshotInput {
   readonly inventory: readonly (ItemStack | null)[];
   readonly health: number;
   readonly hunger: number;
+  readonly dead?: boolean;
   readonly timeOfDay: number;
   readonly settings?: Settings;
   readonly objectives?: unknown;
@@ -211,6 +219,9 @@ function checksumOf(snapshot: Omit<SaveSnapshot, 'checksum'>, legacy = false): s
     snapshot.timeOfDay,
     snapshot.edits ?? null,
     snapshot.dataRle ?? null,
+    // Only appended when present so checksums of saves written before
+    // `dead` existed still verify byte-for-byte.
+    ...(snapshot.dead !== undefined ? [snapshot.dead] : []),
   ];
   if (!legacy) fields.push(snapshot.settings ?? null, snapshot.objectives ?? null, snapshot.savedAt ?? null);
   let text: string;
@@ -248,6 +259,7 @@ export function snapshotFromWorld(world: World, input: SnapshotInput): SaveSnaps
     inventory: input.inventory.map((s) => (s ? { ...s } : null)),
     health: input.health,
     hunger: input.hunger,
+    ...(input.dead !== undefined ? { dead: input.dead } : {}),
     timeOfDay: input.timeOfDay,
     ...(input.settings ? { settings: input.settings } : {}),
     ...(input.objectives !== undefined ? { objectives: input.objectives } : {}),
@@ -282,6 +294,16 @@ export function applySaveToWorld(world: World, snapshot: SaveSnapshot): boolean 
     return true;
   }
   return false;
+}
+
+/**
+ * Whether loading `snapshot` should restore the death state. Explicit
+ * `dead` wins; legacy saves without it infer death from health <= 0.
+ * Creative never dies, so a creative save never restores dead.
+ */
+export function restoredDeadState(snapshot: SaveSnapshot, mode: GameMode): boolean {
+  if (mode !== 'survival') return false;
+  return snapshot.dead ?? snapshot.health <= 0;
 }
 
 // --- encode / decode ---------------------------------------------------------
@@ -498,7 +520,9 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
   const inventoryLength = Array.isArray(inventoryRaw) && inventoryRaw.length > 0 ? inventoryRaw.length : 36;
   const inventory = Inventory.deserialize(inventoryRaw, Math.min(inventoryLength, 36)).serialize();
 
-  const health = clamp(finiteNumber(value['health']) ?? 20, 0, 20);
+  const dead = typeof value['dead'] === 'boolean' ? value['dead'] : undefined;
+  // A dead player has no health; normalise so the two never disagree.
+  const health = dead === true ? 0 : clamp(finiteNumber(value['health']) ?? 20, 0, 20);
   const hunger = clamp(finiteNumber(value['hunger']) ?? 20, 0, 20);
   const timeRaw = finiteNumber(value['timeOfDay']) ?? 0.32;
   const timeOfDay = ((timeRaw % 1) + 1) % 1;
@@ -542,6 +566,7 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
     inventory: [...inventory],
     health,
     hunger,
+    ...(dead !== undefined ? { dead } : {}),
     timeOfDay,
     ...(settings ? { settings } : {}),
     ...(value['objectives'] !== undefined ? { objectives: value['objectives'] } : {}),

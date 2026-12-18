@@ -130,8 +130,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const [overlay, setOverlay] = useState<Overlay>('none');
   const [loading, setLoading] = useState(true);
   const [assignSlot, setAssignSlot] = useState(0);
+  const [quitArmed, setQuitArmed] = useState(false);
   const overlayRef = useRef<Overlay>('none');
   overlayRef.current = overlay;
+  const loadingRef = useRef(true);
+  loadingRef.current = loading;
   const deadRef = useRef(false);
   deadRef.current = hud.dead;
 
@@ -146,7 +149,8 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     setOverlay('none');
     if (resume) {
       gameRef.current?.resume();
-      setPhase(deps.session, 'playing', worldId);
+      // Still loading: start() completion decides the final phase.
+      setPhase(deps.session, loadingRef.current ? 'loading' : 'playing', worldId);
     }
   };
 
@@ -166,6 +170,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         switch (event.type) {
           case 'saved':
             pushToast(deps.toasts, 'World saved', 'success', 2000);
+            break;
+          case 'save-failed':
+            pushToast(
+              deps.toasts,
+              `Could not save world (${event.message}). Progress may be lost — free up storage and save again.`,
+              'error',
+              8000,
+            );
             break;
           case 'crafted': {
             const name = itemDef(event.itemId)?.name ?? event.itemId;
@@ -237,7 +249,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         await game.start();
         if (cancelled) return;
         setLoading(false);
-        setPhase(deps.session, 'playing', meta.id);
+        // An overlay opened while the lazy game chunk was still loading
+        // could not pause a game that did not exist yet; pause now so the
+        // simulation does not run behind the overlay. A restored death
+        // state likewise must not be overwritten as 'playing'.
+        if (overlayRef.current !== 'none') game.pause();
+        setPhase(deps.session, game.hud.dead ? 'dead' : overlayRef.current !== 'none' ? 'paused' : 'playing', meta.id);
         const touched: WorldMeta = { ...meta, updatedAt: Date.now() };
         deps.worlds.upsert(touched);
         upsertWorld(deps.session, touched);
@@ -258,6 +275,10 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     // meta identity changes when updatedAt is touched; key on id only.
   }, [deps, meta?.id]);
 
+  useEffect(() => {
+    setQuitArmed(false);
+  }, [overlay]);
+
   // Move focus into modal overlays (keyboard/screen-reader users).
   useEffect(() => {
     if (overlay === 'none' && !hud.dead) return;
@@ -274,10 +295,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   // Pause when the tab/app is hidden (autosave is the game's job on pause).
   useEffect(() => {
     const onVisibility = (): void => {
-      if (document.hidden && overlayRef.current === 'none' && gameRef.current) {
+      // Even while the game chunk is still loading (no gameRef yet): the
+      // pause overlay is recorded now and applied when start() resolves.
+      if (document.hidden && overlayRef.current === 'none') {
         setOverlay('pause');
-        gameRef.current.pause();
-        void gameRef.current.saveNow();
+        gameRef.current?.pause();
+        void gameRef.current?.saveNow();
         setPhase(deps.session, 'paused', worldId);
       }
     };
@@ -336,12 +359,20 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   }
 
   const saveAndQuit = async (): Promise<void> => {
-    try {
-      await gameRef.current?.saveNow();
-    } finally {
+    if (quitArmed) {
       void navigate({ to: '/' });
+      return;
+    }
+    const saved = (await gameRef.current?.saveNow()) ?? true;
+    if (saved) {
+      void navigate({ to: '/' });
+    } else {
+      // Stay put and turn the quit button into an explicit
+      // quit-without-saving confirmation (see pause/death overlays).
+      setQuitArmed(true);
     }
   };
+  const quitLabel = quitArmed ? 'Quit without saving' : 'Save & quit to title';
 
   const selectedStack = hud.hotbar[hud.selectedSlot] ?? null;
   const selectedDef = selectedStack ? itemDef(selectedStack.itemId) : undefined;
@@ -411,6 +442,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             </button>
           </div>
         </div>
+
+        {hud.saveFailed ? (
+          <p className="hud__save-error" role="alert">
+            ⚠ Save failed — progress may not persist
+          </p>
+        ) : null}
 
         <div className={crosshairClass} aria-hidden="true">
           <span className="crosshair__dot" />
@@ -490,9 +527,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 Respawn
               </button>
               <button type="button" className="btn btn--large" onClick={() => void saveAndQuit()}>
-                Save &amp; quit to title
+                {quitLabel}
               </button>
             </div>
+            {quitArmed ? (
+              <p className="notice" role="alert">
+                Saving failed. Quitting now may lose progress since the last successful save.
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -532,9 +574,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 Report bug / export logs
               </button>
               <button type="button" className="btn btn--large" onClick={() => void saveAndQuit()}>
-                Save &amp; quit to title
+                {quitLabel}
               </button>
             </div>
+            {hud.saveFailed || quitArmed ? (
+              <p className="notice" role="alert">
+                Saving failed. Quitting now may lose progress since the last successful save.
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}
