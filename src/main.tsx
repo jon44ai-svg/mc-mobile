@@ -80,7 +80,8 @@ mountShell(
 // Alt+Enter fullscreen toggle, live on title/settings/game alike.
 installFullscreenShortcut(sharedFullscreen());
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// Single-file build (scripts/build-single-file.ts) has no sibling sw.js.
+if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.VITE_SINGLE_FILE !== '1') {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((err: unknown) => {
       console.warn('service worker registration failed', err);

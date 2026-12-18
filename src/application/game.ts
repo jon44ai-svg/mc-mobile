@@ -340,7 +340,10 @@ export class Game implements GamePort {
     this.#camera = camera;
     scene.add(camera);
 
-    this.#worldRenderer = new WorldRenderer(world, scene);
+    // Single-file build: module workers cannot load from file://, mesh synchronously.
+    this.#worldRenderer = new WorldRenderer(world, scene, {
+      useWorkers: import.meta.env.VITE_SINGLE_FILE !== '1',
+    });
     this.#sky = new Sky(scene);
     this.#particles = new Particles(scene);
     this.#viewModel = new ViewModel(camera);

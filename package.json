@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "build:single": "bun scripts/build-single-file.ts",
     "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
     "dev": "vite",
     "doctor": "react-doctor --verbose --scope changed --blocking none --no-telemetry",
