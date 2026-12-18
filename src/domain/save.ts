@@ -68,6 +68,14 @@ export interface SaveSnapshot {
   readonly objectives?: unknown;
   /** Diff-style voxel edits: [flat index, block id]. */
   readonly edits?: readonly (readonly [number, number])[];
+  /** Batch 1: block-entity sidecar (validated by BlockEntities.load). */
+  readonly entities?: unknown;
+  /** Batch 1: equipped armor stacks by slot. */
+  readonly armor?: readonly (ItemStack | null)[];
+  /** Batch 1: bed spawn point. */
+  readonly bedSpawn?: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number };
+  /** Batch 1 streaming: chunk edit diffs (validated by ChunkedWorld.loadEdits). */
+  readonly chunkEdits?: unknown;
   /** Full-world RLE+base64url voxel data (see module doc). */
   readonly dataRle?: string;
   /** FNV-1a checksum over the payload fields; verified when present. */
@@ -89,6 +97,12 @@ export interface SnapshotInput {
   readonly settings?: Settings;
   readonly objectives?: unknown;
   readonly savedAt?: number;
+  readonly entities?: unknown;
+  readonly armor?: readonly (ItemStack | null)[];
+  readonly bedSpawn?: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number };
+  readonly chunkEdits?: unknown;
+  /** Streaming worlds save seed+chunkEdits instead of full RLE. */
+  readonly omitDataRle?: boolean;
 }
 
 const PRESETS: ReadonlySet<string> = new Set(['normal', 'flat', 'island', 'mountains']);
@@ -224,6 +238,19 @@ function checksumOf(snapshot: Omit<SaveSnapshot, 'checksum'>, legacy = false): s
     ...(snapshot.dead !== undefined ? [snapshot.dead] : []),
   ];
   if (!legacy) fields.push(snapshot.settings ?? null, snapshot.objectives ?? null, snapshot.savedAt ?? null);
+  if (
+    snapshot.entities !== undefined ||
+    snapshot.armor !== undefined ||
+    snapshot.bedSpawn !== undefined ||
+    snapshot.chunkEdits !== undefined
+  ) {
+    fields.push(
+      snapshot.entities ?? null,
+      snapshot.armor ?? null,
+      snapshot.bedSpawn ?? null,
+      snapshot.chunkEdits ?? null,
+    );
+  }
   let text: string;
   try {
     text = JSON.stringify(fields);
@@ -264,7 +291,11 @@ export function snapshotFromWorld(world: World, input: SnapshotInput): SaveSnaps
     ...(input.settings ? { settings: input.settings } : {}),
     ...(input.objectives !== undefined ? { objectives: input.objectives } : {}),
     ...(input.savedAt !== undefined ? { savedAt: input.savedAt } : {}),
-    dataRle: encodeRle(world.data),
+    ...(input.entities !== undefined ? { entities: input.entities } : {}),
+    ...(input.armor !== undefined ? { armor: input.armor.map((a) => (a ? { ...a } : null)) } : {}),
+    ...(input.bedSpawn !== undefined ? { bedSpawn: input.bedSpawn } : {}),
+    ...(input.chunkEdits !== undefined ? { chunkEdits: input.chunkEdits } : {}),
+    ...(input.omitDataRle ? {} : { dataRle: encodeRle(world.data) }),
   });
 }
 
@@ -548,9 +579,23 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
     if (decodeRle(value['dataRle']) === null) return null;
     dataRle = value['dataRle'];
   }
-  if (dataRle === undefined && edits === undefined) return null;
+  if (dataRle === undefined && edits === undefined && value['chunkEdits'] === undefined) return null;
 
   const settings = isRecord(value['settings']) ? sanitizeSettings(value['settings']) : undefined;
+  const armor =
+    value['armor'] !== undefined
+      ? Inventory.deserialize(value['armor'], 4)
+          .serialize()
+          .map((stack) => (stack && itemDef(stack.itemId)?.armorSlot ? stack : null))
+      : undefined;
+  let bedSpawn: SaveSnapshot['bedSpawn'];
+  if (isRecord(value['bedSpawn'])) {
+    const bx = finiteNumber(value['bedSpawn']['x']);
+    const by = finiteNumber(value['bedSpawn']['y']);
+    const bz = finiteNumber(value['bedSpawn']['z']);
+    const byaw = finiteNumber(value['bedSpawn']['yaw']) ?? 0;
+    if (bx !== null && by !== null && bz !== null) bedSpawn = { x: bx, y: by, z: bz, yaw: byaw };
+  }
   const savedAt = finiteNumber(value['savedAt']) ?? undefined;
 
   const snapshot: Omit<SaveSnapshot, 'checksum'> = {
@@ -572,6 +617,10 @@ function validateSnapshot(value: unknown): SaveSnapshot | null {
     ...(value['objectives'] !== undefined ? { objectives: value['objectives'] } : {}),
     ...(edits ? { edits } : {}),
     ...(dataRle !== undefined ? { dataRle } : {}),
+    ...(value['entities'] !== undefined ? { entities: value['entities'] } : {}),
+    ...(armor !== undefined ? { armor } : {}),
+    ...(bedSpawn !== undefined ? { bedSpawn } : {}),
+    ...(value['chunkEdits'] !== undefined ? { chunkEdits: value['chunkEdits'] } : {}),
     ...(savedAt !== undefined ? { savedAt } : {}),
   };
 
