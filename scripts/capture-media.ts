@@ -689,6 +689,7 @@ async function captureScreenshots(
     }
     await page.getByRole('tab', { name: 'Bag' }).click();
     await sleep(600);
+    await dismissToasts(page);
     await takeShot(
       page,
       shotsDir,
@@ -701,6 +702,7 @@ async function captureScreenshots(
     );
     await page.getByRole('tab', { name: 'Crafting' }).click();
     await sleep(600);
+    await dismissToasts(page);
     await page.evaluate(() => {
       const sheet = document.querySelector('.panel--sheet');
       if (sheet) sheet.scrollTop = sheet.scrollHeight;
@@ -834,6 +836,18 @@ async function chopLogs(page: Page, want: number): Promise<void> {
     await waitFrames(page, 4);
   }
   log(`chopped ${chopped} logs`);
+}
+
+/** Dismiss toast notifications so they do not obscure UI screenshots. */
+async function dismissToasts(page: Page): Promise<void> {
+  const buttons = page.locator('.toast__dismiss');
+  for (let i = (await buttons.count()) - 1; i >= 0; i--) {
+    await buttons
+      .nth(i)
+      .click({ force: true })
+      .catch(() => undefined);
+  }
+  await sleep(400);
 }
 
 /** Click the canvas to take pointer lock (first click only captures). */
