@@ -1,6 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 
+import { clearDebugHook } from './config/debug-hook';
 import { installGlobalErrorLogging, sessionStartEvent } from './infrastructure/logging/browser';
 import { createWorldStore } from './infrastructure/storage/world-store';
 import { installFullscreenShortcut, sharedFullscreen } from './presentation/fullscreen';
@@ -17,12 +18,13 @@ import './presentation/react/shell.css';
  * world storage (localStorage/memory fallback).
  * No StrictMode: Redact renders synchronously and does not double-invoke
  * effects, so StrictMode would only diverge dev (real React) from prod.
+ * Returns a disposer removing every listener/subscription installed here.
  */
 function applyReducedMotion(on: boolean): void {
   document.documentElement.classList.toggle('reduced-motion', on);
 }
 
-export function mountShell(deps: ShellDeps = createShellDeps()): void {
+export function mountShell(deps: ShellDeps = createShellDeps()): () => void {
   const rootEl = document.getElementById('root');
   if (!rootEl) {
     const fatal = document.getElementById('fatal');
@@ -31,38 +33,49 @@ export function mountShell(deps: ShellDeps = createShellDeps()): void {
       fatal.hidden = false;
       msg.textContent = 'Missing #root element';
     }
-    return;
+    return () => undefined;
   }
 
-  // Runtime errors surface as a dismissible, de-duplicated toast only —
-  // never the fatal overlay (that is reserved for startup failure, set by
-  // GameScreen / the #fatal boot path). Repeated identical errors (e.g. a
-  // GPU device complaining per frame) collapse into one toast per 10s.
+  const listeners = new AbortController();
+  const { signal } = listeners;
+
+  // Runtime errors toast (de-duplicated), never the fatal overlay, which is
+  // reserved for startup failure. Identical errors collapse per 10s.
   const recentErrors = new Map<string, number>();
   const reportRuntimeError = (message: string): void => {
     const now = Date.now();
-    const last = recentErrors.get(message) ?? 0;
-    if (now - last < 10_000) return;
+    if (now - (recentErrors.get(message) ?? 0) < 10_000) return;
     recentErrors.set(message, now);
     pushToast(deps.toasts, message, 'error', 8000);
   };
-  window.addEventListener('error', (event) => {
-    reportRuntimeError(event.error instanceof Error ? event.error.message : String(event.message));
-  });
-  window.addEventListener('unhandledrejection', (event) => {
-    reportRuntimeError(event.reason instanceof Error ? event.reason.message : String(event.reason));
-  });
+  window.addEventListener(
+    'error',
+    (event) => reportRuntimeError(event.error instanceof Error ? event.error.message : String(event.message)),
+    { signal },
+  );
+  window.addEventListener(
+    'unhandledrejection',
+    (event) => reportRuntimeError(event.reason instanceof Error ? event.reason.message : String(event.reason)),
+    { signal },
+  );
 
-  // Diagnostics: local ring buffer only; nothing leaves the device
-  // unless the user explicitly exports (Settings → Diagnostics).
+  // Diagnostics: local ring buffer only; export is explicit (Settings).
   deps.log.record(sessionStartEvent());
-  installGlobalErrorLogging(deps.log);
+  const stopErrorLogging = installGlobalErrorLogging(deps.log);
 
   applyReducedMotion(deps.settings.get().reducedMotion);
-  deps.settings.subscribe((next) => applyReducedMotion(next.reducedMotion));
+  const unsubscribeSettings = deps.settings.subscribe((next) => applyReducedMotion(next.reducedMotion));
 
-  const router = createShellRouter(deps);
-  createRoot(rootEl).render(<RouterProvider router={router} />);
+  const root = createRoot(rootEl);
+  root.render(<RouterProvider router={createShellRouter(deps)} />);
+
+  return () => {
+    listeners.abort();
+    stopErrorLogging();
+    unsubscribeSettings.unsubscribe();
+    if (window.__voxel) clearDebugHook(window.__voxel, window);
+    root.unmount();
+  };
 }
 
 const worldStore = createWorldStore();
