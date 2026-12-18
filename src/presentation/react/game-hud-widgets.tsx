@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { compassLabel } from './crafting';
 
@@ -15,6 +15,39 @@ export function useCoarsePointer(): boolean {
     return () => query.removeEventListener('change', onChange);
   }, []);
   return coarse;
+}
+
+/** Gap between the HUD top block's bottom edge and the first toast. */
+const TOAST_BELOW_HUD_GAP_PX = 8;
+
+/**
+ * Publish the HUD top block's measured bottom edge as --hud-toast-top so
+ * the toast viewport (rendered at the router root, outside the game
+ * screen) stacks below status/buttons/objective instead of overlapping
+ * them. Measured, not a fixed offset: the objective wraps to its own
+ * row on phones and its height varies with text, safe area and buttons.
+ */
+export function useToastBelowHudTop(hudTopRef: RefObject<HTMLElement | null>, layoutKey: string): void {
+  useEffect(() => {
+    const hudTop = hudTopRef.current;
+    if (hudTop === null) return () => undefined;
+    const rootStyle = hudTop.ownerDocument.documentElement.style;
+    const publish = (): void => {
+      const topPx = Math.ceil(hudTop.getBoundingClientRect().bottom + TOAST_BELOW_HUD_GAP_PX);
+      rootStyle.setProperty('--hud-toast-top', `${topPx}px`);
+    };
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(hudTop);
+    window.addEventListener('resize', publish);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', publish);
+      rootStyle.removeProperty('--hud-toast-top');
+    };
+    // layoutKey re-runs this when the top block mounts after world load
+    // or gains/loses rows the ResizeObserver alone would not see mount.
+  }, [hudTopRef, layoutKey]);
 }
 
 export function Vitals({ health, hunger }: { health: number; hunger: number }): ReactNode {
