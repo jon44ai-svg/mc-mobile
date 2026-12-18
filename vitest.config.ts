@@ -18,6 +18,7 @@ export default mergeConfig(
       coverage: {
         provider: 'v8',
         reporter: ['text', 'json-summary'],
+        reportOnFailure: true,
         include: ['src/**/*.{ts,tsx}'],
         exclude: ['src/**/*.d.ts', 'src/main.tsx'],
       },
