@@ -119,6 +119,6 @@ describe('sync meshing order', () => {
     const distance = (r: (typeof records)[number]): number =>
       Math.max(Math.abs(r.cx - centreChunk), Math.abs(r.cz - centreChunk));
     const distances = records.map(distance);
-    expect(distances).toEqual(distances.toSorted((a, b) => a - b));
+    expect(distances.every((d, i) => i === 0 || (distances[i - 1] ?? 0) <= d)).toBe(true);
   });
 });
