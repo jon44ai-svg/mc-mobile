@@ -58,8 +58,8 @@ function avoidCliff(mob: Mob, ctx: MobUpdateContext, speed: number): number {
 export function updateMob(mob: Mob, dt: number, ctx: MobUpdateContext, events: GameEvent[]): void {
   if (mob.advanceTimers(dt)) {
     mob.resetSoundTimer(ctx.rng.range(4, 11));
-    const d = Math.hypot(mob.pos.x - ctx.playerPos.x, mob.pos.z - ctx.playerPos.z);
-    if (d <= AMBIENT_SOUND_RADIUS) events.push({ type: 'mob-sound', kind: mob.kind });
+    const distanceToPlayer = Math.hypot(mob.pos.x - ctx.playerPos.x, mob.pos.z - ctx.playerPos.z);
+    if (distanceToPlayer <= AMBIENT_SOUND_RADIUS) events.push({ type: 'mob-sound', kind: mob.kind });
   }
 
   const target: Targeting = {
@@ -99,20 +99,20 @@ export function updateMob(mob: Mob, dt: number, ctx: MobUpdateContext, events: G
 export function separateMobs(mobs: readonly Mob[]): void {
   for (let i = 0; i < mobs.length; i++) {
     for (let j = i + 1; j < mobs.length; j++) {
-      const a = mobs[i];
-      const b = mobs[j];
-      if (!a || !b) continue;
-      const dx = b.pos.x - a.pos.x;
-      const dz = b.pos.z - a.pos.z;
+      const first = mobs[i];
+      const second = mobs[j];
+      if (!first || !second) continue;
+      const dx = second.pos.x - first.pos.x;
+      const dz = second.pos.z - first.pos.z;
       const distSq = dx * dx + dz * dz;
-      const minDist = (a.def.width + b.def.width) / 2 + 0.1;
-      if (distSq > 0.0001 && distSq < minDist * minDist && Math.abs(a.pos.y - b.pos.y) < 1.5) {
+      const minDist = (first.def.width + second.def.width) / 2 + 0.1;
+      if (distSq > 0.0001 && distSq < minDist * minDist && Math.abs(first.pos.y - second.pos.y) < 1.5) {
         const dist = Math.sqrt(distSq);
         const push = ((minDist - dist) / dist) * 0.5;
-        a.pos.x -= dx * push;
-        a.pos.z -= dz * push;
-        b.pos.x += dx * push;
-        b.pos.z += dz * push;
+        first.pos.x -= dx * push;
+        first.pos.z -= dz * push;
+        second.pos.x += dx * push;
+        second.pos.z += dz * push;
       }
     }
   }

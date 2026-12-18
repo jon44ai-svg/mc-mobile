@@ -19,9 +19,9 @@ import { cropStage, isFarmlandHydrated, isMature } from './growth';
 export function harvestDrops(blockId: number, stage: number, rng: RngFn = midRoll): ItemStack[] {
   const kind = cropKindForBlock(blockId);
   if (kind === null) return [];
-  const s = Math.max(0, Math.min(MAX_CROP_STAGE, Math.floor(stage)));
+  const clampedStage = Math.max(0, Math.min(MAX_CROP_STAGE, Math.floor(stage)));
   // Immature (incl. stage 2): just the seed/vegetable back.
-  if (!isMature(s)) return [{ itemId: CROP_SEED_ITEM[kind], count: 1 }];
+  if (!isMature(clampedStage)) return [{ itemId: CROP_SEED_ITEM[kind], count: 1 }];
   if (kind === 'wheat') {
     return [
       { itemId: 'wheat', count: 1 },
