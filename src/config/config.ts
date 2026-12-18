@@ -19,6 +19,7 @@ export const WATER_LEVEL = 11;
 export const INVENTORY_CAPACITY = 36;
 export const HOTBAR_SIZE = 9;
 export const DEFAULT_STACK_SIZE = 64;
+export const FOOD_STACK_SIZE = 16;
 
 export const DAY_CYCLE_SECONDS = 600;
 export const DAY_START_TIME = 0.32;
