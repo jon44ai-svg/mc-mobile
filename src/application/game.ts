@@ -7,6 +7,7 @@ import { WorldClock } from '../domain/clock';
 import type { ActionHooks, GameEvent, IWorldStore } from '../domain/contracts';
 import { MobSystem, type Mob } from '../domain/entities';
 import { Inventory } from '../domain/inventory';
+import type { ActionOutcome, DiagnosticLogPort, LogAction, LogEventInput } from '../domain/logging';
 import { ObjectiveTracker } from '../domain/objectives';
 import { Player } from '../domain/player';
 import { raycastVoxel, type RaycastHit } from '../domain/raycast';
@@ -34,6 +35,8 @@ export interface GameArgs {
   readonly settings: Settings;
   readonly callbacks: GameCallbacks;
   readonly store: IWorldStore;
+  /** Diagnostic log port: attempts/outcomes/errors. Optional (tests/stubs). */
+  readonly log?: DiagnosticLogPort;
 }
 
 const DEFAULT_HOTBAR: readonly (string | null)[] = [
@@ -110,6 +113,7 @@ export class Game implements GamePort {
   #fps = 0;
   #last = 0;
   #hudTimer = 0;
+  #fpsLogTimer = 0;
   #autosaveTimer = 0;
   #dirtySave = false;
   #saveChain: Promise<void> = Promise.resolve();
@@ -172,10 +176,16 @@ export class Game implements GamePort {
     player.yaw = spawn.yaw;
 
     let loaded = false;
+    let loadOutcome: 'success' | 'fresh' | 'failure' = 'fresh';
+    let loadDetail: string | undefined;
     try {
       const text = await store.load(meta.id);
       if (this.#disposed) return;
       const snapshot = text ? decodeSave(text) : null;
+      if (text && !snapshot) {
+        loadOutcome = 'failure';
+        loadDetail = 'save present but undecodable (corrupt or incompatible)';
+      }
       if (snapshot && applySaveToWorld(world, snapshot)) {
         loaded = true;
         player.pos = {
@@ -192,10 +202,25 @@ export class Game implements GamePort {
         this.#clock.setTime(snapshot.timeOfDay);
         if (snapshot.objectives !== undefined) this.#objectives.restore(snapshot.objectives);
         if (player.embedded && !player.depenetrate()) this.#respawn(false);
+        loadOutcome = 'success';
+      } else if (snapshot) {
+        loadOutcome = 'failure';
+        loadDetail = 'save decoded but could not be applied';
       }
-    } catch {
+    } catch (err) {
       loaded = false; // corrupt/unavailable save: fresh generated world
+      loadOutcome = 'failure';
+      loadDetail = err instanceof Error ? err.message : String(err);
     }
+    this.#log({ kind: 'load', outcome: loadOutcome, ...(loadDetail === undefined ? {} : { detail: loadDetail }) });
+    this.#log({
+      kind: 'world-start',
+      seed: meta.seed,
+      preset: meta.preset,
+      size: meta.size,
+      mode: meta.mode,
+      loadedFromSave: loaded,
+    });
     if (!loaded && meta.mode === 'survival') {
       this.#inventory.add('apple', 3);
       this.#inventory.add('wood-pickaxe', 1);
@@ -208,12 +233,14 @@ export class Game implements GamePort {
       quality: this.#settings.quality,
       onDeviceLost: (info) => {
         if (this.#deviceLost) return;
+        this.#log({ kind: 'error', source: 'gpu', message: `graphics device lost (${info.api})` });
         this.#deviceLost = true;
         this.#paused = true;
         void this.saveNow();
         callbacks.onFatal(new Error(`Graphics device lost (${info.api}). World saved — reload to continue.`));
       },
       onError: () => {
+        this.#log({ kind: 'error', source: 'gpu', message: `uncaptured GPU error #${this.#gpuErrors + 1}` });
         // Uncaptured GPU errors (validation/OOM) otherwise black-screen
         // silently. After a threshold on WebGPU, save and reload once
         // with ?webgl (session guard prevents loops).
@@ -240,6 +267,7 @@ export class Game implements GamePort {
     this.#handle = handle;
     if (handle.deviceLost) this.#deviceLost = true;
     this.#backend = handle.backend;
+    this.#log({ kind: 'renderer-ready', backend: handle.backend });
     const renderer = handle.renderer;
     this.#dpr = new AdaptiveDpr(renderer, this.#settings.quality);
 
@@ -276,12 +304,12 @@ export class Game implements GamePort {
 
     const actions: ActionHooks = {
       breakBlock: () => this.#breakOnce(),
-      placeBlock: () => this.#placeOnce(),
+      placeBlock: () => this.#placeOnce('discrete'),
       setBreakHeld: (held, source = 'hud') => {
         const was = this.#breakHeld;
         if (held) this.#breakSources.add(source);
         else this.#breakSources.delete(source);
-        if (held && !was) this.#attackOrStartBreak();
+        if (held && !was) this.#attackOrStartBreak(source);
         if (!this.#breakHeld) this.#crack = null;
       },
       setPlaceHeld: (held, source = 'hud') => {
@@ -289,13 +317,13 @@ export class Game implements GamePort {
         if (held) this.#placeSources.add(source);
         else this.#placeSources.delete(source);
         if (held && !was) {
-          this.#placeOnce();
+          this.#placeOnce(source);
           this.#placeTimer = CONFIG.interact.placeRepeat / 1000;
         }
       },
       selectSlot: (i) => this.selectSlot(i),
       cycleSlot: (delta) => this.selectSlot((this.#selectedSlot + delta + 9) % 9),
-      attack: () => this.#attackOrStartBreak(),
+      attack: () => this.#attackOrStartBreak('attack'),
     };
     const settingsGetter = (): Settings => this.#settings;
     const joyBase = document.getElementById('joyBase');
@@ -331,6 +359,7 @@ export class Game implements GamePort {
 
   pause(): void {
     if (this.#paused) return;
+    this.#log({ kind: 'lifecycle', phase: 'pause' });
     this.#paused = true;
     this.#input.resetAll();
     this.#touch?.reset();
@@ -351,6 +380,7 @@ export class Game implements GamePort {
     this.#breakSources.clear();
     this.#placeSources.clear();
     this.#paused = false;
+    this.#log({ kind: 'lifecycle', phase: 'resume' });
     this.#pausedRendered = false;
     this.#last = performance.now();
     this.#emitHud(true);
@@ -358,6 +388,7 @@ export class Game implements GamePort {
 
   dispose(): void {
     if (this.#disposed) return;
+    this.#log({ kind: 'lifecycle', phase: 'dispose' });
     this.#disposed = true;
     void this.saveNow();
     this.#handle?.renderer.setAnimationLoop(null);
@@ -376,6 +407,7 @@ export class Game implements GamePort {
   selectSlot(index: number): void {
     if (index < 0 || index > 8 || index === this.#selectedSlot) return;
     this.#selectedSlot = index;
+    this.#logAction('select-slot', 'success', `slot ${index}`);
     this.#crack = null;
     this.#syncViewModel();
     this.#emit({ type: 'ui-click' });
@@ -393,11 +425,15 @@ export class Game implements GamePort {
 
   craft(recipeId: string): boolean {
     const recipe = RECIPES.find((r) => r.id === recipeId);
-    if (!recipe) return false;
+    if (!recipe) {
+      this.#logAction('craft', 'unknown-recipe', recipeId);
+      return false;
+    }
     const ok =
       this.#args.meta.mode === 'creative'
         ? (this.#inventory.add(recipe.output, recipe.count), true)
         : this.#inventory.craft(recipe.inputs, recipe.output, recipe.count);
+    this.#logAction('craft', ok ? 'success' : 'missing-ingredients', recipeId);
     if (ok) {
       this.#emit({ type: 'crafted', itemId: recipe.output, count: recipe.count });
       this.#dirtySave = true;
@@ -409,28 +445,58 @@ export class Game implements GamePort {
   eatSelected(): boolean {
     const itemId = this.#hotbar[this.#selectedSlot];
     const def = itemId ? itemDef(itemId) : undefined;
-    if (!itemId || !def || def.food <= 0) return false;
+    if (!itemId || !def) {
+      this.#logAction('eat', 'empty-hand');
+      return false;
+    }
+    if (def.food <= 0) {
+      this.#logAction('eat', 'not-food', itemId);
+      return false;
+    }
     if (this.#args.meta.mode === 'survival') {
-      if (!this.#inventory.has(itemId)) return false;
-      if (!this.#vitals.eat(def.food)) return false;
+      if (!this.#inventory.has(itemId)) {
+        this.#logAction('eat', 'no-inventory', itemId);
+        return false;
+      }
+      if (!this.#vitals.eat(def.food)) {
+        this.#logAction('eat', 'full', itemId);
+        return false;
+      }
       this.#inventory.remove(itemId, 1);
     } else {
       this.#vitals.eat(def.food);
     }
     for (const event of this.#objectives.addProgress('foodEaten')) this.#emit(event);
+    this.#logAction('eat', 'success', itemId);
     this.#dirtySave = true;
     this.#emitHud(true);
     return true;
   }
 
   respawn(): void {
+    this.#logAction('respawn', 'success');
     this.#respawn(true);
   }
 
   toggleFly(): void {
-    if (this.#paused || this.#dead || this.#deviceLost) return;
-    if (this.#args.meta.mode !== 'creative') return;
+    if (this.#paused) {
+      this.#logAction('toggle-fly', 'paused');
+      return;
+    }
+    if (this.#dead) {
+      this.#logAction('toggle-fly', 'dead');
+      return;
+    }
+    if (this.#deviceLost) {
+      this.#logAction('toggle-fly', 'blocked', 'device-lost');
+      return;
+    }
+    if (this.#args.meta.mode !== 'creative') {
+      this.#logAction('toggle-fly', 'wrong-mode', this.#args.meta.mode);
+      return;
+    }
     this.#flying = !this.#flying;
+    this.#logAction('toggle-fly', 'success', this.#flying ? 'on' : 'off');
     if (this.#player) this.#player.vel.y = 0;
     this.#emit({ type: 'ui-click' });
     this.#emitHud(true);
@@ -475,10 +541,30 @@ export class Game implements GamePort {
     try {
       await this.#args.store.save(this.#args.meta.id, encodeSave(snapshot));
       this.#dirtySave = false;
+      this.#log({ kind: 'save', outcome: 'success' });
       this.#emit({ type: 'saved' });
-    } catch {
+    } catch (err) {
       // Storage full/unavailable: keep playing; next autosave retries.
+      this.#log({
+        kind: 'save',
+        outcome: 'failure',
+        detail: err instanceof Error ? err.message : String(err),
+      });
     }
+  }
+
+  // --- diagnostics ---------------------------------------------------------
+  // Additive instrumentation at the application boundary: every attempted
+  // action logs its outcome, including the ones the game silently ignores,
+  // so exported logs answer "what fails or doesn't trigger". Recording is
+  // memory-only and never throws (see domain/logging.ts).
+
+  #log(event: LogEventInput): void {
+    this.#args.log?.record(event);
+  }
+
+  #logAction(action: LogAction, outcome: ActionOutcome, detail?: string): void {
+    this.#log({ kind: 'action', action, outcome, ...(detail === undefined ? {} : { detail }) });
   }
 
   // --- internals -----------------------------------------------------------
@@ -575,17 +661,28 @@ export class Game implements GamePort {
     return best;
   }
 
-  #attackOrStartBreak(): void {
-    if (this.#paused || this.#dead) return;
+  #attackOrStartBreak(source = 'unknown'): void {
+    if (this.#paused) {
+      this.#logAction('break', 'paused', source);
+      return;
+    }
+    if (this.#dead) {
+      this.#logAction('break', 'dead', source);
+      return;
+    }
     this.#audio.unlock();
     this.#viewModel?.swing();
-    if (this.#attackCooldown > 0) return;
+    if (this.#attackCooldown > 0) {
+      this.#logAction('attack', 'cooldown', source);
+      return;
+    }
     const mob = this.#mobInCrosshair();
     if (mob && this.#mobs && this.#player) {
       this.#attackCooldown = 0.35;
       const tool = this.#selectedItem();
       const damage = tool?.tool === 'sword' ? 3 + tool.tier * 2 : 2;
       const result = this.#mobs.hurt(mob.id, damage, this.#player.pos, this.#combatRng);
+      this.#logAction('attack', result ? 'success' : 'blocked', `${source} ${mob.kind}`);
       if (result) {
         for (const event of result.events) this.#emit(event);
         if (result.died) {
@@ -600,12 +697,21 @@ export class Game implements GamePort {
         }
       }
       this.#emitHud(true);
+      return;
+    }
+    const hit = this.#aim();
+    if (!hit) {
+      this.#logAction('break', 'no-target', source);
+    } else if (!Number.isFinite(blockDef(hit.blockId)?.hardness ?? Number.NaN)) {
+      this.#logAction('break', 'unbreakable', `${source} ${BLOCKS[hit.blockId]?.name ?? hit.blockId}`);
+    } else {
+      this.#logAction('break', 'started', `${source} ${BLOCKS[hit.blockId]?.name ?? hit.blockId}`);
     }
   }
 
   #breakOnce(): void {
     // Discrete tap (HUD button): treat as a held break starting now.
-    this.#attackOrStartBreak();
+    this.#attackOrStartBreak('hud-tap');
     this.#breakSources.add('hud');
     this.#updateBreaking(10); // creative/instant path completes; survival starts crack
     this.#breakSources.delete('hud');
@@ -617,6 +723,7 @@ export class Game implements GamePort {
     const def = blockDef(hit.blockId);
     if (!def || !Number.isFinite(def.hardness)) return;
     world.set(hit.x, hit.y, hit.z, AIR);
+    this.#logAction('break', 'success', BLOCKS[hit.blockId]?.name ?? String(hit.blockId));
     this.#settleColumn(hit.x, hit.y + 1, hit.z);
     this.#particles?.burstBlock({ x: hit.x + 0.5, y: hit.y + 0.5, z: hit.z + 0.5 }, hit.blockId, 18);
     this.#emit({ type: 'block-broken', x: hit.x, y: hit.y, z: hit.z, blockId: hit.blockId });
@@ -672,31 +779,66 @@ export class Game implements GamePort {
     if (this.#crack.progress >= 1) this.#completeBreak(hit);
   }
 
-  #placeOnce(): void {
-    if (this.#paused || this.#dead) return;
+  #placeOnce(source = 'repeat'): void {
+    if (this.#paused) {
+      this.#logAction('place', 'paused', source);
+      return;
+    }
+    if (this.#dead) {
+      this.#logAction('place', 'dead', source);
+      return;
+    }
     const world = this.#world;
     const player = this.#player;
-    if (!world || !player) return;
+    if (!world || !player) {
+      this.#logAction('place', 'blocked', `${source} not-started`);
+      return;
+    }
     this.#audio.unlock();
     const itemId = this.#hotbar[this.#selectedSlot];
     const item = itemId ? itemDef(itemId) : undefined;
-    if (!itemId || !item) return;
-    if (item.food > 0) {
-      this.eatSelected();
+    if (!itemId || !item) {
+      this.#logAction('place', 'empty-hand', source);
       return;
     }
-    if (item.blockId === null) return;
-    if (this.#args.meta.mode === 'survival' && !this.#inventory.has(itemId)) return;
+    if (item.food > 0) {
+      this.eatSelected(); // logs its own eat outcome
+      return;
+    }
+    if (item.blockId === null) {
+      this.#logAction('place', 'not-placeable', `${source} ${itemId}`);
+      return;
+    }
+    if (this.#args.meta.mode === 'survival' && !this.#inventory.has(itemId)) {
+      this.#logAction('place', 'no-inventory', `${source} ${itemId}`);
+      return;
+    }
     const hit = this.#aim();
-    if (!hit || (hit.nx === 0 && hit.ny === 0 && hit.nz === 0)) return;
+    if (!hit || (hit.nx === 0 && hit.ny === 0 && hit.nz === 0)) {
+      this.#logAction('place', 'no-target', `${source} ${itemId}`);
+      return;
+    }
     const x = hit.x + hit.nx;
     const y = hit.y + hit.ny;
     const z = hit.z + hit.nz;
     const existing = world.get(x, y, z);
-    if (!world.inBounds(x, y, z)) return;
-    if (existing !== AIR && existing !== BLOCK.water && existing !== BLOCK.flower) return;
-    if (isSolidBlock(item.blockId) && player.overlapsBlock(x, y, z)) return;
-    if (!world.set(x, y, z, item.blockId)) return;
+    if (!world.inBounds(x, y, z)) {
+      this.#logAction('place', 'out-of-bounds', `${source} ${itemId}`);
+      return;
+    }
+    if (existing !== AIR && existing !== BLOCK.water && existing !== BLOCK.flower) {
+      this.#logAction('place', 'occupied', `${source} ${itemId}`);
+      return;
+    }
+    if (isSolidBlock(item.blockId) && player.overlapsBlock(x, y, z)) {
+      this.#logAction('place', 'player-overlap', `${source} ${itemId}`);
+      return;
+    }
+    if (!world.set(x, y, z, item.blockId)) {
+      this.#logAction('place', 'blocked', `${source} ${itemId} set-refused`);
+      return;
+    }
+    this.#logAction('place', 'success', `${source} ${itemId}`);
     this.#settleColumn(x, y, z);
     this.#viewModel?.swing();
     this.#emit({ type: 'block-placed', x, y, z, blockId: item.blockId });
@@ -875,7 +1017,7 @@ export class Game implements GamePort {
       if (this.#placeHeld) {
         this.#placeTimer -= dt;
         if (this.#placeTimer <= 0) {
-          this.#placeOnce();
+          this.#placeOnce('held-repeat');
           this.#placeTimer = CONFIG.interact.placeRepeat / 1000;
         }
       }
@@ -958,6 +1100,14 @@ export class Game implements GamePort {
     handle.renderer.render(scene, camera);
     if (this.#paused) this.#pausedRendered = true;
 
+    if (!this.#paused) {
+      this.#fpsLogTimer += dt;
+      if (this.#fpsLogTimer >= 5) {
+        this.#fpsLogTimer = 0;
+        this.#log({ kind: 'fps', fps: Math.round(this.#fps) });
+      }
+    }
+
     this.#hudTimer += dt;
     if (this.#hudTimer > 0.25) {
       this.#hudTimer = 0;
@@ -976,6 +1126,7 @@ export class Game implements GamePort {
 
   #die(cause: string): void {
     if (this.#dead) return;
+    this.#log({ kind: 'note', message: `died: ${cause}` });
     this.#dead = true;
     this.#touch?.reset();
     this.#desktop?.reset();
@@ -1035,6 +1186,7 @@ export function createRealGame(store: IWorldStore) {
     meta: WorldMeta;
     settings: Settings;
     callbacks: GameCallbacks;
+    log?: DiagnosticLogPort;
   }): Promise<GamePort> => {
     const game = new Game({ ...args, store });
     window.__voxel = game;

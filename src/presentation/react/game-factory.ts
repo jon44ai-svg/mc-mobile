@@ -1,6 +1,7 @@
 import type { GameCallbacks, GamePort, HudState, Settings, WorldMeta } from '../../application/ports';
 import { RECIPES, itemDef } from '../../config/items';
 import type { ItemStack } from '../../domain/inventory';
+import type { DiagnosticLogPort } from '../../domain/logging';
 import { canCraftRecipe, countInInventory } from './crafting';
 import { defaultHud } from './stores';
 
@@ -27,6 +28,8 @@ export interface GameFactoryArgs {
   readonly meta: WorldMeta;
   readonly settings: Settings;
   readonly callbacks: GameCallbacks;
+  /** Diagnostic log port (attempts/outcomes/errors). Optional for stubs/tests. */
+  readonly log?: DiagnosticLogPort;
 }
 
 export type GameFactory = (args: GameFactoryArgs) => Promise<GamePort>;

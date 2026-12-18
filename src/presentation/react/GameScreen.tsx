@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { GameCallbacks, GamePort, WorldMeta } from '../../application/ports';
 import { RECIPES, itemDef } from '../../config/items';
 import type { GameEvent } from '../../domain/contracts';
+import { downloadLogExport } from '../../infrastructure/logging/browser';
 import { compassLabel, formatCoords, recipeStatus } from './crafting';
 import { useShell } from './deps';
 import { HelpPanel, SettingsPanel, useLoadWorlds } from './screens';
@@ -205,7 +206,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
 
     void (async (): Promise<void> => {
       try {
-        const game = await deps.gameFactory({ canvas, layer, meta, settings: deps.settings.get(), callbacks });
+        const game = await deps.gameFactory({
+          canvas,
+          layer,
+          meta,
+          settings: deps.settings.get(),
+          callbacks,
+          log: deps.log,
+        });
         if (cancelled) {
           game.dispose();
           return;
@@ -492,6 +500,16 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 }}
               >
                 Save now
+              </button>
+              <button
+                type="button"
+                className="btn btn--large"
+                onClick={() => {
+                  downloadLogExport(deps.log);
+                  pushToast(deps.toasts, 'Log downloaded — attach it to your bug report', 'success', 4000);
+                }}
+              >
+                Report bug / export logs
               </button>
               <button type="button" className="btn btn--large" onClick={() => void saveAndQuit()}>
                 Save &amp; quit to title

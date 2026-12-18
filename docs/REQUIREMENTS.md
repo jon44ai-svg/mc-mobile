@@ -85,3 +85,13 @@ requirement changes, append a new entry that supersedes the old one.
   (`mc-mobile-feature-prioritization`, seed
   `~/workspace/your_files/mc-mobile/top100-seed.json`). No top-100 item
   implemented by the proposal itself.
+- `2026-12-18T01:23+02:00` — Diagnostic logging (Jo): "record and consume
+  logs from users so we can figure out what fails or doesn't trigger."
+  Privacy-first, client-only, no server/silent exfiltration/PII: local
+  ring buffer (2,000 events, schema v1) with action attempts + outcomes,
+  errors, backend/device buckets, world meta (no name), fps, save/load;
+  export only on explicit user action (download JSON / copy code, pause
+  menu + Settings → Diagnostics, toggle+clear+viewer); consume via
+  `bun run logs:analyze`. Consent default + rationale in
+  `docs/DECISIONS.md`; how-to in `docs/LOGGING.md`. Branch
+  `feat/w2-logging`.
