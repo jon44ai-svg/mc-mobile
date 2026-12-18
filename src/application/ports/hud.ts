@@ -47,6 +47,33 @@ export type OpenPanelState =
   | { readonly kind: 'sign'; readonly pos: PanelPos; readonly signText: string }
   | { readonly kind: 'armor'; readonly pos: null };
 
+/** Most recent landed hit on the player, for flash + direction hint. */
+export interface HudLastDamage {
+  readonly amount: number;
+  readonly cause: string;
+  /** Bearing relative to facing (0 ahead, +PI/2 right); null = directionless (fall/lava). */
+  readonly directionRad: number | null;
+  /** performance.now() timestamp of the hit; flash decays from here. */
+  readonly atMs: number;
+}
+
+/** One mob health bar for the DOM overlay; screen coords normalized 0..1. */
+export interface HudMobHealth {
+  readonly id: number;
+  readonly name: string;
+  readonly health: number;
+  readonly maxHealth: number;
+  readonly hostile: boolean;
+  readonly aimed: boolean;
+  /** Null when unprojected/behind camera: bar falls back to a stacked list. */
+  readonly screenX: number | null;
+  readonly screenY: number | null;
+  readonly distanceBlocks: number;
+  readonly lastDamagedAtMs: number | null;
+  /** Damage of the most recent hit, for the floating damage number. */
+  readonly lastDamageAmount: number | null;
+}
+
 /** HUD-facing snapshot; emitted throttled, never per frame. */
 export interface HudState {
   readonly mode: GameMode;
@@ -77,4 +104,13 @@ export interface HudState {
   /** Bow draw 0..1 while drawing, null when not. */
   readonly bowDraw: number | null;
   readonly keepInventory: boolean;
+  /** Denominators for hearts/hunger; absent = 20/20 (pre-wiring snapshots). */
+  readonly maxHealth?: number;
+  readonly maxHunger?: number;
+  /** Absent until damage wiring lands; null = no hit yet this session. */
+  readonly lastDamage?: HudLastDamage | null;
+  /** Cause string of the current death (fall/zombie/...); null while alive. */
+  readonly deathCause?: string | null;
+  /** Visible mob bars only (aimed or recently damaged), nearest first. */
+  readonly mobHealth?: readonly HudMobHealth[];
 }
