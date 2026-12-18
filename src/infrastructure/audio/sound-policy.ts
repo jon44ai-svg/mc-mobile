@@ -1,5 +1,6 @@
 /** When sounds may play: action scaling, rate limits, haptics, mob voicing. */
-import { clamp01 } from './audio-math';
+import type { GameEvent } from '../../domain/contracts';
+import { clamp01, scaledIntensity } from './audio-math';
 
 /** How a material recipe is re-voiced per action (plan §8.3 variants). */
 export type MaterialAction = 'break' | 'place' | 'step';
@@ -117,4 +118,27 @@ const HOSTILE_HINTS: readonly string[] = [
 export function classifyMobKind(kind: string): MobTemperament {
   const normalized = kind.toLowerCase();
   return HOSTILE_HINTS.some((hint) => normalized.includes(hint)) ? 'hostile' : 'passive';
+}
+
+/** Haptic throttle state as a closure; hurt bypasses general gate, own longer one. */
+export function createHapticGate(
+  vibrate: (pattern: readonly number[]) => void,
+  enabled: boolean,
+): (event: GameEvent, nowMs: number) => void {
+  let lastAt = Number.NEGATIVE_INFINITY;
+  let lastHurtAt = Number.NEGATIVE_INFINITY;
+  return (event, nowMs) => {
+    if (!enabled) return;
+    let pattern: readonly number[] | undefined = HAPTIC_PATTERNS[event.type];
+    if (event.type === 'landed' && scaledIntensity(event.impact, 14) < 0.55) pattern = undefined;
+    if (!pattern) return;
+    if (event.type === 'hurt') {
+      if (nowMs - lastHurtAt < 200) return;
+      lastHurtAt = nowMs;
+    } else {
+      if (nowMs - lastAt < HAPTIC_MIN_INTERVAL_MS) return;
+      lastAt = nowMs;
+    }
+    vibrate(pattern);
+  };
 }

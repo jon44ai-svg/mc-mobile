@@ -66,3 +66,10 @@ export function envelopeGainAt(elapsed: number, attack: number, decay: number, p
   // Exponential fall to 0.1% of peak at t = 1, matching exponentialRamp floors.
   return peak * 0.001 ** t;
 }
+
+/** Impact/amount payloads may be normalized or physical; squash both to [0, 1]. */
+export function scaledIntensity(value: number, fullScale: number): number {
+  if (Number.isNaN(value) || value <= 0) return 0;
+  if (value <= 1) return value;
+  return clamp01(value / fullScale);
+}

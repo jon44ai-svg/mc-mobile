@@ -1,17 +1,6 @@
-/**
- * Audio infrastructure barrel. The composition root constructs one
- * `ProceduralAudio` (or `NullAudio` when audio is disabled) and hands it to
- * the game as `IAudioPort`; nothing else should import these internals.
- */
-export { NullAudio } from './null-audio';
-export {
-  CHORD_SECONDS,
-  LOOKAHEAD_SECONDS,
-  MAX_SFX_VOICES,
-  ProceduralAudio,
-  SCHEDULER_INTERVAL_MS,
-  scaledIntensity,
-} from './procedural-audio';
+/** Audio barrel: composition root constructs ProceduralAudio or NullAudio. */
+export { scaledIntensity } from './audio-math';
+export { CHORD_SECONDS, LOOKAHEAD_SECONDS, MAX_SFX_VOICES, SCHEDULER_INTERVAL_MS } from './audio-types';
 export type {
   AudioBufferLike,
   AudioContextLike,
@@ -25,7 +14,9 @@ export type {
   GainLike,
   OscillatorLike,
   ProceduralAudioOptions,
-} from './procedural-audio';
+} from './audio-types';
+export { NullAudio } from './null-audio';
+export { ProceduralAudio } from './procedural-audio';
 export {
   ACTION_SCALING,
   CHORD_PROGRESSION,
@@ -37,7 +28,6 @@ export {
   PENTATONIC_OFFSETS,
   RATE_LIMIT_MS,
   SOUND_MATERIALS,
-  createSoundRateLimiter,
   ambienceParams,
   chordAtBar,
   clamp,
@@ -45,6 +35,7 @@ export {
   classifyMobKind,
   computeBusGains,
   crackScaling,
+  createSoundRateLimiter,
   envelopeGainAt,
   jitterFactor,
   midiToFrequency,

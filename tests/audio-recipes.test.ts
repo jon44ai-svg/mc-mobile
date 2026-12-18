@@ -57,15 +57,15 @@ describe('material recipe table', () => {
       expect(recipe.noiseHz).toBeGreaterThan(0);
       expect(recipe.noiseGain).toBeGreaterThan(0);
       expect(recipe.noiseGain).toBeLessThanOrEqual(1);
-      expect(recipe.noiseDecay).toBeGreaterThan(0);
-      expect(recipe.bursts).toBeGreaterThanOrEqual(1);
+      expect(recipe.noiseDecaySeconds).toBeGreaterThan(0);
+      expect(recipe.burstCount).toBeGreaterThanOrEqual(1);
       expect(recipe.thumpHz).toBeGreaterThan(0);
       expect(recipe.thumpGain).toBeGreaterThan(0);
-      expect(recipe.thumpDecay).toBeGreaterThan(0);
+      expect(recipe.thumpDecaySeconds).toBeGreaterThan(0);
     }
     expect(MATERIAL_RECIPES.stone.noiseFilter).toBe('bandpass');
     expect(MATERIAL_RECIPES.stone.noiseQ).toBeGreaterThan(4);
-    expect(MATERIAL_RECIPES.dirt.bursts).toBe(2);
+    expect(MATERIAL_RECIPES.dirt.burstCount).toBe(2);
     expect(MATERIAL_RECIPES.glass.partialsHz.length).toBeGreaterThanOrEqual(3);
     expect(MATERIAL_RECIPES.water.noiseSweepToHz).toBeGreaterThan(MATERIAL_RECIPES.water.noiseHz);
     expect(MATERIAL_RECIPES.sand.noiseFilter).toBe('highpass');

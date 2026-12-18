@@ -2,8 +2,8 @@ import { describe, expect, test } from 'vitest';
 
 import { BLOCK, BLOCKS } from '../src/config/blocks';
 import type { GameEvent, IAudioPort } from '../src/domain/contracts';
-import { NullAudio } from '../src/infrastructure/audio/null-audio';
-import { MAX_SFX_VOICES, ProceduralAudio, scaledIntensity } from '../src/infrastructure/audio/procedural-audio';
+import { scaledIntensity } from '../src/infrastructure/audio/audio-math';
+import { MAX_SFX_VOICES } from '../src/infrastructure/audio/audio-types';
 import type {
   AudioBufferLike,
   AudioContextLike,
@@ -16,7 +16,9 @@ import type {
   DelayLike,
   GainLike,
   OscillatorLike,
-} from '../src/infrastructure/audio/procedural-audio';
+} from '../src/infrastructure/audio/audio-types';
+import { NullAudio } from '../src/infrastructure/audio/null-audio';
+import { ProceduralAudio } from '../src/infrastructure/audio/procedural-audio';
 import { MATERIAL_RECIPES, SOUND_MATERIALS } from '../src/infrastructure/audio/recipes';
 
 // -- recording fake WebAudio -------------------------------------------------
