@@ -8,6 +8,7 @@ import {
   type MobFsmState,
 } from '../src/domain/entities';
 
+const wallAtX1 = (x: number, y: number, _z: number): boolean => x === 1 && y === 0;
 const idle: MobFsmState = { kind: 'idle', timer: 2 };
 const wander: MobFsmState = { kind: 'wander', timer: 3, targetYaw: 1 };
 const flee: MobFsmState = { kind: 'flee', timer: 3, targetYaw: -1 };
@@ -96,13 +97,12 @@ test('arrow does not hit a target through a wall corner in the same sub-step', a
   const { bodyTarget, createArrow, stepArrow } = await import('../src/domain/combat');
   // Wall voxel at x=1 (only z<0 half is irrelevant; voxel is solid), target
   // just behind it. Arrow crosses the voxel boundary before the target box.
-  const isSolid = (x: number, y: number, _z: number): boolean => x === 1 && y === 0;
   const arrow = createArrow({ x: 0.9, y: 0.5, z: 0.5 }, { x: 1, y: 0, z: 0 }, 1, 'player');
   const target = bodyTarget(7, { x: 1.6, y: 0, z: 0.5 }, 0.6, 1.8);
   let current = arrow;
   let hit = null as ReturnType<typeof stepArrow>['hit'];
   for (let i = 0; i < 10 && !hit; i++) {
-    const stepped = stepArrow(current, 1 / 60, { isSolid, targets: [target] });
+    const stepped = stepArrow(current, 1 / 60, { isSolid: wallAtX1, targets: [target] });
     current = stepped.arrow;
     hit = stepped.hit;
   }
