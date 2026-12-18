@@ -9,7 +9,7 @@ import {
   MATERIAL_RECIPES,
   RATE_LIMIT_MS,
   SOUND_MATERIALS,
-  SoundRateLimiter,
+  createSoundRateLimiter,
   ambienceParams,
   chordAtBar,
   classifyMobKind,
@@ -57,15 +57,15 @@ describe('material recipe table', () => {
       expect(recipe.noiseHz).toBeGreaterThan(0);
       expect(recipe.noiseGain).toBeGreaterThan(0);
       expect(recipe.noiseGain).toBeLessThanOrEqual(1);
-      expect(recipe.noiseDecay).toBeGreaterThan(0);
-      expect(recipe.bursts).toBeGreaterThanOrEqual(1);
+      expect(recipe.noiseDecaySeconds).toBeGreaterThan(0);
+      expect(recipe.burstCount).toBeGreaterThanOrEqual(1);
       expect(recipe.thumpHz).toBeGreaterThan(0);
       expect(recipe.thumpGain).toBeGreaterThan(0);
-      expect(recipe.thumpDecay).toBeGreaterThan(0);
+      expect(recipe.thumpDecaySeconds).toBeGreaterThan(0);
     }
     expect(MATERIAL_RECIPES.stone.noiseFilter).toBe('bandpass');
     expect(MATERIAL_RECIPES.stone.noiseQ).toBeGreaterThan(4);
-    expect(MATERIAL_RECIPES.dirt.bursts).toBe(2);
+    expect(MATERIAL_RECIPES.dirt.burstCount).toBe(2);
     expect(MATERIAL_RECIPES.glass.partialsHz.length).toBeGreaterThanOrEqual(3);
     expect(MATERIAL_RECIPES.water.noiseSweepToHz).toBeGreaterThan(MATERIAL_RECIPES.water.noiseHz);
     expect(MATERIAL_RECIPES.sand.noiseFilter).toBe('highpass');
@@ -168,7 +168,7 @@ describe('pure audio math', () => {
   });
 
   test('haptic patterns and rate limits exist for the feedback events', () => {
-    for (const type of ['block-broken', 'block-placed', 'hurt', 'landed', 'objective']) {
+    for (const type of ['block-broken', 'block-placed', 'hurt', 'landed', 'objective'] as const) {
       expect(HAPTIC_PATTERNS[type]?.length).toBeGreaterThan(0);
     }
     expect(RATE_LIMIT_MS['block-crack']).toBeGreaterThan(0);
@@ -176,9 +176,9 @@ describe('pure audio math', () => {
   });
 });
 
-describe('SoundRateLimiter', () => {
+describe('createSoundRateLimiter', () => {
   test('identical keys are limited, distinct keys are not', () => {
-    const limiter = new SoundRateLimiter();
+    const limiter = createSoundRateLimiter();
     expect(limiter.tryAcquire('break:stone', 0, 50)).toBe(true);
     expect(limiter.tryAcquire('break:stone', 30, 50)).toBe(false);
     expect(limiter.tryAcquire('break:wood', 30, 50)).toBe(true);

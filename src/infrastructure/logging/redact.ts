@@ -1,12 +1,10 @@
 /**
- * Redaction helper: last line of defence before anything is stored/exported.
- * Schema payloads are coarse by construction, but error messages/stacks are
- * free text from the browser and can embed URLs, paths or tokens. Every
- * string field passes through here on record (see EventLog).
+ * Redaction for free-text fields (error messages/stacks, action details)
+ * before storage; structured schema fields are coarse by construction.
  */
 
-const MAX_TEXT = 500;
-const MAX_STACK = 1500;
+const MAX_REDACTED_TEXT_LENGTH = 500;
+const MAX_REDACTED_STACK_LENGTH = 1500;
 
 const PATTERNS: readonly (readonly [RegExp, string])[] = [
   // email addresses
@@ -25,14 +23,14 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
   [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<ip>'],
 ];
 
-export function redactText(text: string, maxLength: number = MAX_TEXT): string {
+export function redactText(text: string, maxLength: number = MAX_REDACTED_TEXT_LENGTH): string {
   let out = text;
   for (const [pattern, replacement] of PATTERNS) out = out.replace(pattern, replacement);
   return out.length > maxLength ? `${out.slice(0, maxLength)}…` : out;
 }
 
 export function redactStack(stack: string): string {
-  return redactText(stack, MAX_STACK);
+  return redactText(stack, MAX_REDACTED_STACK_LENGTH);
 }
 
 /** Keys whose values never belong in a diagnostic export. */
@@ -49,7 +47,7 @@ export function redactValue(value: unknown, depth = 0): unknown {
   if (Array.isArray(value)) return value.slice(0, 50).map((v) => redactValue(v, depth + 1));
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+    for (const [key, v] of Object.entries(value)) {
       if (SENSITIVE_KEY.test(key)) continue;
       out[key] = redactValue(v, depth + 1);
     }

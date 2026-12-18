@@ -11,7 +11,7 @@ import type { Game } from './application/game';
 
 declare global {
   interface Window {
-    /** Running game instance, exposed for inspection and e2e assertions. */
+    /** Debug hook: dev or ?voxel-debug=1 only (config/debug-hook); cleared on dispose. */
     __voxel?: Game;
   }
 }

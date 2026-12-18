@@ -4,7 +4,7 @@
  */
 export class RingBuffer<T> {
   readonly #capacity: number;
-  readonly #items: (T | undefined)[];
+  readonly #items: ({ readonly value: T } | undefined)[];
   #head = 0; // index of oldest item
   #size = 0;
   #dropped = 0;
@@ -30,10 +30,10 @@ export class RingBuffer<T> {
 
   push(item: T): void {
     if (this.#size < this.#capacity) {
-      this.#items[(this.#head + this.#size) % this.#capacity] = item;
+      this.#items[(this.#head + this.#size) % this.#capacity] = { value: item };
       this.#size++;
     } else {
-      this.#items[this.#head] = item;
+      this.#items[this.#head] = { value: item };
       this.#head = (this.#head + 1) % this.#capacity;
       this.#dropped++;
     }
@@ -43,7 +43,8 @@ export class RingBuffer<T> {
   toArray(): T[] {
     const out: T[] = [];
     for (let i = 0; i < this.#size; i++) {
-      out.push(this.#items[(this.#head + i) % this.#capacity] as T);
+      const slot = this.#items[(this.#head + i) % this.#capacity];
+      if (slot) out.push(slot.value);
     }
     return out;
   }

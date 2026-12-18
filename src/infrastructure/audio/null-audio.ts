@@ -10,5 +10,7 @@ export class NullAudio implements IAudioPort {
   setVolumes(_sfx: number, _music: number, _muted: boolean): void {}
   play(_event: GameEvent): void {}
   setAmbience(_dayFraction: number, _underwater: boolean): void {}
+  pause(): void {}
+  resume(): void {}
   dispose(): void {}
 }
