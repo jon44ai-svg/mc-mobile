@@ -1,22 +1,8 @@
 /**
- * Save/load finite-state machine: the load-settled gate.
- *
- * The critical bug this exists to prevent: Game.start() used to mark
- * itself started and build a fresh generated world *before* awaiting
- * the save load, so any saveNow() landing during that await (pause on
- * tab-hide, dispose on unmount, quit) serialised the fresh world over
- * the player's existing save. Here a save can only begin from
- * idle/saving/error — states reachable only after `settleLoad` — so
- * writes during loading are rejected, never queued over the old save.
- *
- * `blocked` is the quarantine state: a save exists but could not be
- * read/applied, and overwriting it needs an explicit user choice on
- * the Worlds screen, so every save is rejected for the session.
- *
- * A monotonically increasing generation identifies each save attempt;
- * a completion carrying a stale generation (superseded attempt) is
- * ignored instead of clobbering newer state. Dirty tracking uses its
- * own sequence so edits made while a write is in flight stay dirty.
+ * Save FSM / load-settled gate: writes are rejected while loading or
+ * quarantined, so a save during startup can never overwrite the
+ * existing save with the fresh world. Generation + dirty sequence
+ * make stale completions and in-flight edits safe.
  */
 export type SaveState = 'not-started' | 'loading' | 'idle' | 'saving' | 'error' | 'blocked';
 

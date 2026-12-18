@@ -33,7 +33,8 @@ export async function setupRenderer(state: GameState, world: World): Promise<boo
       // Uncaptured GPU errors otherwise black-screen silently. After a
       // threshold on WebGPU, save and reload once with ?webgl.
       state.gpuErrors++;
-      if (state.gpuErrors < GPU_ERROR_FALLBACK_THRESHOLD || state.rendererHandle?.backend !== 'webgpu') return;
+      if (state.gpuErrors < GPU_ERROR_FALLBACK_THRESHOLD || state.rendering?.rendererHandle.backend !== 'webgpu')
+        return;
       if (!claimWebglFallback()) return;
       void (async () => {
         await saveNow(state);
@@ -45,34 +46,36 @@ export async function setupRenderer(state: GameState, world: World): Promise<boo
     await rendererHandle.dispose();
     return false;
   }
-  state.rendererHandle = rendererHandle;
   if (rendererHandle.deviceLost) state.session.send({ type: 'device-lost' });
   state.backend = rendererHandle.backend;
   logEvent(state, { kind: 'renderer-ready', backend: rendererHandle.backend });
-  const renderer = rendererHandle.renderer;
-  state.adaptiveDpr = new AdaptiveDpr(renderer, state.settings.quality);
-
   const scene = new THREE.Scene();
-  state.scene = scene;
   const camera = new THREE.PerspectiveCamera(state.settings.fov, 1, CAMERA_NEAR_BLOCKS, CAMERA_FAR_BLOCKS);
-  state.camera = camera;
   scene.add(camera);
-
   // Single-file build: module workers cannot load from file://, mesh synchronously.
-  state.worldRenderer = new WorldRenderer(world, scene, {
+  const worldRenderer = new WorldRenderer(world, scene, {
     useWorkers: import.meta.env.VITE_SINGLE_FILE !== '1',
   });
-  state.worldRenderer.group.position.set(state.windowOrigin.x, 0, state.windowOrigin.z);
-  state.sky = new Sky(scene);
-  state.particles = new Particles(scene);
-  state.viewModel = new ViewModel(camera);
-  state.mobRenderer = new MobRenderer();
-  scene.add(state.mobRenderer.group);
-  state.highlight = new THREE.LineSegments(
+  worldRenderer.group.position.set(state.windowOrigin.x, 0, state.windowOrigin.z);
+  const mobRenderer = new MobRenderer();
+  scene.add(mobRenderer.group);
+  const highlight = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(HIGHLIGHT_BOX_SIZE, HIGHLIGHT_BOX_SIZE, HIGHLIGHT_BOX_SIZE)),
     new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: HIGHLIGHT_OPACITY }),
   );
-  state.highlight.visible = false;
-  scene.add(state.highlight);
+  highlight.visible = false;
+  scene.add(highlight);
+  state.rendering = {
+    rendererHandle,
+    scene,
+    camera,
+    worldRenderer,
+    sky: new Sky(scene),
+    particles: new Particles(scene),
+    viewModel: new ViewModel(camera),
+    mobRenderer,
+    highlight,
+    adaptiveDpr: new AdaptiveDpr(rendererHandle.renderer, state.settings.quality),
+  };
   return true;
 }

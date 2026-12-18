@@ -10,9 +10,9 @@ export function pauseGame(state: GameState): void {
   if (!state.session.send({ type: 'pause' })) return;
   logEvent(state, { kind: 'lifecycle', phase: 'pause' });
   state.input.resetAll();
-  state.touch?.reset();
-  state.desktop?.reset();
-  state.desktop?.releasePointerLock();
+  state.controls?.touch.reset();
+  state.controls?.desktop.reset();
+  state.controls?.desktop.releasePointerLock();
   state.actions.clear();
   void saveNow(state);
   emitHud(state);
@@ -21,8 +21,8 @@ export function pauseGame(state: GameState): void {
 export function resumeGame(state: GameState): void {
   // Rejected unless paused: dead/device-lost/loading cannot resume.
   if (!state.session.send({ type: 'resume' })) return;
-  state.touch?.reset();
-  state.desktop?.reset();
+  state.controls?.touch.reset();
+  state.controls?.desktop.reset();
   state.input.resetAll();
   state.actions.clear();
   logEvent(state, { kind: 'lifecycle', phase: 'resume' });
@@ -38,17 +38,17 @@ export function disposeGame(state: GameState): void {
   // Gated by the save machine: during loading this is rejected and the
   // existing save survives; after load settles it persists progress.
   void saveNow(state);
-  state.rendererHandle?.renderer.setAnimationLoop(null);
-  state.touch?.dispose();
-  state.desktop?.dispose();
+  state.rendering?.rendererHandle.renderer.setAnimationLoop(null);
+  state.controls?.touch.dispose();
+  state.controls?.desktop.dispose();
   for (const dispose of state.disposers.splice(0)) dispose();
-  state.worldRenderer?.dispose();
-  state.sky?.dispose();
-  state.particles?.dispose();
-  state.viewModel?.dispose();
-  state.mobRenderer?.dispose();
+  state.rendering?.worldRenderer.dispose();
+  state.rendering?.sky.dispose();
+  state.rendering?.particles.dispose();
+  state.rendering?.viewModel.dispose();
+  state.rendering?.mobRenderer.dispose();
   state.audio.dispose();
-  void state.rendererHandle?.dispose();
+  void state.rendering?.rendererHandle.dispose();
 }
 
 export function respawnPlayer(state: GameState): void {
@@ -81,26 +81,28 @@ export function toggleFly(state: GameState): void {
 export function applySettings(state: GameState, settings: Settings): void {
   state.settings = settings;
   state.audio.setVolumes(settings.sfxVolume, settings.musicVolume, settings.muted);
-  state.adaptiveDpr?.setQuality(settings.quality);
+  state.rendering?.adaptiveDpr.setQuality(settings.quality);
   state.hasPausedFrameRendered = false;
-  if (state.camera) {
-    state.camera.fov = settings.fov;
-    state.camera.updateProjectionMatrix();
+  const camera = state.rendering?.camera;
+  if (camera) {
+    camera.fov = settings.fov;
+    camera.updateProjectionMatrix();
   }
   resize(state);
 }
 
 export function resize(state: GameState): void {
   const { width, height } = viewportSize(state.args.canvas);
-  if (state.camera) {
+  const camera = state.rendering?.camera;
+  if (camera) {
     // Portrait phones: widen FOV so horizontal view is not tunnel vision.
     const aspect = width / Math.max(1, height);
-    state.camera.aspect = aspect;
-    state.camera.fov =
+    camera.aspect = aspect;
+    camera.fov =
       aspect < 1
         ? Math.min(PORTRAIT_FOV_MAX_DEGREES, state.settings.fov + (1 - aspect) * PORTRAIT_FOV_GAIN_DEGREES)
         : state.settings.fov;
-    state.camera.updateProjectionMatrix();
+    camera.updateProjectionMatrix();
   }
-  state.adaptiveDpr?.resize(width, height);
+  state.rendering?.adaptiveDpr.resize(width, height);
 }

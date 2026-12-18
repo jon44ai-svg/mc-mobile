@@ -71,7 +71,7 @@ export function grant(state: GameState, itemId: string, count: number): void {
 export function syncViewModel(state: GameState): void {
   const itemId = selectedItemId(state.bag);
   const def = itemId ? itemDef(itemId) : undefined;
-  state.viewModel?.setBlock(def?.blockId ?? null);
+  state.rendering?.viewModel.setBlock(def?.blockId ?? null);
 }
 
 export function syncWindow(state: GameState): void {
@@ -81,8 +81,8 @@ export function syncWindow(state: GameState): void {
   if (!origin) return;
   state.windowOrigin = origin;
   fillWindow(world, chunked, origin);
-  state.worldRenderer?.group.position.set(origin.x, 0, origin.z);
-  state.worldRenderer?.rebuild();
+  state.rendering?.worldRenderer.group.position.set(origin.x, 0, origin.z);
+  state.rendering?.worldRenderer.rebuild();
 }
 
 /** Move the player to bed/world spawn and reset vitals. */

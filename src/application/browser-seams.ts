@@ -1,12 +1,8 @@
 import type { ActionHooks } from '../domain/contracts';
 
 /**
- * The only imperative-DOM code in the application layer, isolated
- * behind adapters that return their own cleanup. React/Redact owns
- * the DOM; these exist because the shell renders plain HUD buttons /
- * joystick bases the imperative game must bind to. Flagged for
- * integration: presentation should own these bindings and pass
- * intents through GamePort instead.
+ * The only imperative-DOM code in this layer, behind cleanup-returning
+ * adapters. Flagged: presentation should own these bindings.
  */
 
 function hudButtonId(e: Event): string | null {

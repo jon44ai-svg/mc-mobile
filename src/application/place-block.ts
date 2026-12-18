@@ -99,7 +99,7 @@ export function placeOnce(state: GameState, source = 'repeat'): void {
   }
   logAction(state, 'place', 'success', `${source} ${itemId}`);
   settleColumn(state, plan.x, plan.y, plan.z);
-  state.viewModel?.swing();
+  state.rendering?.viewModel.swing();
   emitEvent(state, { type: 'block-placed', x: plan.x, y: plan.y, z: plan.z, blockId: plan.blockId });
   if (plan.consume && itemId) state.bag.inventory.remove(itemId, 1);
   state.fluids?.notifyChanged(plan.x, plan.y, plan.z);

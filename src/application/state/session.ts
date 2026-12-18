@@ -1,18 +1,7 @@
 /**
- * Session/play finite-state machine for one Game instance.
- *
- * Replaces the implicit state that used to be spread over the
- * started/paused/dead/deviceLost/disposed booleans in game.ts, where
- * combinations like paused-over-dead or resume-while-dead were
- * representable and reachable. Here every transition is explicit:
- * `send` returns false and leaves the state untouched when the event
- * is not valid from the current state, so callers can guard on the
- * result instead of re-deriving legality from flags.
- *
- * Pointer lock and fullscreen are deliberately NOT modelled here:
- * they live in presentation (desktop-controls.ts, fullscreen.ts),
- * which this layer must not import. The game only reacts to the
- * pause request those adapters raise.
+ * Session FSM: invalid transitions return false, state unchanged, so
+ * paused-over-dead / resume-while-dead are unrepresentable. Pointer
+ * lock and fullscreen live in presentation, not here.
  */
 export type SessionState =
   | { readonly kind: 'title' }

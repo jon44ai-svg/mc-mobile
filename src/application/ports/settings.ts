@@ -17,10 +17,7 @@ export interface Settings {
   backend: 'auto' | 'webgpu' | 'webgl';
   /** Local diagnostic log (memory-only; export is explicit). See docs/LOGGING.md. */
   diagnosticsEnabled: boolean;
-  /**
-   * Batch 1 death rule: true = keep inventory/armor on death, false =
-   * drop them (vanilla default). Applied via applySettings like the rest.
-   */
+  /** Death rule: true = keep inventory/armor, false = drop (vanilla). */
   keepInventory: boolean;
 }
 
@@ -54,34 +51,32 @@ function boolSetting(value: unknown, fallback: boolean): boolean {
 }
 
 function oneOfSetting<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
-  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+  return allowed.find((candidate) => candidate === value) ?? fallback;
 }
 
 /**
- * Validate/clamp an unknown value into a complete Settings object.
- * Single owner of settings validation: shell persistence, save-snapshot
- * restore and import all funnel through here (field-by-field degrade to
- * DEFAULT_SETTINGS, never throw).
+ * Validate/clamp unknown input into complete Settings; the single
+ * validation owner for shell persistence and save restore. Never throws.
  */
 export function sanitizeSettings(raw: unknown): Settings {
-  const src: Record<string, unknown> = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const src = new Map<string, unknown>(raw !== null && typeof raw === 'object' ? Object.entries(raw) : []);
   const d = DEFAULT_SETTINGS;
   return {
-    sensitivity: clampSetting(src['sensitivity'], 0.2, 3, d.sensitivity),
-    fov: clampSetting(src['fov'], 50, 110, d.fov),
-    invertY: boolSetting(src['invertY'], d.invertY),
-    quality: oneOfSetting(src['quality'], QUALITIES, d.quality),
-    buttonScale: clampSetting(src['buttonScale'], 0.7, 1.5, d.buttonScale),
-    buttonOpacity: clampSetting(src['buttonOpacity'], 0.3, 1, d.buttonOpacity),
-    leftHanded: boolSetting(src['leftHanded'], d.leftHanded),
-    sfxVolume: clampSetting(src['sfxVolume'], 0, 1, d.sfxVolume),
-    musicVolume: clampSetting(src['musicVolume'], 0, 1, d.musicVolume),
-    muted: boolSetting(src['muted'], d.muted),
-    reducedMotion: boolSetting(src['reducedMotion'], d.reducedMotion),
-    showFps: boolSetting(src['showFps'], d.showFps),
-    backend: oneOfSetting(src['backend'], BACKENDS, d.backend),
-    diagnosticsEnabled: boolSetting(src['diagnosticsEnabled'], d.diagnosticsEnabled),
-    keepInventory: boolSetting(src['keepInventory'], d.keepInventory),
+    sensitivity: clampSetting(src.get('sensitivity'), 0.2, 3, d.sensitivity),
+    fov: clampSetting(src.get('fov'), 50, 110, d.fov),
+    invertY: boolSetting(src.get('invertY'), d.invertY),
+    quality: oneOfSetting(src.get('quality'), QUALITIES, d.quality),
+    buttonScale: clampSetting(src.get('buttonScale'), 0.7, 1.5, d.buttonScale),
+    buttonOpacity: clampSetting(src.get('buttonOpacity'), 0.3, 1, d.buttonOpacity),
+    leftHanded: boolSetting(src.get('leftHanded'), d.leftHanded),
+    sfxVolume: clampSetting(src.get('sfxVolume'), 0, 1, d.sfxVolume),
+    musicVolume: clampSetting(src.get('musicVolume'), 0, 1, d.musicVolume),
+    muted: boolSetting(src.get('muted'), d.muted),
+    reducedMotion: boolSetting(src.get('reducedMotion'), d.reducedMotion),
+    showFps: boolSetting(src.get('showFps'), d.showFps),
+    backend: oneOfSetting(src.get('backend'), BACKENDS, d.backend),
+    diagnosticsEnabled: boolSetting(src.get('diagnosticsEnabled'), d.diagnosticsEnabled),
+    keepInventory: boolSetting(src.get('keepInventory'), d.keepInventory),
   };
 }
 

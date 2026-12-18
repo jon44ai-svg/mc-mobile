@@ -43,7 +43,7 @@ export function updateArrows(state: GameState, dtSeconds: number): void {
         if (result.died && mob) {
           emitEvent(state, { type: 'mob-died', kind: mob.kind });
           if (state.policy.collectsDrops) for (const drop of result.drops) grant(state, drop.itemId, drop.count);
-          state.particles?.burst(mob.pos, MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT);
+          state.rendering?.particles.burst(mob.pos, MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT);
         }
       }
     } else if (hit.kind === 'target' && state.policy.takesDamage) {
@@ -107,9 +107,9 @@ export function die(state: GameState, cause: string): void {
     state.bag.inventory = Inventory.deserialize(plan.keptSlots, 36);
     state.armor = plan.keptArmor;
   }
-  state.touch?.reset();
-  state.desktop?.reset();
-  state.desktop?.releasePointerLock();
+  state.controls?.touch.reset();
+  state.controls?.desktop.reset();
+  state.controls?.desktop.releasePointerLock();
   state.input.resetAll();
   emitEvent(state, { type: 'died', cause });
   void saveNow(state);

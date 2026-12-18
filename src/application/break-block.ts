@@ -34,7 +34,7 @@ function completeBreak(state: GameState, hit: RaycastHit): void {
   state.fluids?.notifyChanged(hit.x, hit.y, hit.z);
   logAction(state, 'break', 'success', BLOCKS[hit.blockId]?.name ?? String(hit.blockId));
   settleColumn(state, hit.x, hit.y + 1, hit.z);
-  state.particles?.burstBlock(
+  state.rendering?.particles.burstBlock(
     { x: hit.x + 0.5, y: hit.y + 0.5, z: hit.z + 0.5 },
     hit.blockId,
     BLOCK_BREAK_PARTICLE_COUNT,

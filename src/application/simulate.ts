@@ -60,7 +60,6 @@ export function simulate(state: GameState, player: Player, dtSeconds: number): v
       }
     }
 
-    // Footsteps
     state.stepDistance += player.distanceTravelled;
     player.distanceTravelled = 0;
     if (player.onGround && state.stepDistance > STEP_DISTANCE_BLOCKS) {
@@ -69,7 +68,6 @@ export function simulate(state: GameState, player: Player, dtSeconds: number): v
       emitEvent(state, { type: 'step', blockId: below ?? BLOCK.grass });
     }
 
-    // Drowning
     if (eyeBlock === BLOCK.water && state.policy.takesDamage) {
       state.underwaterSeconds += dtSeconds;
       if (state.underwaterSeconds > DROWN_AFTER_SECONDS) {
@@ -80,7 +78,6 @@ export function simulate(state: GameState, player: Player, dtSeconds: number): v
       state.underwaterSeconds = 0;
     }
 
-    // Held actions
     state.attackCooldown = Math.max(0, state.attackCooldown - dtSeconds);
     updateBreaking(state, dtSeconds);
     if (state.actions.isPlaceHeld) {
@@ -91,7 +88,6 @@ export function simulate(state: GameState, player: Player, dtSeconds: number): v
       }
     }
 
-    // Clock, vitals, mobs
     const phase = state.clock.advance(dtSeconds);
     if (phase) emitEvent(state, { type: 'day-phase', phase });
     if (state.policy.doesHungerTick) {
@@ -129,7 +125,6 @@ export function simulate(state: GameState, player: Player, dtSeconds: number): v
       syncWindow(state);
     }
 
-    // Autosave
     state.autosaveTimer += dtSeconds;
     if (state.save.isDirty && state.autosaveTimer > AUTOSAVE_INTERVAL_SECONDS) {
       state.autosaveTimer = 0;

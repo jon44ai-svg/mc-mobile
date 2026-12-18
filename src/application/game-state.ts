@@ -59,6 +59,25 @@ const DEFAULT_HOTBAR: readonly (string | null)[] = [
   'block:torch',
 ];
 
+/** Renderer + scene graph, created together in setupRenderer. */
+export interface RenderingBundle {
+  readonly rendererHandle: RendererHandle;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly worldRenderer: WorldRenderer;
+  readonly sky: Sky;
+  readonly particles: Particles;
+  readonly viewModel: ViewModel;
+  readonly mobRenderer: MobRenderer;
+  readonly highlight: THREE.LineSegments;
+  readonly adaptiveDpr: AdaptiveDpr;
+}
+
+export interface ControlsBundle {
+  readonly touch: TouchControls;
+  readonly desktop: DesktopControls;
+}
+
 /**
  * All mutable game state in one explicit record. Modules operate on
  * it with plain functions; the Game class only owns identity and
@@ -90,20 +109,12 @@ export interface GameState {
   fluids: FluidSim | null;
   arrows: ArrowProjectile[];
   pickups: { pos: { x: number; y: number; z: number }; stack: ItemStack }[];
-  rendererHandle: RendererHandle | null;
-  scene: THREE.Scene | null;
-  camera: THREE.PerspectiveCamera | null;
-  worldRenderer: WorldRenderer | null;
-  sky: Sky | null;
-  particles: Particles | null;
-  viewModel: ViewModel | null;
-  mobRenderer: MobRenderer | null;
-  highlight: THREE.LineSegments | null;
+  /** Null until setupRenderer completes; set atomically, never piecemeal. */
+  rendering: RenderingBundle | null;
+  /** Null until startup wires input; set atomically. */
+  controls: ControlsBundle | null;
   readonly audio: ProceduralAudio;
   readonly input: InputState;
-  touch: TouchControls | null;
-  desktop: DesktopControls | null;
-  adaptiveDpr: AdaptiveDpr | null;
   readonly disposers: (() => void)[];
   hud: HudState | null;
   isFlying: boolean;
@@ -153,20 +164,10 @@ export function createGameState(args: GameArgs): GameState {
     fluids: null,
     arrows: [],
     pickups: [],
-    rendererHandle: null,
-    scene: null,
-    camera: null,
-    worldRenderer: null,
-    sky: null,
-    particles: null,
-    viewModel: null,
-    mobRenderer: null,
-    highlight: null,
+    rendering: null,
+    controls: null,
     audio: new ProceduralAudio(),
     input: new InputState(),
-    touch: null,
-    desktop: null,
-    adaptiveDpr: null,
     disposers: [],
     hud: null,
     isFlying: false,

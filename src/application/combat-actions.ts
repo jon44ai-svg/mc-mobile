@@ -22,7 +22,7 @@ export function fireBow(state: GameState): void {
     if (damageSelectedTool(state.bag)) emitEvent(state, { type: 'ui-click' });
   }
   state.arrows.push(createArrowFromLook(player.eyePosition, player.yaw, player.pitch, power, 'player'));
-  state.viewModel?.swing();
+  state.rendering?.viewModel.swing();
   emitHud(state);
 }
 
@@ -36,7 +36,7 @@ export function attackOrStartBreak(state: GameState, source = 'unknown'): void {
     return;
   }
   state.audio.unlock();
-  state.viewModel?.swing();
+  state.rendering?.viewModel.swing();
   if (state.attackCooldown > 0) {
     logAction(state, 'attack', 'cooldown', source);
     return;
@@ -59,7 +59,7 @@ export function attackOrStartBreak(state: GameState, source = 'unknown'): void {
             emitEvent(state, { type: 'item-gained', itemId: drop.itemId, count: drop.count });
           }
         }
-        state.particles?.burst(mob.pos, MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT);
+        state.rendering?.particles.burst(mob.pos, MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT);
       }
     }
     emitHud(state);

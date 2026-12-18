@@ -82,12 +82,12 @@ export async function startGame(state: GameState): Promise<void> {
   };
   const currentSettings = (): Settings => state.settings;
   const joystick = joystickElements();
-  state.touch = new TouchControls(state.args.layer, state.input, actions, CONFIG.interact, {
+  const touch = new TouchControls(state.args.layer, state.input, actions, CONFIG.interact, {
     settings: currentSettings,
     joystickBase: joystick.base,
     joystickKnob: joystick.knob,
   });
-  state.desktop = new DesktopControls(state.args.layer, state.input, actions, CONFIG.interact, {
+  const desktop = new DesktopControls(state.args.layer, state.input, actions, CONFIG.interact, {
     settings: currentSettings,
     onPause: () => {
       if (state.session.isPlaying) callbacks.onPauseRequest();
@@ -95,6 +95,7 @@ export async function startGame(state: GameState): Promise<void> {
     onToggleFly: () => toggleFly(state),
     onInventory: () => undefined, // shell owns the E key overlay
   });
+  state.controls = { touch, desktop };
   state.disposers.push(
     bindHudButtons(actions, {
       setJumpHeld: (held) => {
@@ -132,6 +133,6 @@ export async function startGame(state: GameState): Promise<void> {
   callbacks.onReady(state.backend);
   emitHud(state);
   state.lastFrameAt = performance.now();
-  state.rendererHandle?.renderer.setAnimationLoop((t) => frameStep(state, t));
+  state.rendering?.rendererHandle.renderer.setAnimationLoop((t) => frameStep(state, t));
   if (!load.wasLoadedFromSave) void saveNow(state); // rejected by the gate when blocked
 }

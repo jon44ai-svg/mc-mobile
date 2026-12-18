@@ -11,7 +11,7 @@ import {
   swapHotbar,
 } from './player-actions';
 
-/** Shell-facing actions: pure bag/panel rules + log/event/HUD effects. */
+/** Shell-facing bag actions: pure rules + log/event/HUD effects. */
 
 export function selectSlotAction(state: GameState, index: number): void {
   if (!selectSlot(state.bag, index)) return;

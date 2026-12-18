@@ -36,12 +36,10 @@ import { startGame } from './startup';
 export type { GameArgs } from './game-state';
 
 /**
- * One mounted world behind GamePort. Identity/lifecycle only: all
- * state lives in an explicit GameState record and all behavior in
- * module functions over it. Constructor takes every dependency up
- * front and does no I/O; start() is the async lifecycle step the
- * shell drives (load save, create renderer), gated by the session
- * and save FSMs.
+ * One mounted world behind GamePort: identity/lifecycle only, all
+ * behavior in module functions over the GameState record. The
+ * constructor does no I/O; start() is the async lifecycle step.
+ * (Over 150 lines only because GamePort has this many delegations.)
  */
 export class Game implements GamePort {
   readonly #state: GameState;

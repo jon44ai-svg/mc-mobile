@@ -45,18 +45,16 @@ export interface GamePort {
   respawn(): void;
   toggleFly(): void;
   applySettings(settings: Settings): void;
-  /** Resolves true when persisted (or nothing to persist yet), false on failure. */
+  /** True when persisted/nothing to persist; false on failure or while load is unsettled/blocked. */
   saveNow(): Promise<boolean>;
   readonly hud: HudState;
 
-  // ---------------------------------------------------------- Batch 1
-  // Optional until coordinator wiring lands in game.ts; the shell
-  // feature-detects each method and toasts "not available yet" instead
-  // of crashing. All return false = refused, no mutation (moveInventory
-  // convention). Implementations must emit a fresh HudState afterwards.
+  // Panel/armor methods: optional only because the presentation stub
+  // does not implement them yet (flagged for integration). False =
+  // refused, no mutation; implementations emit a fresh HudState.
 
   openArmorPanel?(): void;
-  /** Close hud.panel; return crafting-grid items to the bag, resume play. */
+  /** Close hud.panel; return crafting-grid items to the bag. */
   closePanel?(): void;
   /**
    * Tap-to-transfer a whole stack between the open chest and the bag:

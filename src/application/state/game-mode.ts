@@ -1,16 +1,9 @@
 import type { GameMode } from '../../domain/contracts';
 
 /**
- * Survival/creative rules as one capability record, decided once from
- * the world mode instead of re-derived at ~25 scattered
- * `mode === 'survival'` sites in game.ts. Mode is fixed for a world's
- * lifetime, so the policy is a frozen value object injected at
- * construction; live settings (e.g. keepInventory) stay separate and
- * combine with a capability at the call site.
- *
- * Domain/presentation sites still branching on mode (placement.ts,
- * save.ts, GameScreen/InventorySheet/screens) are flagged for
- * integration to adopt this record; they are outside stream A.
+ * Survival/creative capability record, decided once from the world
+ * mode. Live settings (keepInventory) combine at the call site.
+ * Domain/presentation mode branches are flagged for integration.
  */
 export interface GameModePolicy {
   readonly mode: GameMode;

@@ -44,8 +44,8 @@ export function aim(state: GameState, selectable?: (blockId: number) => boolean)
 }
 
 export function mobInCrosshair(state: GameState): Mob | null {
-  const { player, camera, mobs } = state;
-  if (!player || !camera || !mobs) return null;
+  const { player, mobs } = state;
+  if (!player || !state.rendering || !mobs) return null;
   const eye = player.eyePosition;
   const dir = lookDirection(player.yaw, player.pitch);
   let best: Mob | null = null;

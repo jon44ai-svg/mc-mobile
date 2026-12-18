@@ -1,12 +1,6 @@
 /**
- * Transient held-action state: which input sources currently hold
- * break/place, an in-progress bow draw, and block-crack progress.
- *
- * One owner with one `clear()` so death, pause, respawn and dispose
- * all drop the whole bundle. Previously these were separate fields
- * and death cleared the held sources but not the bow draw or crack,
- * so the HUD kept showing a draw while dead and releasing the button
- * after respawn fired a stale arrow.
+ * Held break/place sources + bow draw + crack, one owner and one
+ * clear() so death/pause/respawn/dispose drop the whole bundle.
  */
 export interface CrackState {
   readonly x: number;

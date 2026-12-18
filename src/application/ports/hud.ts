@@ -23,7 +23,7 @@ export interface FurnaceHudState {
 }
 
 /**
- * The Batch 1 panel the player currently has open, if any. `pos` is the
+ * The panel the player currently has open, if any. `pos` is the
  * block position for chest/furnace/crafting-table/sign (null for armor).
  * Only the payload matching `kind` is populated; the rest stay absent.
  */
