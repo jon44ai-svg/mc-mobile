@@ -200,16 +200,17 @@ test('desktop survival: unplaceable/0-stock place explains itself, break collect
   const worldBefore = await nonAir(page);
   await page.mouse.click(cx, cy, { button: 'right' });
   await expect.poll(async () => nonAir(page)).toBe(worldBefore + 1);
+  // v0.3.1: a slot whose stock hits 0 clears (no Clay x0 ghost slot).
   await expect
     .poll(async () => page.evaluate((index) => window.__voxel?.hud.hotbar[index]?.count ?? -1, slot))
-    .toBe(countBefore - 1);
+    .toBe(countBefore - 1 === 0 ? -1 : countBefore - 1);
 
-  // At 0 stock the slot stays visible (honest zero) and placing explains
-  // itself instead of silently failing.
+  // At 0 stock the slot is empty and placing explains itself instead of
+  // silently failing.
   if (countBefore - 1 === 0) {
     const worldAtZero = await nonAir(page);
     await page.mouse.click(cx, cy, { button: 'right' });
-    await expect(page.getByText(/No .* left/)).toBeVisible();
+    await expect(page.getByText(/Select a block|No .* left/)).toBeVisible();
     expect(await nonAir(page)).toBe(worldAtZero);
   }
 });
