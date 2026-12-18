@@ -1,13 +1,7 @@
 import { BLOCKS } from '../../config/blocks';
 import { buildBlockTable, meshChunk } from './mesher-kernel';
 
-/**
- * Mesher worker entry (spawned by world-renderer.ts via
- * `new Worker(new URL('./mesher-worker.ts', import.meta.url))`).
- * Receives a transferable copy of the world voxels plus a chunk rect,
- * returns transferable geometry buffers. The block table is rebuilt
- * here from the registry so jobs stay small and always in sync.
- */
+// Mesher worker entry: transferable world snapshot in, geometry out.
 
 export interface MesherJob {
   readonly jobId: number;
@@ -58,10 +52,9 @@ interface WorkerScope {
   postMessage(message: MesherResult | MesherError, transfer?: Transferable[]): void;
 }
 
-// `self` is typed as Window under the DOM lib; narrow to the worker API.
-const scope = globalThis as unknown as WorkerScope;
+declare const self: WorkerScope;
 
-scope.addEventListener('message', (event) => {
+self.addEventListener('message', (event) => {
   const job = event.data;
   const t0 = performance.now();
   try {
@@ -88,7 +81,7 @@ scope.addEventListener('message', (event) => {
       translucent: mesh.translucent,
       meshMs: performance.now() - t0,
     };
-    scope.postMessage(result, [
+    self.postMessage(result, [
       mesh.opaque.positions.buffer,
       mesh.opaque.uvs.buffer,
       mesh.opaque.colors.buffer,
@@ -100,7 +93,7 @@ scope.addEventListener('message', (event) => {
     ]);
   } catch (error) {
     // Per-job error channel: one bad chunk must not kill the pool.
-    scope.postMessage(
+    self.postMessage(
       {
         jobId: job.jobId,
         key: job.key,

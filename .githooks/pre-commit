@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Pre-commit gate (docs/CODE-DISCIPLINES.md): format + type-aware lint on
+# staged files, knip dead-code check, and unit tests related to the staged
+# change (full suite when package/config files are staged).
+#
+# Enable once per clone: bun run setup:hooks  (sets core.hooksPath=.githooks)
+# Bypass is possible with --no-verify, but CI mirrors these gates.
+#
+# Caveat: hooks read the working tree, not the index. With partially staged
+# files the checks see unstaged edits too; stage fully (or stash) for an
+# exact preview of what CI will see.
+set -u
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+fail() {
+  echo "" >&2
+  echo "pre-commit FAILED: $1" >&2
+  echo "$2" >&2
+  echo "Fix it and re-stage, or bypass once with: git commit --no-verify (CI still gates)" >&2
+  exit 1
+}
+
+if [ ! -x node_modules/.bin/oxlint ] || [ ! -x node_modules/.bin/oxfmt ]; then
+  fail "dependencies are not installed" "Run: bun install"
+fi
+
+format_files=()
+lint_files=()
+test_files=()
+knip_needed=0
+full_tests=0
+
+while IFS= read -r -d '' file; do
+  case "$file" in
+    *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs)
+      format_files+=("$file")
+      lint_files+=("$file")
+      knip_needed=1
+      case "$file" in
+        *.ts | *.tsx) test_files+=("$file") ;;
+      esac
+      ;;
+    *.json | *.jsonc | *.md | *.yml | *.yaml | *.css | *.html)
+      format_files+=("$file")
+      case "$file" in
+        *.json | *.jsonc) knip_needed=1 ;;
+      esac
+      ;;
+  esac
+  case "$file" in
+    package.json | bun.lock | tsconfig.json | vite.config.ts | vitest.config.ts | playwright.config.ts)
+      full_tests=1
+      ;;
+  esac
+done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+
+if [ "${#format_files[@]}" -eq 0 ] && [ "$knip_needed" -eq 0 ]; then
+  echo "pre-commit: no formattable/code files staged, skipping checks"
+  exit 0
+fi
+
+if [ "${#format_files[@]}" -gt 0 ]; then
+  echo "pre-commit: oxfmt --check (${#format_files[@]} staged file(s))"
+  ./node_modules/.bin/oxfmt --check "${format_files[@]}" ||
+    fail "staged files are not formatted" "Run: bun run format   then re-stage the formatted files"
+fi
+
+if [ "${#lint_files[@]}" -gt 0 ]; then
+  echo "pre-commit: oxlint --deny-warnings (type-aware, ${#lint_files[@]} staged file(s))"
+  ./node_modules/.bin/oxlint --deny-warnings "${lint_files[@]}" ||
+    fail "oxlint reported errors/warnings in staged files" "See the diagnostics above; disciplines are in docs/CODE-DISCIPLINES.md"
+fi
+
+if [ "$knip_needed" -eq 1 ]; then
+  echo "pre-commit: knip (dead files/deps gate)"
+  bun run knip ||
+    fail "knip found dead files or dependency problems" "Remove the dead code, or record a justified knip.json exception"
+fi
+
+if [ "$full_tests" -eq 1 ]; then
+  echo "pre-commit: full unit tests (package/config change staged)"
+  bun run test ||
+    fail "unit tests failed" "Run: bun run test   to reproduce"
+elif [ "${#test_files[@]}" -gt 0 ]; then
+  echo "pre-commit: vitest related (${#test_files[@]} staged ts/tsx file(s))"
+  ./node_modules/.bin/vitest related --run "${test_files[@]}" ||
+    fail "related unit tests failed" "Run: bun run test   for the full suite"
+fi
+
+echo "pre-commit: all checks passed"

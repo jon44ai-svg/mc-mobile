@@ -6,16 +6,10 @@ import { redact } from '@tanstack/redact/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
-/**
- * Build-generated service-worker precache (2026-12-18): after the bundle
- * (and public/ copy) lands in dist, collect every file the app needs
- * offline — index.html, manifest, icons, and all hashed assets including
- * the lazy game chunk + mesher worker — hash their contents into the SW
- * version, and rewrite the placeholders in dist/sw.js. A changed asset
- * therefore always yields a new SW script + new versioned caches, while
- * the SW itself (no skipWaiting on install) lets open sessions finish on
- * the old version. Exported for unit tests.
- */
+// Precache manifest for dist/sw.js: content-hashed version + entry list
+// rewritten into the SW placeholders after the bundle lands. A changed
+// asset yields a new SW; no skipWaiting, so open sessions finish on the
+// old version. Exported for unit tests.
 export function collectPrecache(outDir: string): { version: string; entries: string[] } {
   const files: string[] = [];
   const walk = (dir: string): void => {
@@ -65,18 +59,9 @@ function precacheServiceWorker(): Plugin {
   };
 }
 
-/**
- * `base: './'` keeps the production build portable: dist/ can be served from
- * any directory (nginx root, /hermes/data, a USB stick) without rewriting
- * asset URLs. This is what makes `dist/` a self-contained artifact.
- * Hash routing (see src/presentation/react/router.tsx) matches: no SPA
- * fallback is required from the static host.
- *
- * Redact swaps react/react-dom at bundle time (app code keeps `react`
- * imports); it is `enforce: 'pre'` internally, listed after react() per
- * TanStack's Vite example. Synchronous rendering only — no transitions /
- * optimistic / concurrent APIs in shell code.
- */
+// base './' keeps dist/ portable (any static directory, no SPA fallback;
+// hash routing matches). Redact swaps react/react-dom at bundle time and
+// is listed after react() per TanStack's Vite example.
 export default defineConfig({
   base: './',
   plugins: [react(), redact(), precacheServiceWorker()],

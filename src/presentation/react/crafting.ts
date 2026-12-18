@@ -1,3 +1,4 @@
+import { gameModePolicy, type GameModePolicy } from '../../config/game-mode';
 import { itemDef, type Recipe } from '../../config/items';
 import { Inventory, type ItemStack } from '../../domain/inventory';
 
@@ -42,17 +43,17 @@ export interface RecipeStatus {
 export function canCraftRecipe(
   recipe: Recipe,
   inventory: readonly (ItemStack | null)[],
-  mode: 'creative' | 'survival' = 'survival',
+  capabilities: GameModePolicy = gameModePolicy('survival'),
 ): boolean {
-  return maxCrafts(recipe, inventory, mode) > 0;
+  return maxCrafts(recipe, inventory, capabilities) > 0;
 }
 
 export function maxCrafts(
   recipe: Recipe,
   inventory: readonly (ItemStack | null)[],
-  mode: 'creative' | 'survival' = 'survival',
+  capabilities: GameModePolicy = gameModePolicy('survival'),
 ): number {
-  if (mode === 'creative') return 0;
+  if (!capabilities.canCraft) return 0;
   const sim = Inventory.deserialize(inventory, Math.max(1, inventory.length));
   return sim.maxCraft(recipe.inputs, recipe.output, recipe.count);
 }
@@ -60,7 +61,7 @@ export function maxCrafts(
 export function recipeStatus(
   recipe: Recipe,
   inventory: readonly (ItemStack | null)[],
-  mode: 'creative' | 'survival' = 'survival',
+  capabilities: GameModePolicy = gameModePolicy('survival'),
 ): RecipeStatus {
   const output = itemDef(recipe.output);
   const ingredients = Object.entries(recipe.inputs).map(([itemId, need]) => {
@@ -75,7 +76,7 @@ export function recipeStatus(
       missing: Math.max(0, need - have),
     };
   });
-  const max = maxCrafts(recipe, inventory, mode);
+  const max = maxCrafts(recipe, inventory, capabilities);
   const missingParts = ingredients.filter((i) => i.missing > 0);
   const blockedReason = max > 0 ? null : missingParts.length > 0 ? 'missing' : 'full';
   return {
@@ -122,13 +123,13 @@ export function formatCoords(coords: { readonly x: number; readonly y: number; r
 export function visibleRecipeStatuses(
   recipes: readonly Recipe[],
   inventory: readonly (ItemStack | null)[],
-  mode: 'creative' | 'survival',
+  capabilities: GameModePolicy,
   query: string,
   craftableOnly: boolean,
 ): readonly RecipeStatus[] {
   const q = query.trim().toLowerCase();
   const statuses = recipes
-    .map((recipe) => recipeStatus(recipe, inventory, mode))
+    .map((recipe) => recipeStatus(recipe, inventory, capabilities))
     .filter((status) => {
       if (craftableOnly && !status.canCraft) return false;
       if (q === '') return true;

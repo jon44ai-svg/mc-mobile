@@ -19,7 +19,6 @@ import {
   furnaceBurnFraction,
   furnaceProgressFraction,
   getSignText,
-  isBlockSolidWithState,
   isClimbing,
   isFurnaceLit,
   isOpenableBlock,
@@ -291,9 +290,9 @@ describe('#5 doors, trapdoors & fence gates', () => {
     // Non-openable blocks: toggle refused, solidity defers to registry.
     expect(toggleOpenable(entities, 9, 9, 9, BLOCK.stone)).toBeNull();
     expect(entities.get(9, 9, 9)).toBeUndefined();
-    expect(isBlockSolidWithState(BLOCK.stone, undefined)).toBe(true);
-    expect(isBlockSolidWithState(BLOCK.ladder, undefined)).toBe(false);
-    expect(isBlockSolidWithState(BLOCK.water, { kind: 'openable', open: false })).toBe(false);
+    expect(isOpenableSolid(BLOCK.stone, undefined)).toBe(true);
+    expect(isOpenableSolid(BLOCK.ladder, undefined)).toBe(false);
+    expect(isOpenableSolid(BLOCK.water, { kind: 'openable', open: false })).toBe(false);
     // Wrong-kind state on a door reads as closed/solid.
     expect(isOpenableSolid(BLOCK.door, { kind: 'sign', text: 'x' })).toBe(true);
   });

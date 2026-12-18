@@ -7,14 +7,12 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Projects force the WebGL backend via `?webgl` (project metadata `query`,
  * read by the specs) so CI results don't depend on whether the runner
- * happens to expose WebGPU. A WebGPU project exists behind E2E_WEBGPU=1:
- * headless WebGPU needs the Vulkan/SwiftShader flag set below and a working
- * Vulkan ICD on the host, which CI runners don't reliably provide, so it is
- * opt-in (local/manual) rather than gating. When it runs, the spec must
- * assert the app actually picked WebGPU once a backend test hook exists -
- * silently falling back to WebGL would make the project meaningless.
- * The spec asserts hud.backend matches the project, so a silent WebGL
- * fallback in the WebGPU project fails instead of passing vacuously.
+ * happens to expose WebGPU. The WebGPU project is opt-in (E2E_WEBGPU=1,
+ * local/manual, smoke spec only): headless WebGPU needs the
+ * Vulkan/SwiftShader flags below plus a working Vulkan ICD, which CI
+ * runners don't reliably provide, so it does not gate. The smoke spec
+ * asserts hud.backend matches the project, so a silent WebGL fallback in
+ * the WebGPU project fails instead of passing vacuously.
  */
 // E2E_PORT lets parallel worktrees/agents run suites side by side without
 // colliding on (or silently reusing) another checkout's preview server;
@@ -73,6 +71,8 @@ export default defineConfig({
       ? [
           {
             name: 'mobile-webgpu',
+            // Smoke only: backend boot/render proof, not the full suite.
+            testMatch: '**/smoke.spec.ts',
             metadata: { query: '', backend: 'webgpu' },
             use: {
               ...devices['Pixel 7'],

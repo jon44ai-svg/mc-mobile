@@ -2,10 +2,9 @@ import type { LogExport } from '../../domain/logging';
 import { parseLogExport, type ParsedLogExport } from './schema';
 
 /**
- * Copy-paste bug-report codes: `VSLOG1:<base64url(json)>`, or gzip-compressed
- * `VSLOG1G:<base64url(gzip(json))>` when CompressionStream is available
- * (all modern browsers + bun/node). The analyzer accepts a code, a raw JSON
- * export, or either wrapped in surrounding chat text whitespace.
+ * Copy-paste bug-report codes: VSLOG1:<base64url(json)>, or VSLOG1G: with
+ * gzip when CompressionStream is available. The analyzer also accepts a
+ * raw JSON export or a code embedded in surrounding text.
  */
 
 export const LOG_CODE_PREFIX = 'VSLOG1:';
@@ -39,7 +38,7 @@ async function pipeThrough(bytes: Uint8Array, stream: CompressionStream | Decomp
     // oxlint-disable-next-line no-await-in-loop -- stream reads are sequential by nature
     const { done, value } = await reader.read();
     if (done) break;
-    if (value) chunks.push(value as Uint8Array);
+    if (value) chunks.push(value);
   }
   const total = chunks.reduce((n, c) => n + c.length, 0);
   const out = new Uint8Array(total);

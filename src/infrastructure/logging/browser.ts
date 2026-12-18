@@ -1,94 +1,113 @@
+import { APP_VERSION } from '../../config/config';
 import type { DiagnosticLogPort, LogEventInput } from '../../domain/logging';
 import { encodeLogCode } from './codec';
 import type { EventLog } from './event-log';
 
 /**
- * Browser adapter: coarse device summary, global error capture, and the two
- * explicit export actions (download / copy). Nothing here transmits data;
- * both exports are direct responses to a user click.
+ * Browser seam for diagnostics: coarse device summary, error capture, and
+ * explicit export actions. Nothing transmits; exports follow a user click.
  */
-
-/** Keep in sync with package.json "version". */
-export const APP_VERSION = '0.2.0';
+export { APP_VERSION };
 
 export interface DeviceSummary {
   readonly os: string;
   readonly browser: string;
-  readonly mobile: boolean;
+  readonly isMobile: boolean;
 }
 
-/** Bucket a UA string into coarse os/browser/mobile — never store it raw. */
-export function summarizeUserAgent(ua: string): DeviceSummary {
-  const os = /Android/i.test(ua)
-    ? 'Android'
-    : /iPhone|iPad|iPod/i.test(ua)
-      ? 'iOS'
-      : /Windows/i.test(ua)
-        ? 'Windows'
-        : /Macintosh|Mac OS/i.test(ua)
-          ? 'macOS'
-          : /Linux/i.test(ua)
-            ? 'Linux'
-            : 'unknown';
-  const browser = /Edg\//i.test(ua)
-    ? 'Edge'
-    : /OPR\/|Opera/i.test(ua)
-      ? 'Opera'
-      : /Firefox\//i.test(ua)
-        ? 'Firefox'
-        : /Chrome\/|Chromium\//i.test(ua)
-          ? 'Chrome'
-          : /Safari\//i.test(ua)
-            ? 'Safari'
-            : 'unknown';
-  return { os, browser, mobile: /Mobi|Android|iPhone|iPad/i.test(ua) };
+const OS_PATTERNS: readonly (readonly [RegExp, string])[] = [
+  [/Android/i, 'Android'],
+  [/iPhone|iPad|iPod/i, 'iOS'],
+  [/Windows/i, 'Windows'],
+  [/Macintosh|Mac OS/i, 'macOS'],
+  [/Linux/i, 'Linux'],
+];
+
+const BROWSER_PATTERNS: readonly (readonly [RegExp, string])[] = [
+  [/Edg\//i, 'Edge'],
+  [/OPR\/|Opera/i, 'Opera'],
+  [/Firefox\//i, 'Firefox'],
+  [/Chrome\/|Chromium\//i, 'Chrome'],
+  [/Safari\//i, 'Safari'],
+];
+
+function firstMatch(patterns: readonly (readonly [RegExp, string])[], text: string): string {
+  return patterns.find(([pattern]) => pattern.test(text))?.[1] ?? 'unknown';
 }
 
-export function sessionStartEvent(): LogEventInput {
-  const device = summarizeUserAgent(navigator.userAgent);
+/** Bucket a user-agent string into coarse fields; never store it raw. */
+export function summarizeUserAgent(userAgent: string): DeviceSummary {
+  return {
+    os: firstMatch(OS_PATTERNS, userAgent),
+    browser: firstMatch(BROWSER_PATTERNS, userAgent),
+    isMobile: /Mobi|Android|iPhone|iPad/i.test(userAgent),
+  };
+}
+
+export interface DeviceEnvironment {
+  readonly userAgent: string;
+  readonly hasTouch: boolean;
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  readonly devicePixelRatio: number;
+  readonly language: string;
+}
+
+function readDeviceEnvironment(): DeviceEnvironment {
+  return {
+    userAgent: navigator.userAgent,
+    hasTouch: 'ontouchstart' in window || navigator.maxTouchPoints > 0,
+    viewportWidth: window.innerWidth,
+    viewportHeight: window.innerHeight,
+    devicePixelRatio: window.devicePixelRatio,
+    language: navigator.language,
+  };
+}
+
+export function sessionStartEvent(env: DeviceEnvironment = readDeviceEnvironment()): LogEventInput {
+  const device = summarizeUserAgent(env.userAgent);
   return {
     kind: 'session-start',
     appVersion: APP_VERSION,
     os: device.os,
     browser: device.browser,
-    mobile: device.mobile,
-    touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0,
-    viewportW: window.innerWidth,
-    viewportH: window.innerHeight,
-    dpr: Math.round(window.devicePixelRatio * 100) / 100,
-    language: (navigator.language || 'unknown').split('-')[0] as string,
+    mobile: device.isMobile,
+    touch: env.hasTouch,
+    viewportW: env.viewportWidth,
+    viewportH: env.viewportHeight,
+    dpr: Math.round(env.devicePixelRatio * 100) / 100,
+    language: (env.language || 'unknown').split('-')[0] ?? 'unknown',
   };
 }
 
-/**
- * Capture window errors + unhandled rejections into the log. Returns a
- * disposer. (main.tsx also toasts these; logging is additive.)
- */
+function errorFields(reason: unknown, fallback: string): { message: string; stack?: string } {
+  if (reason instanceof Error) {
+    return { message: `${reason.name}: ${reason.message}`, ...(reason.stack ? { stack: reason.stack } : {}) };
+  }
+  return { message: fallback };
+}
+
+/** Capture window errors + unhandled rejections; returns a disposer. */
 export function installGlobalErrorLogging(log: DiagnosticLogPort, target: Window = window): () => void {
-  const onError = (event: ErrorEvent): void => {
-    const err: unknown = event.error;
-    log.record({
-      kind: 'error',
-      source: 'window',
-      message: err instanceof Error ? `${err.name}: ${err.message}` : String(event.message || 'unknown error'),
-      ...(err instanceof Error && err.stack ? { stack: err.stack } : {}),
-    });
-  };
-  const onRejection = (event: PromiseRejectionEvent): void => {
-    const reason: unknown = event.reason;
-    log.record({
-      kind: 'error',
-      source: 'unhandledrejection',
-      message: reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason),
-      ...(reason instanceof Error && reason.stack ? { stack: reason.stack } : {}),
-    });
-  };
-  target.addEventListener('error', onError);
-  target.addEventListener('unhandledrejection', onRejection);
-  return () => {
-    target.removeEventListener('error', onError);
-    target.removeEventListener('unhandledrejection', onRejection);
-  };
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  target.addEventListener(
+    'error',
+    (event) =>
+      log.record({
+        kind: 'error',
+        source: 'window',
+        ...errorFields(event.error, String(event.message || 'unknown error')),
+      }),
+    { signal },
+  );
+  target.addEventListener(
+    'unhandledrejection',
+    (event) =>
+      log.record({ kind: 'error', source: 'unhandledrejection', ...errorFields(event.reason, String(event.reason)) }),
+    { signal },
+  );
+  return () => listeners.abort();
 }
 
 export function logExportFilename(log: EventLog): string {
@@ -96,19 +115,23 @@ export function logExportFilename(log: EventLog): string {
   return `voxel-sandbox-log-${log.sessionId}-${stamp}.json`;
 }
 
-/** Explicit user action: download the JSON export. */
-export function downloadLogExport(log: EventLog): void {
-  const blob = new Blob([JSON.stringify(log.exportEnvelope(APP_VERSION), null, 2)], {
-    type: 'application/json',
-  });
-  const url = URL.createObjectURL(blob);
+/** Download seam; injectable so export logic is testable without DOM. */
+export type DownloadSink = (filename: string, contents: string) => void;
+
+export const downloadTextFile: DownloadSink = (filename, contents) => {
+  const url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = logExportFilename(log);
+  anchor.download = filename;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+/** Explicit user action: download the JSON export. */
+export function downloadLogExport(log: EventLog, download: DownloadSink = downloadTextFile): void {
+  download(logExportFilename(log), JSON.stringify(log.exportEnvelope(APP_VERSION), null, 2));
 }
 
 /** Explicit user action: copy the compact bug-report code. Returns the code. */

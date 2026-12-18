@@ -312,7 +312,7 @@ async function seedStorage(page: Page, seed: number, quality: 'low' | 'balanced'
 }
 
 async function enterWorld(page: Page, baseUrl: string, mode: Mode): Promise<void> {
-  await page.goto(`${baseUrl}/?webgl#/game/capture-${mode}`, { waitUntil: 'load', timeout: 60_000 });
+  await page.goto(`${baseUrl}/?webgl&voxel-debug=1#/game/capture-${mode}`, { waitUntil: 'load', timeout: 60_000 });
   await page.waitForFunction(
     () =>
       window.__voxel !== undefined &&

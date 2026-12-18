@@ -44,7 +44,9 @@ async function createAndEnterWorld(page: Page): Promise<void> {
 
 function queryFor(testInfo: { project: { metadata: Record<string, unknown> } }): string {
   const q = testInfo.project.metadata['query'];
-  return typeof q === 'string' ? q : '';
+  const base = typeof q === 'string' ? q : '';
+  // Prod builds only expose window.__voxel with the explicit opt-in.
+  return `${base}${base.includes('?') ? '&' : '?'}voxel-debug=1`;
 }
 
 test('title -> create world -> game boots with HUD and no errors', async ({ page }, testInfo) => {
@@ -87,8 +89,8 @@ test('portrait: hotbar does not overlap touch buttons', async ({ page }, testInf
     a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 
   const buttonBoxes = await Promise.all(
-    ['#btnJump', '#btnBreak', '#btnPlace'].map(async (selector) => {
-      const button = page.locator(selector);
+    ['Jump', 'Break block', 'Place block'].map(async (selector) => {
+      const button = page.getByRole('button', { name: selector });
       if ((await button.count()) === 0 || !(await button.isVisible())) return { selector, box: null };
       return { selector, box: await button.boundingBox() };
     }),
@@ -129,7 +131,9 @@ test('PWA assets are served and service worker registers', async ({ page, reques
   const swRes = await request.get('/sw.js');
   expect(swRes.status()).toBe(200);
   const swText = await swRes.text();
-  expect(swText).toContain('voxel-shell-');
+  // Cache names are built from the scoped prefix: voxel-shell-<version>.
+  expect(swText).toContain("const CACHE_PREFIX = 'voxel-';");
+  expect(swText).toContain('`${CACHE_PREFIX}shell-${VERSION}`');
   // Build-generated precache: placeholders replaced, lazy chunk listed.
   expect(swText).not.toContain('__SW_VERSION__');
   expect(swText).not.toContain('__PRECACHE_MANIFEST__');

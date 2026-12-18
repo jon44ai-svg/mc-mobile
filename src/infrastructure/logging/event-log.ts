@@ -7,8 +7,8 @@ import {
   type LogExport,
   type StoredLogEvent,
 } from '../../domain/logging';
-import { redactStack, redactText } from './redact';
 import { RingBuffer } from './ring-buffer';
+import { sanitizeLogEvent } from './sanitize';
 
 /**
  * In-memory diagnostic event log (the DiagnosticLogPort adapter).
@@ -39,26 +39,6 @@ function randomSessionId(): string {
   }
 }
 
-/** Redact every free-text field before storage; structured fields pass through. */
-function sanitize(event: LogEventInput): LogEventInput {
-  switch (event.kind) {
-    case 'error':
-      return {
-        ...event,
-        message: redactText(event.message),
-        ...(event.stack === undefined ? {} : { stack: redactStack(event.stack) }),
-      };
-    case 'note':
-      return { ...event, message: redactText(event.message) };
-    case 'action':
-    case 'save':
-    case 'load':
-      return event.detail === undefined ? event : { ...event, detail: redactText(event.detail, 120) };
-    default:
-      return event;
-  }
-}
-
 export class EventLog implements DiagnosticLogPort {
   readonly #buffer: RingBuffer<StoredLogEvent>;
   readonly #now: () => number;
@@ -73,6 +53,9 @@ export class EventLog implements DiagnosticLogPort {
     this.#enabled = options.enabled ?? true;
     this.#now = options.now ?? Date.now;
     this.#startedAtMs = this.#now();
+    if (options.sessionId !== undefined && options.sessionId.length === 0) {
+      throw new RangeError('sessionId must not be empty');
+    }
     this.#sessionId = options.sessionId ?? randomSessionId();
   }
 
@@ -104,7 +87,7 @@ export class EventLog implements DiagnosticLogPort {
     if (!this.#enabled) return;
     try {
       const stored: StoredLogEvent = {
-        ...sanitize(event),
+        ...sanitizeLogEvent(event),
         seq: this.#seq++,
         t: Math.max(0, Math.round(this.#now() - this.#startedAtMs)),
       };

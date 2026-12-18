@@ -9,11 +9,7 @@ import {
   LocalStorageWorldStore,
   MemoryWorldStore,
   createWorldStore,
-  deleteWorld,
-  listMetas,
-  loadMeta,
   loadWorld,
-  saveMeta,
   saveWorld,
   type KeyValueStorage,
 } from '../src/infrastructure/storage/world-store';
@@ -105,15 +101,9 @@ describe('world store adapters', () => {
   });
 });
 
-describe('world index helpers', () => {
-  test('saveMeta/listMetas sorted by updatedAt, deleteWorld cleans up', async () => {
+describe('canonical save keys', () => {
+  test('saveWorld/loadWorld use the bare world id (single key scheme)', async () => {
     const store = new MemoryWorldStore();
-    await saveMeta(store, meta('a', 100));
-    await saveMeta(store, meta('b', 300));
-    await saveMeta(store, meta('c', 200));
-    expect((await listMetas(store)).map((m) => m.id)).toEqual(['b', 'c', 'a']);
-    expect((await loadMeta(store, 'a'))?.name).toBe('World a');
-
     const world = new World({ sizeX: 48, sizeY: 40, sizeZ: 48 });
     const snapshot = snapshotFromWorld(world, {
       meta: meta('b', 300),
@@ -126,20 +116,73 @@ describe('world index helpers', () => {
       timeOfDay: 0.3,
     });
     await saveWorld(store, snapshot);
+    expect(await store.list()).toEqual(['b']);
     expect((await loadWorld(store, 'b'))?.meta.id).toBe('b');
-
-    await deleteWorld(store, 'b');
-    expect(await loadWorld(store, 'b')).toBeNull();
-    expect(await loadMeta(store, 'b')).toBeNull();
-    expect((await listMetas(store)).map((m) => m.id)).toEqual(['c', 'a']);
+    expect(await loadWorld(store, 'missing')).toBeNull();
   });
 
-  test('corrupt metadata entries are skipped, not fatal', async () => {
-    const store = new MemoryWorldStore();
-    await saveMeta(store, meta('good', 100));
-    await store.save('meta:bad', '{not json');
-    await store.save('meta:index', JSON.stringify(['good', 'bad', 'missing']));
-    expect((await listMetas(store)).map((m) => m.id)).toEqual(['good']);
-    expect(await loadWorld(store, 'missing')).toBeNull();
+  test('legacy shell localStorage prefix is read, migrated, and removed', async () => {
+    const backing = new FakeStorage();
+    backing.setItem('voxel-sandbox:world-data:w-old', 'legacy-save');
+    const store = new LocalStorageWorldStore(backing);
+    expect(await store.load('w-old')).toBe('legacy-save');
+    expect(await store.list()).toEqual(['w-old']);
+    await store.save('w-old', 'new-save');
+    expect(backing.getItem('voxel-sandbox:w-old')).toBe('new-save');
+    expect(backing.getItem('voxel-sandbox:world-data:w-old')).toBeNull();
+    backing.setItem('voxel-sandbox:world-data:w-old', 'legacy-again');
+    await store.remove('w-old');
+    expect(await store.load('w-old')).toBeNull();
+  });
+});
+
+describe('IndexedDB transaction commit', () => {
+  test('save resolves only after tx complete, not request success', async () => {
+    const { createIndexedDbWorldStore } = await import('../src/infrastructure/storage/world-store');
+    type Handler = () => void;
+    class FakeRequest {
+      result: unknown;
+      error: Error | null = null;
+      readonly #handlers = new Map<string, Handler[]>();
+      addEventListener(type: string, handler: Handler): void {
+        this.#handlers.set(type, [...(this.#handlers.get(type) ?? []), handler]);
+      }
+      fire(type: string): void {
+        for (const handler of this.#handlers.get(type) ?? []) handler();
+      }
+    }
+    class FakeTx extends FakeRequest {
+      readonly request = new FakeRequest();
+      objectStore(): { put: () => FakeRequest } {
+        return { put: () => this.request };
+      }
+    }
+    const tx = new FakeTx();
+    const db = {
+      objectStoreNames: { contains: () => true },
+      createObjectStore: () => undefined,
+      transaction: () => tx,
+    };
+    const openRequest = new FakeRequest();
+    openRequest.result = db;
+    const factory = {
+      open: () => {
+        queueMicrotask(() => openRequest.fire('success'));
+        return openRequest;
+      },
+    };
+    const store = createIndexedDbWorldStore(factory as unknown as IDBFactory);
+    let resolved = false;
+    const pending = store.save('w1', 'data').then(() => {
+      resolved = true;
+      return true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    tx.request.fire('success');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(resolved).toBe(false);
+    tx.fire('complete');
+    await pending;
+    expect(resolved).toBe(true);
   });
 });

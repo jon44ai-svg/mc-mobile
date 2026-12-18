@@ -1,75 +1,91 @@
-/** Health/hunger model for opt-in survival. Pure rules, no rendering. */
-export class Vitals {
-  health: number;
-  hunger: number;
-  readonly maxHealth = 20;
-  readonly maxHunger = 20;
-  #hungerTimer = 0;
-  #regenTimer = 0;
+/** Health/hunger rules with injected SurvivalPolicy (no mode checks). */
+export {
+  createVitalsState,
+  damageVitals,
+  eatVitals,
+  fallDamageForImpact,
+  healVitals,
+  MAX_HEALTH,
+  MAX_HUNGER,
+  type SurvivalPolicy,
+  tickVitals,
+  vitalsDead,
+  type VitalsState,
+} from './vitals/rules';
+import { GAME_MODE_POLICY } from '../config/game-mode';
+import {
+  MAX_HEALTH,
+  MAX_HUNGER,
+  createVitalsState,
+  damageVitals,
+  eatVitals,
+  fallDamageForImpact,
+  healVitals,
+  tickVitals,
+  vitalsDead,
+  type SurvivalPolicy,
+  type VitalsState,
+} from './vitals/rules';
 
-  constructor(health = 20, hunger = 20) {
-    this.health = Number.isFinite(health) ? Math.max(0, Math.min(this.maxHealth, health)) : this.maxHealth;
-    this.hunger = Number.isFinite(hunger) ? Math.max(0, Math.min(this.maxHunger, hunger)) : this.maxHunger;
+export class Vitals {
+  readonly #state: VitalsState;
+  #policy: SurvivalPolicy;
+  readonly maxHealth = MAX_HEALTH;
+  readonly maxHunger = MAX_HUNGER;
+
+  constructor(health = MAX_HEALTH, hunger = MAX_HUNGER, policy: SurvivalPolicy = GAME_MODE_POLICY.survival) {
+    this.#state = createVitalsState(health, hunger);
+    this.#policy = policy;
+  }
+
+  get state(): VitalsState {
+    return this.#state;
+  }
+
+  get policy(): SurvivalPolicy {
+    return this.#policy;
+  }
+
+  setPolicy(policy: SurvivalPolicy): void {
+    this.#policy = policy;
+  }
+
+  get health(): number {
+    return this.#state.health;
+  }
+
+  get hunger(): number {
+    return this.#state.hunger;
   }
 
   get dead(): boolean {
-    return this.health <= 0;
+    return vitalsDead(this.#state);
   }
 
   damage(amount: number): number {
-    if (!Number.isFinite(amount) || amount <= 0 || this.dead) return 0;
-    const dealt = Math.min(this.health, amount);
-    this.health -= dealt;
-    return dealt;
+    return damageVitals(this.#state, amount, this.#policy);
   }
 
   heal(amount: number): void {
-    if (!this.dead && Number.isFinite(amount) && amount > 0)
-      this.health = Math.min(this.maxHealth, this.health + amount);
+    healVitals(this.#state, amount);
   }
 
   eat(food: number): boolean {
-    if (!Number.isFinite(food) || food <= 0 || this.hunger >= this.maxHunger) return false;
-    this.hunger = Math.min(this.maxHunger, this.hunger + food);
-    return true;
+    return eatVitals(this.#state, food);
   }
 
-  /** Fall damage from landing impact speed (blocks/sec downward). */
   static fallDamage(impactSpeed: number): number {
-    if (!Number.isFinite(impactSpeed) || impactSpeed <= 12) return 0;
-    return Math.floor((impactSpeed - 12) * 0.9);
+    return fallDamageForImpact(impactSpeed);
   }
 
-  /**
-   * Tick hunger/regen/starvation. `exertion` 0..1 (sprinting/mining faster).
-   * Returns damage dealt this tick by starvation.
-   */
   tick(dt: number, exertion: number): number {
-    if (this.dead || !Number.isFinite(dt) || dt <= 0) return 0;
-    exertion = Number.isFinite(exertion) ? Math.max(0, Math.min(1, exertion)) : 0;
-    this.#hungerTimer += dt * (0.35 + exertion);
-    if (this.#hungerTimer >= 45) {
-      this.#hungerTimer = 0;
-      this.hunger = Math.max(0, this.hunger - 1);
-    }
-    let starved = 0;
-    this.#regenTimer += dt;
-    if (this.#regenTimer >= 4) {
-      this.#regenTimer = 0;
-      if (this.hunger >= 18 && this.health < this.maxHealth) {
-        this.heal(1);
-        this.hunger = Math.max(0, this.hunger - 0.5);
-      } else if (this.hunger <= 0 && this.health > 2) {
-        starved = this.damage(1);
-      }
-    }
-    return starved;
+    return tickVitals(this.#state, dt, exertion, this.#policy);
   }
 
   reset(): void {
-    this.health = this.maxHealth;
-    this.hunger = this.maxHunger;
-    this.#hungerTimer = 0;
-    this.#regenTimer = 0;
+    this.#state.health = MAX_HEALTH;
+    this.#state.hunger = MAX_HUNGER;
+    this.#state.hungerTimerSeconds = 0;
+    this.#state.regenTimerSeconds = 0;
   }
 }

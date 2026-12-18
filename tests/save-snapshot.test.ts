@@ -149,8 +149,10 @@ describe('SaveSnapshot encode/decode', () => {
     const { snapshot } = fixture();
     const { dataRle: _dropped, checksum: _c, ...rest } = snapshot;
     const index = (30 * 48 + 24) * 48 + 24;
+    // Bounded preset: streaming (normal) worlds apply chunkEdits, not edits.
     const diff: SaveSnapshot = {
       ...rest,
+      meta: { ...rest.meta, preset: 'flat' },
       edits: [
         [index, BLOCK.glass],
         [999_999, BLOCK.brick],

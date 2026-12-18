@@ -1,8 +1,44 @@
+import { version } from '../../package.json';
+
 /**
- * Tunables for the whole game. Deep-frozen so accidental writes fail loudly.
- * Open/closed: gameplay parameters change here, never inside systems.
+ * Single source for semantic constants shared across layers. Other modules
+ * import these names instead of re-stating literals (36/9/16/11/40/0.32/1337
+ * each used to live in several files and could drift independently).
  * Runtime user settings layer over these defaults (presentation/settings).
  */
+
+/** App version, from package.json — the only place it is bumped. */
+export const APP_VERSION: string = version;
+
+export const DEFAULT_SEED = 1337;
+export const DEFAULT_WORLD_SIZE = 48;
+export const WORLD_HEIGHT = 40;
+export const CHUNK_SIZE = 16;
+export const WATER_LEVEL = 11;
+
+export const INVENTORY_CAPACITY = 36;
+export const HOTBAR_SIZE = 9;
+export const CRAFTING_GRID_CELLS = 9;
+export const DEFAULT_STACK_SIZE = 64;
+export const FOOD_STACK_SIZE = 16;
+
+export const DAY_CYCLE_SECONDS = 600;
+export const DAY_START_TIME = 0.32;
+
+export const DEFAULT_SFX_VOLUME = 1;
+export const DEFAULT_MUSIC_VOLUME = 0.6;
+export const ERROR_TOAST_DEDUPE_MS = 10_000;
+export const ERROR_TOAST_DURATION_MS = 8_000;
+
+export {
+  DEFAULT_GAME_MODE,
+  GAME_MODES,
+  GAME_MODE_POLICY,
+  gameModePolicy,
+  type GameMode,
+  type GameModePolicy,
+} from './game-mode';
+
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === 'object') {
     for (const child of Object.values(value)) deepFreeze(child);
@@ -11,8 +47,16 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** Tunables for the whole game. Deep-frozen so accidental writes fail loudly. */
 export const CONFIG = deepFreeze({
-  world: { sizeX: 48, sizeY: 40, sizeZ: 48, seed: 1337, chunk: 16, waterLevel: 11 },
+  world: {
+    sizeX: DEFAULT_WORLD_SIZE,
+    sizeY: WORLD_HEIGHT,
+    sizeZ: DEFAULT_WORLD_SIZE,
+    seed: DEFAULT_SEED,
+    chunk: CHUNK_SIZE,
+    waterLevel: WATER_LEVEL,
+  },
   player: {
     width: 0.6,
     height: 1.8,
@@ -38,6 +82,6 @@ export const CONFIG = deepFreeze({
     tapTime: 340,
     tapMove: 16,
   },
-  day: { cycleSeconds: 600, startTime: 0.32 },
+  day: { cycleSeconds: DAY_CYCLE_SECONDS, startTime: DAY_START_TIME },
   sky: 0x8fc4e8,
 });

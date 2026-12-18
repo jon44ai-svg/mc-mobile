@@ -43,6 +43,21 @@ jobs:
       - run: bun run typecheck
       - run: bun run lint
       - run: bun run format:check
+      # Dead files/deps gate; unused exports/types are warn-only ratchet
+      # in knip.json until src counts reach zero.
+      - run: bun run knip
+      # Shrink-only strict-lint ratchet (lint-ratchet.json); mirrors the
+      # pre-push hook so --no-verify cannot bypass it. See
+      # docs/CODE-DISCIPLINES.md.
+      - run: bun run lint:ratchet
+      # Committed hooks must stay executable and shellcheck-clean; the
+      # gates above/below mirror what .githooks/pre-commit and
+      # .githooks/pre-push run locally.
+      - name: git hooks executable + shellcheck
+        run: |
+          test -x .githooks/pre-commit
+          test -x .githooks/pre-push
+          shellcheck .githooks/pre-commit .githooks/pre-push
       # Icons are generated deterministically; committed PNGs must match.
       - run: bun scripts/gen-icons.ts
 
@@ -67,6 +82,17 @@ jobs:
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
       - run: bun run test
+      # Report-only: instrumentation slows perf-assertion tests, so this
+      # must not gate; the plain run above is the gate.
+      - run: bun run test:coverage
+        continue-on-error: true
+      - name: coverage summary (report-only)
+        if: always()
+        run: |
+          if [ -f coverage/coverage-summary.json ]; then
+            echo '## Coverage (src, report-only)' >> "$GITHUB_STEP_SUMMARY"
+            node -e "const t=require('./coverage/coverage-summary.json').total; for (const k of ['lines','statements','functions','branches']) console.log('- '+k+': '+t[k].pct+'% ('+t[k].covered+'/'+t[k].total+')')" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   build:
     name: production build

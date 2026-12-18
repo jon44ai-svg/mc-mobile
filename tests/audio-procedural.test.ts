@@ -2,8 +2,8 @@ import { describe, expect, test } from 'vitest';
 
 import { BLOCK, BLOCKS } from '../src/config/blocks';
 import type { GameEvent, IAudioPort } from '../src/domain/contracts';
-import { NullAudio } from '../src/infrastructure/audio/null-audio';
-import { MAX_SFX_VOICES, ProceduralAudio, scaledIntensity } from '../src/infrastructure/audio/procedural-audio';
+import { scaledIntensity } from '../src/infrastructure/audio/audio-math';
+import { MAX_SFX_VOICES } from '../src/infrastructure/audio/audio-types';
 import type {
   AudioBufferLike,
   AudioContextLike,
@@ -16,7 +16,9 @@ import type {
   DelayLike,
   GainLike,
   OscillatorLike,
-} from '../src/infrastructure/audio/procedural-audio';
+} from '../src/infrastructure/audio/audio-types';
+import { NullAudio } from '../src/infrastructure/audio/null-audio';
+import { ProceduralAudio } from '../src/infrastructure/audio/procedural-audio';
 import { MATERIAL_RECIPES, SOUND_MATERIALS } from '../src/infrastructure/audio/recipes';
 
 // -- recording fake WebAudio -------------------------------------------------
@@ -753,5 +755,48 @@ describe('generative music and ambience', () => {
     h.audio.setAmbience(0.95, false);
     expect(h.ctx.sfxFilter.frequency.lastTarget()).toBeGreaterThan(10000);
     expect(h.ctx.musicFilter.frequency.lastTarget()).toBeLessThan(18000);
+  });
+});
+
+describe('ProceduralAudio pause/resume', () => {
+  test('pause stops scheduler and wind, SFX still play, resume restarts', () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    expect(h.timer.size).toBe(1);
+    h.audio.pause();
+    expect(h.audio.isPaused).toBe(true);
+    expect(h.timer.size).toBe(0);
+    const voices = h.ctx.voiceCount;
+    h.audio.play({ type: 'ui-click' });
+    expect(h.ctx.voiceCount).toBeGreaterThan(voices);
+    h.audio.pause();
+    expect(h.timer.size).toBe(0);
+    h.audio.resume();
+    expect(h.audio.isPaused).toBe(false);
+    expect(h.timer.size).toBe(1);
+    h.audio.dispose();
+  });
+
+  test('pause before unlock keeps music off until resume; dispose wins', () => {
+    const h = makeHarness();
+    h.audio.pause();
+    h.audio.unlock();
+    expect(h.timer.size).toBe(0);
+    h.audio.setVolumes(1, 1, false);
+    expect(h.timer.size).toBe(0);
+    h.audio.resume();
+    expect(h.timer.size).toBe(1);
+    h.audio.pause();
+    h.audio.dispose();
+    h.audio.resume();
+    expect(h.timer.size).toBe(0);
+  });
+
+  test('NullAudio pause/resume are no-ops', () => {
+    const audio = new NullAudio();
+    expect(() => {
+      audio.pause();
+      audio.resume();
+    }).not.toThrow();
   });
 });

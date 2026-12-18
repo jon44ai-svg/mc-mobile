@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { BLOCK, BLOCKS } from '../src/config/blocks';
+import { GAME_MODE_POLICY } from '../src/config/game-mode';
 import { itemDef } from '../src/config/items';
 import { canCollectDrop } from '../src/domain/harvest';
 import { planPlacement, type PlacementInput } from '../src/domain/placement';
@@ -19,7 +20,7 @@ function input(overrides: Partial<PlacementInput> = {}): PlacementInput {
   return {
     itemId: 'block:dirt',
     item: itemDef('block:dirt'),
-    mode: 'creative',
+    policy: GAME_MODE_POLICY.creative,
     ownedCount: 0,
     hit,
     existing: 0,
@@ -34,8 +35,14 @@ test('creative places on the hit face without consuming, even with 0 owned', () 
 });
 
 test('survival places and consumes when stocked; out-of-stock is a named reason, not silence', () => {
-  expect(planPlacement(input({ mode: 'survival', ownedCount: 3 }))).toMatchObject({ ok: true, consume: true });
-  expect(planPlacement(input({ mode: 'survival', ownedCount: 0 }))).toEqual({ ok: false, reason: 'out-of-stock' });
+  expect(planPlacement(input({ policy: GAME_MODE_POLICY.survival, ownedCount: 3 }))).toMatchObject({
+    ok: true,
+    consume: true,
+  });
+  expect(planPlacement(input({ policy: GAME_MODE_POLICY.survival, ownedCount: 0 }))).toEqual({
+    ok: false,
+    reason: 'out-of-stock',
+  });
 });
 
 test('every silent failure mode now has a reason', () => {

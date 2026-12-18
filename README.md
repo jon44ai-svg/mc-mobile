@@ -16,9 +16,11 @@ PWA manifest/service worker for offline play. All art and audio are
 procedural; no external assets.
 
 Built with **TypeScript** (strictest typing), **Vite** and **Three.js**,
-organized around SOLID principles (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-Jo's standing requirements in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
-and the decision log in [docs/DECISIONS.md](docs/DECISIONS.md)),
+organized around SOLID principles (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+the three-layer code disciplines in
+[docs/CODE-DISCIPLINES.md](docs/CODE-DISCIPLINES.md), Jo's standing
+requirements in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and the
+decision log in [docs/DECISIONS.md](docs/DECISIONS.md)),
 and shipped with a
 **hardened nginx + ngrok** hosting stack for short-lived, password-protected
 public demos.
@@ -30,12 +32,13 @@ runner; `bun.lock` is committed) and Node ^22.12 || ^24 || >=26 (Playwright/Vite
 
 ```bash
 bun install
+bun run setup:hooks  # one-time per clone: enable .githooks pre-commit/pre-push
 bun run dev        # http://localhost:5173 (also on your LAN, host binding on)
 bun run build      # typecheck + vite build -> dist/ (index.html + assets/)
 bun run test       # Vitest suites for world, raycast, terrain, physics
                    # (note: `bun run test`, not `bun test` - that is Bun's own runner)
 bun run preview    # serve the production build locally
-bun run check      # typecheck + oxlint + oxfmt --check + Vitest
+bun run check      # typecheck + oxlint + oxfmt --check + knip + lint ratchet + Vitest
 bun run setup:browsers  # one-time: Playwright Chromium + Puppeteer Chrome
 bun run e2e        # Playwright smoke (desktop + mobile viewports)
 bun run smoke:puppeteer # Puppeteer boot + screenshot smoke

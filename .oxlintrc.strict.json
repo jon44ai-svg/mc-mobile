@@ -1,0 +1,57 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": ["./.oxlintrc.json"],
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        "complexity": ["warn", 12],
+        "max-depth": ["warn", 4],
+        "max-lines-per-function": [
+          "warn",
+          {
+            "max": 50,
+            "skipBlankLines": true,
+            "skipComments": true,
+            "IIFEs": true
+          }
+        ],
+        "max-params": ["warn", 3],
+        "no-magic-numbers": [
+          "warn",
+          {
+            "ignore": [0, 1, -1],
+            "ignoreArrayIndexes": true,
+            "ignoreDefaultValues": true,
+            "ignoreClassFieldInitialValues": true,
+            "ignoreEnums": true,
+            "ignoreNumericLiteralTypes": true,
+            "ignoreReadonlyClassProperties": true,
+            "ignoreTypeIndexes": true,
+            "enforceConst": true,
+            "detectObjects": false
+          }
+        ],
+        "typescript/consistent-return": "warn",
+        "typescript/consistent-type-assertions": [
+          "warn",
+          {
+            "assertionStyle": "never"
+          }
+        ],
+        "typescript/no-unnecessary-condition": "warn",
+        "typescript/no-unnecessary-type-conversion": "warn",
+        "typescript/no-unsafe-argument": "warn",
+        "typescript/no-unsafe-assignment": "warn",
+        "typescript/no-unsafe-call": "warn",
+        "typescript/no-unsafe-class-instance-assignment": "warn",
+        "typescript/no-unsafe-member-access": "warn",
+        "typescript/no-unsafe-return": "warn",
+        "typescript/no-unsafe-type-assertion": "warn",
+        "typescript/prefer-readonly": "warn",
+        "typescript/strict-boolean-expressions": "warn",
+        "typescript/switch-exhaustiveness-check": "warn"
+      }
+    }
+  ]
+}

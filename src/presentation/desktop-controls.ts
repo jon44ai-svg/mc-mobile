@@ -1,112 +1,33 @@
-import type { Settings } from '../application/ports';
 import type { ActionHooks } from '../domain/contracts';
 import type { InputState } from './input-state';
 
-/**
- * Desktop adapter (plan 06 §3.3/3.5/3.8/3.23).
- *
- *  - WASD/arrows move (per-direction OR, never double-counted), Space jump,
- *    Shift sprint + fly-down, Ctrl sprint. Writes only the 'desktop' slice.
- *  - Digit1-9 / Numpad1-9 -> selectSlot(0-8); wheel -> cycleSlot(±1) with
- *    delta accumulation so trackpad micro-deltas cycle smoothly. Wheel is
- *    honoured while pointer-locked, or in drag-look fallback mode (below).
- *  - LMB hold -> setBreakHeld, RMB hold -> setPlaceHeld (button-specific
- *    release; the game owns repeat cadence). Context menu prevented.
- *  - KeyF -> onToggleFly, KeyE -> onInventory. Escape is NOT handled here:
- *    the shell owns overlay keys (Escape/E/digits toggle overlays), and a
- *    second Escape handler here double-fired with the shell's — the shell
- *    saw the just-opened pause overlay and closed it in the same keydown.
- *    Pointer-lock exit (below) still fires onPause.
- *  - Pointer lock: clicking the layer while unlocked requests lock. A
- *    left-click capture does not fire break (it is the focus gesture), but
- *    a right-click is unambiguous place intent, so it places immediately
- *    as well as requesting lock — previously the first RMB did nothing and
- *    placing looked broken until a second click. The request promise is
- *    always caught (B05) — a rejection (Esc cooldown, unsupported) never
- *    becomes an unhandled rejection; instead the adapter enters drag-look
- *    fallback: hold a mouse button and drag past a small threshold to look
- *    around. Browsers that fail lock silently (no promise, no lock event)
- *    are detected too: a request still unlocked after 500ms on the next
- *    mousedown engages the same fallback.
- *  - Mouse look only while pointer-locked (movementX/Y), or via drag-look
- *    fallback. Sensitivity + invertY come from the settings getter.
- *  - Stuck-input reset (B08): window blur, pagehide, tab hidden, and
- *    pointer-lock exit all clear keys/buttons, reset the desktop slice and
- *    emit setBreakHeld(false)/setPlaceHeld(false) if held. Lock exit also
- *    fires onPause (Esc is the pause gesture while locked; the browser
- *    consumes the Escape keydown itself) — onPause is a request, so the
- *    handler must be idempotent.
- *
- * DOM-light and injectable: layer/document/window are structural interfaces
- * satisfied by the real DOM, and can be faked in tests. dispose() removes
- * every listener and neutralises held state; it does not exit pointer lock
- * (the shell owns lock lifecycle).
- */
+// Desktop adapter: writes only the 'desktop' slice. Shell owns Escape/
+// overlay keys; pointer-lock exit requests pause. Lock rejection falls
+// back to drag-look and is never an unhandled rejection.
 
-export interface DesktopControlsConfig {
-  /** Legacy: repeat cadence now owned by the game. Accepted for config compatibility. */
-  readonly breakRepeat?: number;
-  /** Radians of look per mouse count, before settings.sensitivity. */
-  readonly lookSens: number;
-}
-
-export type DesktopSettings = Pick<Settings, 'sensitivity' | 'invertY' | 'leftHanded'>;
-
-/** Broad event shape covering keyboard/mouse/wheel; real DOM events satisfy it. */
-export interface DesktopEventLike {
-  readonly code?: string;
-  readonly target?: unknown;
-  readonly repeat?: boolean;
-  readonly button?: number;
-  readonly movementX?: number;
-  readonly movementY?: number;
-  readonly clientX?: number;
-  readonly clientY?: number;
-  readonly deltaY?: number;
-  readonly deltaMode?: number;
-  preventDefault(): void;
-}
-
-export interface DesktopEventTarget {
-  addEventListener(type: string, listener: (e: DesktopEventLike) => void, options?: AddEventListenerOptions): void;
-  removeEventListener(type: string, listener: (e: DesktopEventLike) => void, options?: EventListenerOptions): void;
-}
-
-export interface DesktopLayer extends DesktopEventTarget {
-  requestPointerLock(): Promise<void> | void;
-}
-
-export interface DesktopDocument extends DesktopEventTarget {
-  readonly pointerLockElement: unknown;
-  readonly hidden: boolean;
-  exitPointerLock?: () => void;
-}
-
-export interface DesktopControlsOptions {
-  /** Live settings getter; read per event so changes apply immediately. */
-  readonly settings?: () => DesktopSettings;
-  /** Pause request (pointer-lock exit only; shell owns Escape). Must be idempotent. */
-  readonly onPause?: () => void;
-  readonly onToggleFly?: () => void;
-  readonly onInventory?: () => void;
-  /** Injectable document. Default: globalThis.document. */
-  readonly document?: DesktopDocument;
-  /** Injectable window (blur/pagehide). Default: globalThis. */
-  readonly window?: DesktopEventTarget;
-  /** Allow drag-look when pointer lock is unavailable/rejected. Default true. */
-  readonly dragLookFallback?: boolean;
-  /** Clock in ms for silent lock-failure detection. Default: performance.now. */
-  readonly now?: () => number;
-}
+export * from './desktop-types';
+import type {
+  DesktopControlsConfig,
+  DesktopControlsOptions,
+  DesktopDocument,
+  DesktopEventLike,
+  DesktopEventTarget,
+  DesktopLayer,
+  DesktopSettings,
+} from './desktop-types';
 
 const WHEEL_STEP_PX = 40; // Firefox line-mode notch = 3 lines x 16px = 48
 const DRAG_LOOK_THRESHOLD_PX = 6;
+const LOCK_SILENT_FAILURE_GRACE_MS = 500;
 
 const FORWARD = ['KeyW', 'ArrowUp'] as const;
 const BACK = ['KeyS', 'ArrowDown'] as const;
 const LEFT = ['KeyA', 'ArrowLeft'] as const;
 const RIGHT = ['KeyD', 'ArrowRight'] as const;
 const PREVENT_DEFAULT_CODES = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+/** Pointer-lock lifecycle, derived from lock/fallback/dispose flags. */
+export type PointerLockState = 'unlocked' | 'lock-pending' | 'locked' | 'drag-look' | 'disposed';
 
 export class DesktopControls {
   readonly #layer: DesktopLayer;
@@ -141,7 +62,7 @@ export class DesktopControls {
     if (!doc) throw new TypeError('DesktopControls: no document available; pass options.document');
     this.#layer = layer;
     this.#doc = doc;
-    this.#win = options.window ?? (globalThis as unknown as DesktopEventTarget);
+    this.#win = options.window ?? globalThis;
     this.#state = state;
     this.#actions = actions;
     this.#cfg = cfg;
@@ -209,6 +130,14 @@ export class DesktopControls {
     return this.#options.settings?.() ?? { sensitivity: 1, invertY: false, leftHanded: false };
   }
 
+  get pointerLockState(): PointerLockState {
+    if (this.#disposed) return 'disposed';
+    if (this.#locked()) return 'locked';
+    if (this.#lockFailed) return 'drag-look';
+    if (this.#lockPendingSince !== null) return 'lock-pending';
+    return 'unlocked';
+  }
+
   #locked(): boolean {
     return this.#doc.pointerLockElement === this.#layer;
   }
@@ -253,7 +182,7 @@ export class DesktopControls {
       // Silent lock failure (no promise rejection, never locked): after a
       // grace period, treat as failed so clicks act via drag-look fallback
       // instead of being swallowed as capture clicks forever.
-      if (this.#lockPendingSince !== null && this.#now() - this.#lockPendingSince > 500) {
+      if (this.#lockPendingSince !== null && this.#now() - this.#lockPendingSince > LOCK_SILENT_FAILURE_GRACE_MS) {
         this.#lockFailed = true;
       }
       const wasLockFailed = this.#lockFailed;
@@ -400,7 +329,7 @@ export class DesktopControls {
 
 function isFormControlTarget(target: unknown): boolean {
   if (target === null || typeof target !== 'object') return false;
-  const t = target as { tagName?: unknown; isContentEditable?: unknown };
+  const t: { tagName?: unknown; isContentEditable?: unknown } = target;
   if (t.isContentEditable === true) return true;
   return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.tagName === 'BUTTON';
 }

@@ -11,7 +11,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 function queryFor(testInfo: { project: { metadata: Record<string, unknown> } }): string {
   const q = testInfo.project.metadata['query'];
-  return typeof q === 'string' ? q : '';
+  const base = typeof q === 'string' ? q : '';
+  // Prod builds only expose window.__voxel with the explicit opt-in.
+  return `${base}${base.includes('?') ? '&' : '?'}voxel-debug=1`;
 }
 
 async function enterWorld(page: Page, query: string, mode: 'creative' | 'survival'): Promise<void> {
@@ -124,7 +126,7 @@ test('mobile creative: tap-place, joystick-zone tap, hotbar + HUD PLACE, HUD BRE
   before = await nonAir(page);
   await page.evaluate(() => {
     document
-      .getElementById('btnBreak')
+      .querySelector('[aria-label="Break block"]')
       ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 99 }));
   });
   await expect.poll(async () => nonAir(page), { timeout: 90_000 }).toBeLessThan(before);
@@ -134,7 +136,7 @@ test('mobile creative: tap-place, joystick-zone tap, hotbar + HUD PLACE, HUD BRE
 
   // HUD PLACE button places the selected hotbar block.
   before = await nonAir(page);
-  const placeBox = await page.locator('#btnPlace').boundingBox();
+  const placeBox = await page.getByRole('button', { name: 'Place block' }).boundingBox();
   expect(placeBox).not.toBeNull();
   if (placeBox === null) return;
   await page.touchscreen.tap(placeBox.x + placeBox.width / 2, placeBox.y + placeBox.height / 2);
