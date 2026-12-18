@@ -193,11 +193,11 @@ describe('summarizeUserAgent', () => {
       summarizeUserAgent(
         'Mozilla/5.0 (Linux; Android 15; RMX3741) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36',
       ),
-    ).toEqual({ os: 'Android', browser: 'Chrome', mobile: true });
+    ).toEqual({ os: 'Android', browser: 'Chrome', isMobile: true });
     expect(
       summarizeUserAgent(
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
       ),
-    ).toEqual({ os: 'macOS', browser: 'Safari', mobile: false });
+    ).toEqual({ os: 'macOS', browser: 'Safari', isMobile: false });
   });
 });
