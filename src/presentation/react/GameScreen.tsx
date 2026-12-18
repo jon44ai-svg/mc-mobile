@@ -8,6 +8,7 @@ import { bowDraw01, hudArmorPoints, resolvePanel } from './batch1-model';
 import { Batch1PanelOverlay } from './Batch1Panels';
 import { compassLabel, formatCoords } from './crafting';
 import { useShell } from './deps';
+import { FpsGraph } from './fps-graph';
 import { FullscreenButton } from './fullscreen-button';
 import { createGameCallbacks } from './game-callbacks';
 import { Minimap, Vitals, useCoarsePointer, useToastBelowHudTop } from './game-hud-widgets';
@@ -345,6 +346,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             </div>
           </div>
           {objective ? <p className="hud__objective panel--hud">Objective: {objective.text}</p> : <span />}
+          <FpsGraph />
           <div className="hud__top-buttons">
             <button
               type="button"

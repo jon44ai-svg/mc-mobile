@@ -5,6 +5,8 @@ import { applySaveToWorld, type SaveSnapshot } from '../domain/save';
 import type { World } from '../domain/world';
 import { STREAM_CHUNK_RADIUS, WINDOW_CHUNK_LOAD_BUDGET } from './game-tuning';
 
+const WINDOW_CENTRE_FRACTION = 0.5;
+
 export interface WindowOrigin {
   readonly x: number;
   readonly z: number;
@@ -18,8 +20,8 @@ export interface WindowOrigin {
  */
 export function windowOriginFor(pos: { x: number; z: number }, size: number): WindowOrigin {
   return {
-    x: Math.round((pos.x - size / 2) / CONFIG.world.chunk) * CONFIG.world.chunk,
-    z: Math.round((pos.z - size / 2) / CONFIG.world.chunk) * CONFIG.world.chunk,
+    x: Math.round((pos.x - size * WINDOW_CENTRE_FRACTION) / CONFIG.world.chunk) * CONFIG.world.chunk,
+    z: Math.round((pos.z - size * WINDOW_CENTRE_FRACTION) / CONFIG.world.chunk) * CONFIG.world.chunk,
   };
 }
 

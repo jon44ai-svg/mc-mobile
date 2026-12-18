@@ -194,3 +194,13 @@ requirement changes, append a new entry that supersedes the old one.
   2026-12-19 on `refactor/code-quality-review`; pointer map in
   `docs/CODE-DISCIPLINES.md`, rationale and exceptions in
   `docs/DECISIONS.md`.
+
+- `2026-12-19T00:32+02:00` — Jo sent two phone screenshots
+  (v0.3.0 single-file, coords -9,10,8) and said "There are some
+  bugs here": hole chunks/floating terrain slices/black block
+  masses, "Sand" target label over sky, "Too close to place"
+  toast overlapping the objective banner, hotbar Clay count 0 and
+  truncated "Wo..." label, floating flowers/sliced trunks.
+- `2026-12-19T00:34+02:00` — Jo: "Log export should have option
+  to copy to clipboard. Also include setting to view realtime fps
+  and fps over time graph"

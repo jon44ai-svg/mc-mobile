@@ -11,9 +11,11 @@ import type { EventLog } from './event-log';
  * compact single-line form of the same envelope.
  */
 
+const JSON_INDENT_SPACES = 2;
+
 /** The one export payload: pretty-printed JSON envelope. */
 export function serializeLogExport(log: EventLog): string {
-  return JSON.stringify(log.exportEnvelope(APP_VERSION), null, 2);
+  return JSON.stringify(log.exportEnvelope(APP_VERSION), null, JSON_INDENT_SPACES);
 }
 
 /** Explicit user action: copy the full JSON export to the clipboard. */

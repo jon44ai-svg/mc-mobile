@@ -1140,3 +1140,46 @@ Status (decided/open), Who (Jo/Jewel).
 - **Who:** Jewel, implementing Jo's rule. Status: decided, landed
   locally on `refactor/code-quality-review`, pending Jo review; no
   push/PR.
+
+## 2026-12-19T00:32+02:00 — Screenshot bug wave root causes and fixes
+
+- **P0 holes/slices:** `windowOriginFor` floor-quantisation parked
+  the player past the recentre threshold at positions where
+  `pos mod 16` is in [4,8) per axis, so `syncWindow` refilled and
+  `renderer.rebuild()` re-dirtied all chunks every frame; the
+  single-file sync mesher budget only remeshed the first few in
+  fixed order, leaving stale displaced meshes and unmeshed holes.
+  Fix: round-to-nearest origin, recentre never returns current
+  origin, centre-out chunk iteration. Worker dispatch now
+  relights first; rebuild invalidates in-flight meshes.
+- **Black masses:** stale baked light (border light changes did
+  not dirty the neighbouring chunk whose faces sample that cell)
+  plus unmeshed neighbours exposing dark underground faces around
+  a player below the surface. Fix: border changes dirty the
+  axis-neighbour chunk.
+- **Embedded player:** no fall-through path found (substepped
+  physics, unloaded chunks solid); embed trigger inferred
+  (falling sand/obstruction), but no escape existed outside save
+  load. `Player.update` now rescues an embedded player upward.
+- **Target label:** raycast reported the eye's own cell (zero
+  normal), so "Sand" showed in every direction from inside a sand
+  cell; corner-graze cells also false-hit. Origin/corner cells
+  are no longer targets. Too-close placement geometry was proven
+  correct; the toast was a visual false positive from unrendered
+  blocks. Worldgen invariants (flower support, whole border
+  trees, solid roofs) proven by tests — not a generation bug.
+- **HUD:** toasts stack below the measured HUD top block with an
+  opaque background; zero-count survival hotbar slots render
+  empty (assignment retained, restores on re-collect); hotbar
+  labels use short two-line names, never ellipsis truncation.
+- **Log copy:** "Copy logs to clipboard" copies the exact export
+  payload (shared serializer), Clipboard API with textarea/
+  execCommand fallback for file:// and WebViews; compact
+  bug-report code kept, relabelled. Explicit click only.
+- **FPS:** realtime FPS setting already existed (relabeled);
+  new persisted FPS-graph toggle, 60s rolling ring buffer sampled
+  at 4Hz, current/avg/min/1% low, off by default, negligible
+  cost when off.
+- **Who:** Jewel streams, Jo's reports. Status: landed locally on
+  `fix/screenshot-bugs-2026-12-19` off `cb57a8f`; no push/PR;
+  awaiting Jo on-device retest.

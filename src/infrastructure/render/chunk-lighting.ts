@@ -26,12 +26,19 @@ export function chunkKeysWithChangedLight(
     const x = index % worldSize.sx;
     const z = Math.floor(index / worldSize.sx) % worldSize.sz;
     const y = Math.floor(index / (worldSize.sx * worldSize.sz));
-    addChunkAndBorderNeighbours(keys, x, y, z, chunkSize);
+    addChunkAndBorderNeighbours(keys, { x, y, z }, chunkSize);
   }
   return [...keys];
 }
 
-function addChunkAndBorderNeighbours(keys: Set<string>, x: number, y: number, z: number, chunkSize: number): void {
+interface ChangedCell {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+function addChunkAndBorderNeighbours(keys: Set<string>, cell: ChangedCell, chunkSize: number): void {
+  const { x, y, z } = cell;
   const cx = Math.floor(x / chunkSize);
   const cy = Math.floor(y / chunkSize);
   const cz = Math.floor(z / chunkSize);

@@ -22,7 +22,8 @@ function lightingWithSkyAt(x: number, y: number, z: number, level: number): Ligh
 function changedKeys(x: number, y: number, z: number): string[] {
   const previous = lightingWithSkyAt(x, y, z, 0);
   const next = lightingWithSkyAt(x, y, z, MAX_LIGHT);
-  return chunkKeysWithChangedLight(previous, next, { sx: WORLD_X, sz: WORLD_Z }, CHUNK_SIZE).toSorted();
+  // oxlint-disable-next-line unicorn/no-array-sort -- fresh array; toSorted is ES2023, lib is ES2022
+  return [...chunkKeysWithChangedLight(previous, next, { sx: WORLD_X, sz: WORLD_Z }, CHUNK_SIZE)].sort();
 }
 
 describe('chunkKeysWithChangedLight: border cells dirty face-sampling neighbours', () => {
