@@ -1,5 +1,5 @@
 import type { ArrowProjectile } from '../combat';
-import type { ISolidityProbe, Vec3 } from '../contracts';
+import type { ILiquidProbe, ISolidityProbe, Vec3 } from '../contracts';
 import type { Rng } from '../rng';
 import type { Mob } from './mob';
 
@@ -16,4 +16,6 @@ export interface MobUpdateContext {
   readonly damagePlayer?: (amount: number, from: Vec3, mob: Mob) => void;
   /** Ranged sink: caller owns the arrow from here. Omitted = ranged mobs melee. */
   readonly shootArrow?: (arrow: ArrowProjectile, mob: Mob) => void;
+  /** Water probe for mob buoyancy; omitted = mobs sink (tests/legacy). */
+  readonly liquidAt?: ILiquidProbe;
 }

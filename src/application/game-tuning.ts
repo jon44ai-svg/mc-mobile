@@ -9,9 +9,6 @@ export const FPS_LOG_INTERVAL_SECONDS = 5;
 export const HUD_EMIT_INTERVAL_SECONDS = 0.25;
 export const MAX_FRAME_DT_SECONDS = 0.05;
 
-export const DROWN_AFTER_SECONDS = 12;
-export const DROWN_REPEAT_AT_SECONDS = 10;
-export const DROWN_DAMAGE = 1;
 export const LAVA_DAMAGE_INTERVAL_SECONDS = 0.5;
 export const LAVA_DAMAGE = 2;
 export const BED_HEAL_AMOUNT = 4;

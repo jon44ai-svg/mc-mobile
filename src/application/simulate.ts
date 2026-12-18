@@ -3,8 +3,9 @@ import { CONFIG } from '../config/config';
 import { tickAllCrops } from '../domain/farming';
 import { isClimbing, tickFurnace } from '../domain/interact';
 import type { Player } from '../domain/player';
+import { takePendingDrownDamage } from '../domain/swim-air';
 import { Vitals } from '../domain/vitals';
-import { blockAt } from './aiming';
+import { blockAt, liquidSurfaceY } from './aiming';
 import { updateBreaking } from './break-block';
 import { die, hurt, updateArrows } from './damage';
 import { emitEvent, syncWindow } from './events';
@@ -12,9 +13,6 @@ import type { GameState } from './game-state';
 import {
   AUTOSAVE_INTERVAL_SECONDS,
   CROP_TICK_INTERVAL_SECONDS,
-  DROWN_AFTER_SECONDS,
-  DROWN_DAMAGE,
-  DROWN_REPEAT_AT_SECONDS,
   EXERTION_BREAKING,
   EXERTION_IDLE,
   EXERTION_SPRINT,
@@ -49,6 +47,8 @@ export function simulate(state: GameState, player: Player, dtSeconds: number): v
       downHeld: state.input.downHeld,
       inLiquid: inLiquid && !climbing,
       headInLiquid: eyeBlock === BLOCK.water,
+      liquidSurfaceY: liquidSurfaceY(state.logic, player.pos),
+      takesDamage: state.policy.takesDamage,
       climbing,
     });
     if (jumpHeld && !wasGrounded && player.vel.y > JUMP_VELOCITY_THRESHOLD) emitEvent(state, { type: 'jumped' });
@@ -68,15 +68,10 @@ export function simulate(state: GameState, player: Player, dtSeconds: number): v
       emitEvent(state, { type: 'step', blockId: below ?? BLOCK.grass });
     }
 
-    if (eyeBlock === BLOCK.water && state.policy.takesDamage) {
-      state.underwaterSeconds += dtSeconds;
-      if (state.underwaterSeconds > DROWN_AFTER_SECONDS) {
-        state.underwaterSeconds = DROWN_REPEAT_AT_SECONDS;
-        hurt(state, DROWN_DAMAGE, 'drowning');
-      }
-    } else {
-      state.underwaterSeconds = 0;
-    }
+    // Air/drowning cadence lives in domain/swim-air (ticked inside
+    // player.update); apply whatever accrued. No second drown timer.
+    const drownDamage = takePendingDrownDamage(player.swim);
+    if (drownDamage > 0 && state.policy.takesDamage) hurt(state, drownDamage, 'drowning');
 
     state.attackCooldown = Math.max(0, state.attackCooldown - dtSeconds);
     updateBreaking(state, dtSeconds);
@@ -97,7 +92,10 @@ export function simulate(state: GameState, player: Player, dtSeconds: number): v
           ? EXERTION_BREAKING
           : EXERTION_IDLE;
       const starved = state.vitals.tick(dtSeconds, exertion);
-      if (starved > 0) emitEvent(state, { type: 'hurt', amount: starved, cause: 'starvation' });
+      if (starved > 0) {
+        state.lastDamage = { amount: starved, cause: 'starvation', sourcePos: null, atMs: performance.now() };
+        emitEvent(state, { type: 'hurt', amount: starved, cause: 'starvation' });
+      }
       if (state.vitals.dead) die(state, 'starvation');
     }
     updateMobs(state, player, dtSeconds);

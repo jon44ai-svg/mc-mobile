@@ -1,5 +1,6 @@
+import { BLOCK } from '../config/blocks';
 import type { Player } from '../domain/player';
-import { isSolid, surfaceY } from './aiming';
+import { blockAt, isSolid, surfaceY } from './aiming';
 import { hurt } from './damage';
 import { emitEvent } from './events';
 import type { GameState } from './game-state';
@@ -20,6 +21,7 @@ export function updateMobs(state: GameState, player: Player, dtSeconds: number):
       shootArrow: (arrow) => {
         state.arrows.push(arrow);
       },
+      liquidAt: (x, y, z) => blockAt(state, { x, y, z }) === BLOCK.water,
     });
     for (const event of events) {
       // MobSystem also returns a hurt event mirroring damagePlayer;

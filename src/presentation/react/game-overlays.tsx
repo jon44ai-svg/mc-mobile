@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { downloadLogExport } from '../../infrastructure/logging/browser';
-import { deathRuleText } from './batch1-model';
+import { DeathOverlay } from './death-overlay';
 import type { ShellDeps } from './deps';
 import { FullscreenButton } from './fullscreen-button';
 import { HelpPanel, SettingsPanel } from './screens';
@@ -17,6 +17,7 @@ export interface GameOverlaysProps {
   readonly quitArmed: boolean;
   readonly saveFailed: boolean;
   readonly keepInventory: boolean;
+  readonly deathCause?: string | null;
   readonly quitLabel: string;
   readonly onOpenOverlay: (overlay: OpenOverlay) => void;
   readonly onCloseOverlay: () => void;
@@ -35,6 +36,7 @@ export function GameOverlays(props: GameOverlaysProps): ReactNode {
     quitArmed,
     saveFailed,
     keepInventory,
+    deathCause,
     quitLabel,
     onOpenOverlay,
     onCloseOverlay,
@@ -54,25 +56,14 @@ export function GameOverlays(props: GameOverlaysProps): ReactNode {
       ) : null}
 
       {dead ? (
-        <div className="overlay overlay--death" role="alertdialog" aria-modal="true" aria-labelledby="death-title">
-          <div className="panel">
-            <h2 id="death-title">You died</h2>
-            <p>{deathRuleText(keepInventory)}</p>
-            <div className="button-column">
-              <button type="button" className="btn btn--primary btn--large" onClick={onRespawn}>
-                Respawn
-              </button>
-              <button type="button" className="btn btn--large" onClick={onSaveAndQuit}>
-                {quitLabel}
-              </button>
-            </div>
-            {quitArmed ? (
-              <p className="notice" role="alert">
-                Saving failed. Quitting now may lose progress since the last successful save.
-              </p>
-            ) : null}
-          </div>
-        </div>
+        <DeathOverlay
+          deathCause={deathCause ?? null}
+          keepInventory={keepInventory}
+          quitArmed={quitArmed}
+          quitLabel={quitLabel}
+          onRespawn={onRespawn}
+          onSaveAndQuit={onSaveAndQuit}
+        />
       ) : null}
 
       {overlay === 'pause' ? (

@@ -103,7 +103,7 @@ export class ProceduralAudio implements IAudioPort {
     registerVoice(this.#sfxVoices, voiceEvent({ graph, random: this.#random }, event, graph.ctx.currentTime));
   }
 
-  /** Water splash; not a GameEvent yet, so the shell calls this directly. */
+  /** Water splash; render-frame polls swim.lastSplash and calls this. */
   playSplash(kind: 'enter' | 'exit', intensity: number): void {
     const graph = this.#graph;
     if (this.#disposed || !graph || this.#muted || this.#sfxVolume <= 0) return;

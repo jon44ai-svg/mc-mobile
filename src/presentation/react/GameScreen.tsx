@@ -11,7 +11,7 @@ import { useShell } from './deps';
 import { FpsGraph } from './fps-graph';
 import { FullscreenButton } from './fullscreen-button';
 import { createGameCallbacks } from './game-callbacks';
-import { Minimap, Vitals, useCoarsePointer, useToastBelowHudTop } from './game-hud-widgets';
+import { HealthOverlays, Minimap, Vitals, useCoarsePointer, useToastBelowHudTop } from './game-hud-widgets';
 import { GameOverlays } from './game-overlays';
 import { adaptGamePort } from './game-port';
 import { hotbarShortLabel, stockedStack } from './hotbar-slot-model';
@@ -53,6 +53,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const hudArmorPointsValue = useSelector(deps.hud, (s) => s.armorPoints);
   const bowDraw = useSelector(deps.hud, (s) => s.bowDraw);
   const hudKeepInventory = useSelector(deps.hud, (s) => s.keepInventory);
+  const hudLastDamage = useSelector(deps.hud, (s) => s.lastDamage);
+  const hudDeathCause = useSelector(deps.hud, (s) => s.deathCause);
+  const hudMobHealth = useSelector(deps.hud, (s) => s.mobHealth);
+  const hudMaxHealth = useSelector(deps.hud, (s) => s.maxHealth);
+  const hudMaxHunger = useSelector(deps.hud, (s) => s.maxHunger);
   const buttonScale = useSelector(deps.settings, (s) => s.buttonScale);
   const buttonOpacity = useSelector(deps.settings, (s) => s.buttonOpacity);
   const leftHanded = useSelector(deps.settings, (s) => s.leftHanded);
@@ -88,6 +93,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     ...(hudArmorPointsValue === undefined ? {} : { armorPoints: hudArmorPointsValue }),
     bowDraw,
     keepInventory: hudKeepInventory,
+    ...(hudMaxHealth === undefined ? {} : { maxHealth: hudMaxHealth }),
+    ...(hudMaxHunger === undefined ? {} : { maxHunger: hudMaxHunger }),
+    ...(hudLastDamage === undefined ? {} : { lastDamage: hudLastDamage }),
+    ...(hudDeathCause === undefined ? {} : { deathCause: hudDeathCause }),
+    ...(hudMobHealth === undefined ? {} : { mobHealth: hudMobHealth }),
   };
   const hudTopRef = useRef<HTMLDivElement | null>(null);
   useToastBelowHudTop(
@@ -323,6 +333,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     <div ref={rootRef} className={`game-screen${leftHanded ? ' game-screen--left-handed' : ''}`} style={hudStyle}>
       <canvas id="c" ref={canvasRef} className="game-canvas" role="img" aria-label={`3D view of ${meta.name}`} />
       <div id="touchLayer" ref={layerRef} className="touch-layer" aria-hidden="true" />
+      <HealthOverlays />
       {/* Joystick element: the input adapter positions/shows it via ref. */}
       <div ref={joyBaseRef} className="joy-base" aria-hidden="true">
         <div ref={joyKnobRef} className="joy-knob" />
@@ -424,19 +435,15 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
               {targetBreakable ? '' : ' (unbreakable)'}
             </p>
           ) : null}
-          {hudArmorPoints(hud) > 0 ? (
-            <p
-              className="hud__armor"
-              role="meter"
-              aria-label="Armor points"
-              aria-valuenow={hudArmorPoints(hud)}
-              aria-valuemin={0}
-              aria-valuemax={20}
-            >
-              🛡 {hudArmorPoints(hud)}
-            </p>
+          {capabilities.showVitals ? (
+            <Vitals
+              health={health}
+              hunger={hunger}
+              armorPoints={hudArmorPoints(hud)}
+              {...(hudMaxHealth === undefined ? {} : { maxHealth: hudMaxHealth })}
+              {...(hudMaxHunger === undefined ? {} : { maxHunger: hudMaxHunger })}
+            />
           ) : null}
-          {capabilities.showVitals ? <Vitals health={health} hunger={hunger} /> : null}
 
           {coarse ? (
             <div className="touch-controls">
@@ -498,6 +505,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         quitArmed={quitArmed}
         saveFailed={saveFailed}
         keepInventory={hudKeepInventory ?? settingsKeepInventory}
+        deathCause={hudDeathCause ?? null}
         quitLabel={quitLabel}
         onOpenOverlay={openOverlay}
         onCloseOverlay={() => closeOverlay()}

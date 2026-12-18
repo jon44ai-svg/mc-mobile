@@ -16,12 +16,12 @@ export interface OverlayElementLike {
   remove(): void;
 }
 
-export interface OverlayParentLike {
-  appendChild(child: OverlayElementLike): unknown;
+export interface OverlayParentLike<E extends OverlayElementLike = OverlayElementLike> {
+  appendChild(child: E): unknown;
 }
 
-export interface OverlayDocumentLike {
-  createElement(tagName: string): OverlayElementLike;
+export interface OverlayDocumentLike<E extends OverlayElementLike = OverlayElementLike> {
+  createElement(tagName: string): E;
 }
 
 const TINT_BASE_CSS =
@@ -37,12 +37,12 @@ export function airBubbleGlyphs(airFractionValue: number): string {
   return '●'.repeat(remaining) + '○'.repeat(SWIM.airBubbleCount - remaining);
 }
 
-export class SwimOverlay {
-  readonly #tint: OverlayElementLike;
-  readonly #bubbles: OverlayElementLike;
+export class SwimOverlay<E extends OverlayElementLike = OverlayElementLike> {
+  readonly #tint: E;
+  readonly #bubbles: E;
   #lastGlyphs = '';
 
-  constructor(parent: OverlayParentLike, doc: OverlayDocumentLike) {
+  constructor(parent: OverlayParentLike<E>, doc: OverlayDocumentLike<E>) {
     this.#tint = doc.createElement('div');
     this.#tint.style.cssText = TINT_BASE_CSS + 'background-color:rgba(0,0,0,0);';
     this.#bubbles = doc.createElement('div');

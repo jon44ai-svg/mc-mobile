@@ -1,5 +1,5 @@
 import { SWIM } from '../../config/swim';
-import type { GameEvent, ILiquidProbe, Vec3 } from '../contracts';
+import type { GameEvent, Vec3 } from '../contracts';
 import type { MobUpdateContext } from './context';
 import { wrapAngle } from './defs';
 import { mobFsmTimerExpired } from './fsm';
@@ -57,11 +57,10 @@ function avoidCliff(mob: Mob, ctx: MobUpdateContext, speed: number): number {
 }
 
 /**
- * Mob update context plus the swimming probe. `liquidAt` is optional
- * until the application wires it (world-systems: blockAt === water);
- * without it mobs keep the old sink-to-the-floor behaviour.
+ * Mob update context; `liquidAt` (wired in world-systems as
+ * blockAt === water) enables buoyancy. Without it mobs sink.
  */
-export type MobSwimContext = MobUpdateContext & { readonly liquidAt?: ILiquidProbe };
+export type MobSwimContext = MobUpdateContext;
 
 const MAX_LIQUID_SCAN_BLOCKS = 8;
 

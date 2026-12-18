@@ -16,6 +16,7 @@ import { isSolid } from './aiming';
 import { emitEvent, emitHud, grant, logEvent } from './events';
 import type { GameState } from './game-state';
 import { MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT } from './game-tuning';
+import { recordMobDamage } from './mob-health-input';
 import { saveNow } from './save-game';
 
 export function updateArrows(state: GameState, dtSeconds: number): void {
@@ -39,6 +40,7 @@ export function updateArrows(state: GameState, dtSeconds: number): void {
       const mob = state.mobs.all().find((m) => m.id === hit.targetId);
       const result = state.mobs.hurt(hit.targetId, hit.damage, moved.pos, state.rng.combat);
       if (result) {
+        recordMobDamage(state.mobDamageById, { mobId: hit.targetId, amount: hit.damage, nowMs: performance.now() });
         for (const event of result.events) emitEvent(state, event);
         if (result.died && mob) {
           emitEvent(state, { type: 'mob-died', kind: mob.kind });
@@ -92,6 +94,7 @@ export function hurt(
   }
   const dealt = state.vitals.damage(incoming);
   if (dealt <= 0) return;
+  state.lastDamage = { amount: dealt, cause, sourcePos: from ? { ...from } : null, atMs: performance.now() };
   emitEvent(state, { type: 'hurt', amount: dealt, cause });
   emitHud(state);
   if (state.vitals.dead) die(state, cause);
@@ -99,6 +102,7 @@ export function hurt(
 
 export function die(state: GameState, cause: string): void {
   if (!state.session.send({ type: 'die' })) return;
+  state.deathCause = cause;
   state.actions.clear(); // no stale bow draw / crack on the death screen
   logEvent(state, { kind: 'note', message: `died: ${cause}` });
   if (state.policy.dropsInventoryOnDeath && state.player) {

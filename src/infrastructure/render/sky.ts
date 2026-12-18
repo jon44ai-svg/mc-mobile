@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 
 import { DAY_START_TIME } from '../../config/config';
+import { SWIM } from '../../config/swim';
 import { CLOUD_SPREAD, generateCloudPuffs, makePalette, mulberry32, sampleSkyPalette } from './sky-palette';
 import type { CloudPuff, SkyPalette } from './sky-palette';
 import { buildSkyClouds, buildSkyDisc, buildSkyDome, buildSkySkirt, buildSkyStars } from './sky-rig';
@@ -62,6 +63,9 @@ export class Sky {
   readonly #forwardAxis = new THREE.Vector3(0, 0, 1);
   #daylight = 1;
   #disposed = false;
+  #underwaterFactor = 0;
+  readonly #fogNear: number;
+  readonly #fogFar: number;
   #previousFog: THREE.Scene['fog'] = null;
   #installedFog: THREE.Fog | null = null;
   // -Infinity, not NaN: dome colours must fill on first update.
@@ -69,6 +73,8 @@ export class Sky {
 
   constructor(scene?: THREE.Scene, options: SkyOptions = {}) {
     this.#radius = positiveOr(options.radius, DEFAULT_RADIUS);
+    this.#fogNear = positiveOr(options.fogNear, 30);
+    this.#fogFar = positiveOr(options.fogFar, 95);
     this.#scene = scene ?? null;
     this.#manageFog = options.manageFog !== false;
     this.group = new THREE.Group();
@@ -92,11 +98,7 @@ export class Sky {
       scene.add(this.group);
       if (this.#manageFog) {
         this.#previousFog = scene.fog;
-        this.#installedFog = new THREE.Fog(
-          this.fogColor.getHex(),
-          positiveOr(options.fogNear, 30),
-          positiveOr(options.fogFar, 95),
-        );
+        this.#installedFog = new THREE.Fog(this.fogColor.getHex(), this.#fogNear, this.#fogFar);
         scene.fog = this.#installedFog;
       }
     }
@@ -106,6 +108,11 @@ export class Sky {
   /** Daylight factor in [0.14, 1], same curve as WorldClock.daylight. */
   get daylight(): number {
     return this.#daylight;
+  }
+
+  /** 0 = air, 1 = fully submerged: fog lerps to the swim constants. */
+  setUnderwaterFactor(factor: number): void {
+    this.#underwaterFactor = Number.isFinite(factor) ? Math.max(0, Math.min(1, factor)) : 0;
   }
 
   /** Advance the sky; dtSeconds (optional) drifts clouds. */
@@ -118,8 +125,14 @@ export class Sky {
     const palette = this.#currentPalette;
 
     this.fogColor.copy(palette.fog);
+    if (this.#underwaterFactor > 0) {
+      this.fogColor.lerp(this.#tmpColor.setHex(SWIM.underwaterFogColor), this.#underwaterFactor);
+    }
     if (this.#manageFog && this.#scene?.fog instanceof THREE.Fog) {
-      this.#scene.fog.color.copy(palette.fog);
+      const fog = this.#scene.fog;
+      fog.color.copy(this.fogColor);
+      fog.near = this.#fogNear + (SWIM.underwaterFogNearBlocks - this.#fogNear) * this.#underwaterFactor;
+      fog.far = this.#fogFar + (SWIM.underwaterFogFarBlocks - this.#fogFar) * this.#underwaterFactor;
     }
     this.#updateDomeGradient(elevation, palette);
     this.#updateSunMoon(t, elevation, palette);
