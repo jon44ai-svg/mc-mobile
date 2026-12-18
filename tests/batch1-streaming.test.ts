@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AIR, BLOCK } from '../src/config/blocks';
 import { ChunkedWorld, MAX_STREAM_RADIUS_CHUNKS } from '../src/domain/chunked-world';
 import { CHUNK_VOLUME, CHUNK_Y, chunkHeightAt, generateChunk } from '../src/domain/terrain/chunk-generator';
+import { TerrainGenerator } from '../src/domain/terrain/terrain-generator';
 
 const count = (data: Uint8Array, id: number): number => data.reduce((n, v) => n + (v === id ? 1 : 0), 0);
 
@@ -16,13 +17,22 @@ describe('chunk generator', () => {
     expect(Buffer.from(a).equals(Buffer.from(other))).toBe(false);
   });
 
-  it('height is border-continuous across chunk seams, including negative coords', () => {
+  it('height has no seam discontinuity: seam columns match the bounded generator', () => {
+    // Batch 1 parity: chunk height is the bounded generator's height
+    // function verbatim (river/lake/swamp shaping included), a pure
+    // function of world coords. That shaping can step >2 between
+    // adjacent columns at river banks / swamp pool edges — in chunk
+    // interiors exactly as at seams — so the old <=2 seam bound no
+    // longer describes the terrain; exact agreement with the bounded
+    // height at seam-adjacent columns is the continuity invariant.
     for (const seed of [1, 42, 12345]) {
+      const gen = new TerrainGenerator({ seed, preset: 'normal', waterLevel: 11, size: 96 });
       for (let z = -40; z < 40; z++) {
         // Seam between chunk cx=-1 (x=-1) and cx=0 (x=0), and cx=0/1 at x=15/16.
-        expect(Math.abs(chunkHeightAt(seed, -1, z) - chunkHeightAt(seed, 0, z))).toBeLessThanOrEqual(2);
-        expect(Math.abs(chunkHeightAt(seed, 15, z) - chunkHeightAt(seed, 16, z))).toBeLessThanOrEqual(2);
-        expect(Math.abs(chunkHeightAt(seed, z, -1) - chunkHeightAt(seed, z, 0))).toBeLessThanOrEqual(2);
+        for (const x of [-1, 0, 15, 16]) {
+          expect(chunkHeightAt(seed, x, z)).toBe(gen.heightAt(x, z));
+          expect(chunkHeightAt(seed, z, x)).toBe(gen.heightAt(z, x));
+        }
       }
     }
   });
