@@ -30,6 +30,8 @@ import type { CanvasRef } from 'react-native-webgpu';
 import * as THREE from 'three/webgpu';
 
 import { meshAllChunks } from './src/mesher';
+import { applyPinch, endPinch, pinchSeparation } from './src/pinch';
+import type { PinchState } from './src/pinch';
 import { buildVoxelScene, placeOrbitCamera } from './src/scene';
 import { generateWorld } from './src/world';
 
@@ -92,40 +94,50 @@ export default function App(): React.JSX.Element {
   const [layout, setLayout] = useState<{ width: number; height: number } | null>(null);
 
   // Orbit state lives in refs: gesture updates must not re-render.
-  const orbit = useRef({ yaw: 0.7, pitch: 0.62, distance: 62, touched: false, pinchDist: 0 });
+  const orbit = useRef<{ yaw: number; pitch: number; touched: boolean; pinch: PinchState }>({
+    yaw: 0.7,
+    pitch: 0.62,
+    touched: false,
+    pinch: { distance: 62, separation: 0 },
+  });
   const sizeRef = useRef({ width: 0, height: 0, dirty: true });
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (event: GestureResponderEvent) => {
+      onPanResponderGrant: () => {
+        // Grant fires on the first finger, so a pinch baseline can
+        // never be seeded here; applyPinch seeds it on the first
+        // two-touch move instead (see src/pinch.ts).
         orbit.current.touched = true;
-        const touches = event.nativeEvent.touches;
-        if (touches.length === 2) {
-          const [a, b] = touches;
-          if (a !== undefined && b !== undefined) {
-            orbit.current.pinchDist = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
-          }
-        }
+        orbit.current.pinch = endPinch(orbit.current.pinch);
       },
       onPanResponderMove: (event: GestureResponderEvent, gesture: PanResponderGestureState) => {
         const touches = event.nativeEvent.touches;
         if (touches.length === 2) {
           const [a, b] = touches;
-          if (a !== undefined && b !== undefined && orbit.current.pinchDist > 0) {
-            const dist = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
-            const scale = orbit.current.pinchDist / Math.max(1, dist);
-            orbit.current.distance = Math.min(120, Math.max(24, orbit.current.distance * scale));
-            orbit.current.pinchDist = dist;
+          if (a !== undefined && b !== undefined) {
+            const separation = pinchSeparation(
+              { x: a.pageX, y: a.pageY },
+              { x: b.pageX, y: b.pageY },
+            );
+            orbit.current.pinch = applyPinch(orbit.current.pinch, separation);
           }
           return;
         }
+        orbit.current.pinch = endPinch(orbit.current.pinch);
         orbit.current.yaw -= gesture.vx * 0.09;
         orbit.current.pitch = Math.min(
           1.45,
           Math.max(0.08, orbit.current.pitch + gesture.vy * 0.06),
         );
+      },
+      onPanResponderRelease: () => {
+        orbit.current.pinch = endPinch(orbit.current.pinch);
+      },
+      onPanResponderTerminate: () => {
+        orbit.current.pinch = endPinch(orbit.current.pinch);
       },
     }),
   ).current;
@@ -221,7 +233,7 @@ export default function App(): React.JSX.Element {
             voxelScene.camera,
             orbit.current.yaw,
             orbit.current.pitch,
-            orbit.current.distance,
+            orbit.current.pinch.distance,
           );
 
           const renderStart = performance.now();
