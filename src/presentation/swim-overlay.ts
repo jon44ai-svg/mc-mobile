@@ -4,7 +4,7 @@ import { clamp01 } from '../domain/swim';
 /**
  * Underwater tint + air-bubbles HUD as a plain DOM overlay, kept out
  * of the React HUD (health stream owns hud-builder/game-hud-widgets).
- * Coordinator wiring: mount inside `.game-screen` (canvas z0, touch
+ * Coordinator wiring: `new SwimOverlay(gameScreenEl, document)`, mount inside `.game-screen` (canvas z0, touch
  * z1, hud z2 — tint sits at z1 with pointer-events none, bubbles z3),
  * then call update() per frame with player.swim.underwaterFactor and
  * airFraction(player.swim) (null air = creative, bubbles hidden).
@@ -42,7 +42,7 @@ export class SwimOverlay {
   readonly #bubbles: OverlayElementLike;
   #lastGlyphs = '';
 
-  constructor(parent: OverlayParentLike, doc: OverlayDocumentLike = document) {
+  constructor(parent: OverlayParentLike, doc: OverlayDocumentLike) {
     this.#tint = doc.createElement('div');
     this.#tint.style.cssText = TINT_BASE_CSS + 'background-color:rgba(0,0,0,0);';
     this.#bubbles = doc.createElement('div');
@@ -54,8 +54,7 @@ export class SwimOverlay {
   /** factor: smoothed submersion 0..1. air: 0..1, or null to hide bubbles. */
   update(underwaterFactor: number, air: number | null): void {
     const alpha = clamp01(underwaterFactor) * SWIM.underwaterTintMaxAlpha;
-    this.#tint.style.cssText =
-      TINT_BASE_CSS + `background-color:rgba(${SWIM.underwaterTintRgb}, ${alpha.toFixed(3)});`;
+    this.#tint.style.cssText = TINT_BASE_CSS + `background-color:rgba(${SWIM.underwaterTintRgb}, ${alpha.toFixed(3)});`;
     const showBubbles = air !== null && air < 1;
     if (!showBubbles) {
       if (this.#lastGlyphs !== '') {

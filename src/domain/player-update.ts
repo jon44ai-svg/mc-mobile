@@ -3,8 +3,8 @@ import { CLIMB_SPEED, climbVelocity } from './climb';
 import type { Vec2, Vec3 } from './contracts';
 import type { MoveOptions, PlayerConfig } from './player';
 import { noteLiquidTransition, tickUnderwaterFactor, type SwimState } from './swim';
-import { horizontalStep, swimVerticalStep, type MoveAxisFn, type StepContext } from './swim-step';
 import { tickAir } from './swim-air';
+import { horizontalStep, swimVerticalStep, type MoveAxisFn, type StepContext } from './swim-step';
 
 export interface PlayerState {
   readonly pos: Vec3;

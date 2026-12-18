@@ -51,7 +51,7 @@ describe('swim overlay', () => {
   });
 
   test('glyph count matches the configured bubble count', () => {
-    expect([...airBubbleGlyphs(1)]).toHaveLength(SWIM.airBubbleCount);
+    expect(airBubbleGlyphs(1).length).toBe(SWIM.airBubbleCount);
     expect(airBubbleGlyphs(0)).toBe('○'.repeat(SWIM.airBubbleCount));
     expect(airBubbleGlyphs(0.01)).toContain('●');
   });

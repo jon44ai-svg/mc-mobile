@@ -18,6 +18,8 @@ const CFG: PlayerConfig = Object.freeze({
 
 const SURFACE_Y = 10;
 const floorOnly: ISolidityProbe = (_x, y, _z) => y < 0;
+/** Pond floor top at 8; bank column x>=2 top at 9; water surface at 9. */
+const bankWorld: ISolidityProbe = (x, y, _z) => y < 8 || (x >= 2 && y < 9);
 
 /** Options for a body whose feet are at pos.y in a pond at SURFACE_Y. */
 function pondOptions(player: Player, extra: MoveOptions = {}): MoveOptions {
@@ -29,7 +31,13 @@ function pondOptions(player: Player, extra: MoveOptions = {}): MoveOptions {
   };
 }
 
-function runPond(player: Player, seconds: number, move: Vec2 = { x: 0, z: 0 }, jump = false, extra: MoveOptions = {}): void {
+function runPond(
+  player: Player,
+  seconds: number,
+  move: Vec2 = { x: 0, z: 0 },
+  jump = false,
+  extra: MoveOptions = {},
+): void {
   const dt = 1 / 60;
   for (let i = 0; i < Math.round(seconds / dt); i++) player.update(dt, move, jump, pondOptions(player, extra));
 }
@@ -130,9 +138,6 @@ describe('swim speed, drag, controls', () => {
 
 describe('exit-water assist', () => {
   test('swimming into a 1-block bank while holding jump climbs onto it', () => {
-    // Pond floor y<8 solid; bank column x>=2 solid up to y<9 (top at 9),
-    // water surface at 9: bank top is 1 block above the pond floor top.
-    const bankWorld: ISolidityProbe = (x, y, _z) => y < 8 || (x >= 2 && y < 9);
     const p = new Player(CFG, bankWorld);
     p.pos = { x: 0.5, y: 8.4, z: 0.5 };
     p.yaw = -Math.PI / 2; // forward = +x
@@ -149,7 +154,6 @@ describe('exit-water assist', () => {
   });
 
   test('without jump held, the bank blocks the swimmer', () => {
-    const bankWorld: ISolidityProbe = (x, y, _z) => y < 8 || (x >= 2 && y < 9);
     const p = new Player(CFG, bankWorld);
     p.pos = { x: 0.5, y: 8.4, z: 0.5 };
     p.yaw = -Math.PI / 2;

@@ -7,11 +7,6 @@ export function airFraction(state: SwimState): number {
   return clamp01(state.airSeconds / SWIM.airCapacitySeconds);
 }
 
-/** Whole bubbles remaining; equals the bubble count at full air. */
-export function airBubblesRemaining(state: SwimState): number {
-  return Math.ceil(airFraction(state) * SWIM.airBubbleCount);
-}
-
 /**
  * Air drains with the head submerged and refills fast above water.
  * Empty air accrues drowning damage on a fixed cadence into
@@ -25,10 +20,7 @@ export function tickAir(state: SwimState, dtSeconds: number, headInLiquid: boole
     return;
   }
   if (!headInLiquid) {
-    state.airSeconds = Math.min(
-      SWIM.airCapacitySeconds,
-      state.airSeconds + dtSeconds * SWIM.airRefillMultiplier,
-    );
+    state.airSeconds = Math.min(SWIM.airCapacitySeconds, state.airSeconds + dtSeconds * SWIM.airRefillMultiplier);
     state.drownTimerSeconds = 0;
     return;
   }
@@ -47,4 +39,3 @@ export function takePendingDrownDamage(state: SwimState): number {
   state.pendingDrownDamage = 0;
   return damage;
 }
-

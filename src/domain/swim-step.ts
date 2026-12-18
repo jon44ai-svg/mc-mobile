@@ -75,4 +75,3 @@ export function horizontalStep(ctx: StepContext, substepSeconds: number): void {
     swim.exitJumpCooldownSeconds = SWIM.exitJumpCooldownSeconds;
   }
 }
-
