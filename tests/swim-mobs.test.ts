@@ -54,7 +54,7 @@ function pondContext(extra: Partial<MobSwimContext> = {}): MobSwimContext {
 
 describe('mob AI swimming', () => {
   test('a pig in a pond floats instead of sinking to the floor', () => {
-    const pig = new Mob({ id: 1, kind: 'pig', pos: { x: 0.5, y: SURFACE_Y - 4, z: 0.5 }, yaw: 0 });
+    const pig = new Mob({ id: 1, kind: 'pig', pos: { x: 0.5, y: SURFACE_Y - 4, z: 0.5 }, yaw: 0, initialIdleSeconds: 1, initialSoundSeconds: 6 });
     const events: GameEvent[] = [];
     const ctx = pondContext();
     for (let i = 0; i < 60 * 8; i++) updateMob(pig, 1 / 60, ctx, events);
@@ -65,7 +65,7 @@ describe('mob AI swimming', () => {
   test('a wandering pig climbs a 1-block bank instead of bobbing against it', () => {
     // Pond floor top at 8, bank x>=2 top at 9, water surface at 9.
     const bankWorld: ISolidityProbe = (x, y, _z) => y < 8 || (x >= 2 && y < 9);
-    const pig = new Mob({ id: 1, kind: 'pig', pos: { x: 0.5, y: 8.4, z: 0.5 }, yaw: -Math.PI / 2 });
+    const pig = new Mob({ id: 1, kind: 'pig', pos: { x: 0.5, y: 8.4, z: 0.5 }, yaw: -Math.PI / 2, initialIdleSeconds: 1, initialSoundSeconds: 6 });
     pig.dispatch({ type: 'timer-expired', idleSeconds: 0, wanderSeconds: 30, wanderYaw: -Math.PI / 2 });
     const events: GameEvent[] = [];
     const ctx = pondContext({

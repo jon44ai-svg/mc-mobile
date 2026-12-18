@@ -9,14 +9,12 @@ import { ambienceParams, type AmbienceParams } from './music-recipes';
 import { createMusicScheduler, type MusicScheduler } from './music-scheduler';
 import { defaultContextFactory, defaultTimer, defaultVibrate } from './platform';
 import { createHapticGate, createSoundRateLimiter, DEFAULT_RATE_LIMIT_MS, RATE_LIMIT_MS } from './sound-policy';
+import { splashVoice } from './splash-voice';
 import type { Voice } from './synth';
 import { ensureSfxCapacity, registerVoice, silenceVoice } from './voices';
-import { startWind, stopWind } from './wind';
+import { syncWindBed } from './wind';
 
-/**
- * Procedural WebAudio adapter for IAudioPort: zero assets. Context is
- * created lazily in unlock() (user gesture); dispose() is terminal.
- */
+/** Procedural WebAudio IAudioPort: zero assets, lazy context, terminal dispose. */
 export class ProceduralAudio implements IAudioPort {
   readonly #contextFactory: () => AudioContextLike | null;
   readonly #random: () => number;
@@ -54,11 +52,9 @@ export class ProceduralAudio implements IAudioPort {
   get isUnlocked(): boolean {
     return this.#graph !== null;
   }
-
   get isDisposed(): boolean {
     return this.#disposed;
   }
-
   get isPaused(): boolean {
     return this.#paused;
   }
@@ -99,13 +95,22 @@ export class ProceduralAudio implements IAudioPort {
     const interval = RATE_LIMIT_MS[event.type] ?? DEFAULT_RATE_LIMIT_MS;
     if (!this.#rateLimiter.tryAcquire(rateLimitKey(event), nowMs, interval)) return;
     this.#maybeHaptic(event, nowMs);
-
     const graph = this.#graph;
     if (!graph || this.#muted || this.#sfxVolume <= 0) return;
     const priority = event.type === 'hurt' || event.type === 'died' || event.type === 'objective' ? 2 : 1;
     const lowPriority = event.type === 'step' || event.type === 'block-crack' || event.type === 'ui-click';
     if (!ensureSfxCapacity(this.#sfxVoices, graph.ctx.currentTime, lowPriority ? 0 : priority)) return;
     registerVoice(this.#sfxVoices, voiceEvent({ graph, random: this.#random }, event, graph.ctx.currentTime));
+  }
+
+  /** Water splash; not a GameEvent yet, so the shell calls this directly. */
+  playSplash(kind: 'enter' | 'exit', intensity: number): void {
+    const graph = this.#graph;
+    if (this.#disposed || !graph || this.#muted || this.#sfxVolume <= 0) return;
+    if (!this.#rateLimiter.tryAcquire('splash', this.#now(), 120)) return;
+    if (!ensureSfxCapacity(this.#sfxVoices, graph.ctx.currentTime, 1)) return;
+    const deps = { graph, random: this.#random };
+    registerVoice(this.#sfxVoices, splashVoice(deps, kind, intensity, graph.ctx.currentTime));
   }
 
   /** Halt music/ambience/wildlife; SFX still play so pause-menu clicks sound. */
@@ -127,8 +132,7 @@ export class ProceduralAudio implements IAudioPort {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#scheduler.stop();
-    if (this.#wind) stopWind(this.#wind);
-    this.#wind = null;
+    this.#wind = syncWindBed(null, this.#ambience, this.#wind, false);
     for (const voice of [...this.#sfxVoices, ...this.#musicVoices]) silenceVoice(voice);
     this.#sfxVoices.length = 0;
     this.#musicVoices.length = 0;
@@ -138,13 +142,8 @@ export class ProceduralAudio implements IAudioPort {
 
   #syncLifecycle(): void {
     const audible = this.#graph !== null && !this.#muted && !this.#paused && this.#musicVolume > 0 && !this.#disposed;
-    if (audible && this.#graph) {
-      this.#wind ??= startWind(this.#graph, this.#ambience);
-      this.#scheduler.start();
-    } else {
-      this.#scheduler.stop();
-      if (this.#wind) stopWind(this.#wind);
-      this.#wind = null;
-    }
+    this.#wind = syncWindBed(this.#graph, this.#ambience, this.#wind, audible);
+    if (audible) this.#scheduler.start();
+    else this.#scheduler.stop();
   }
 }
