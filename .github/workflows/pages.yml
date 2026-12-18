@@ -20,11 +20,11 @@ env:
   FORCE_COLOR: '1'
 
 jobs:
-  # Deploy gate: a red typecheck/lint/unit run must never reach Pages.
-  # (CI runs the full matrix incl. e2e; this is the minimum bar repeated
-  # here because Pages deploys on push to main independently of CI.)
+  # Deploy gate: a red check must never reach Pages. (CI runs the full
+  # matrix incl. e2e; the full `bun run check` gate is repeated here
+  # because Pages deploys on push to main independently of CI.)
   test:
-    name: typecheck + lint + unit tests
+    name: full check (typecheck, lint, format, knip, ratchet, tests)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -43,8 +43,12 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
+      # Same gate as `bun run check` / the pre-push hook, step by step.
       - run: bun run typecheck
       - run: bun run lint
+      - run: bun run format:check
+      - run: bun run knip
+      - run: bun run lint:ratchet
       - run: bun run test
 
   build:

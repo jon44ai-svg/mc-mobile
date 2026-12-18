@@ -46,6 +46,18 @@ jobs:
       # Dead files/deps gate; unused exports/types are warn-only ratchet
       # in knip.json until src counts reach zero.
       - run: bun run knip
+      # Shrink-only strict-lint ratchet (lint-ratchet.json); mirrors the
+      # pre-push hook so --no-verify cannot bypass it. See
+      # docs/CODE-DISCIPLINES.md.
+      - run: bun run lint:ratchet
+      # Committed hooks must stay executable and shellcheck-clean; the
+      # gates above/below mirror what .githooks/pre-commit and
+      # .githooks/pre-push run locally.
+      - name: git hooks executable + shellcheck
+        run: |
+          test -x .githooks/pre-commit
+          test -x .githooks/pre-push
+          shellcheck .githooks/pre-commit .githooks/pre-push
       # Icons are generated deterministically; committed PNGs must match.
       - run: bun scripts/gen-icons.ts
 
