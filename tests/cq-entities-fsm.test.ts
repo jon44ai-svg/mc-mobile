@@ -1,0 +1,93 @@
+import { expect, test } from 'vitest';
+
+import {
+  MobSystem,
+  advanceMobFsmTimer,
+  initialMobFsm,
+  transitionMobFsm,
+  type MobFsmState,
+} from '../src/domain/entities';
+
+const idle: MobFsmState = { kind: 'idle', timer: 2 };
+const wander: MobFsmState = { kind: 'wander', timer: 3, targetYaw: 1 };
+const flee: MobFsmState = { kind: 'flee', timer: 3, targetYaw: -1 };
+const chase: MobFsmState = { kind: 'chase', lostTimer: 1 };
+const attack: MobFsmState = { kind: 'attack', lostTimer: 1 };
+
+test('FSM: hurt makes passives flee and hostiles aggro, never the reverse', () => {
+  const hurt = { type: 'hurt', fleeYaw: 0.5, fleeSeconds: 3 } as const;
+  expect(transitionMobFsm(idle, hurt, 'passive')).toEqual({ kind: 'flee', timer: 3, targetYaw: 0.5 });
+  expect(transitionMobFsm(wander, hurt, 'passive').kind).toBe('flee');
+  expect(transitionMobFsm(idle, hurt, 'hostile')).toEqual({ kind: 'chase', lostTimer: 0 });
+  // A hostile already attacking keeps attacking (lost timer resets).
+  expect(transitionMobFsm(attack, hurt, 'hostile')).toEqual({ kind: 'attack', lostTimer: 0 });
+});
+
+test('FSM: only hostiles perceive/chase; passives ignore perception', () => {
+  expect(transitionMobFsm(idle, { type: 'perceived-player' }, 'passive')).toEqual(idle);
+  expect(transitionMobFsm(wander, { type: 'perceived-player' }, 'passive')).toEqual(wander);
+  expect(transitionMobFsm(idle, { type: 'perceived-player' }, 'hostile')).toEqual({ kind: 'chase', lostTimer: 0 });
+  expect(transitionMobFsm(flee, { type: 'perceived-player' }, 'hostile')).toEqual(flee);
+  expect(transitionMobFsm(idle, { type: 'player-in-range' }, 'hostile')).toEqual(idle);
+});
+
+test('FSM: chase ⇄ attack preserves the lost timer', () => {
+  expect(transitionMobFsm(chase, { type: 'player-in-range' }, 'hostile')).toEqual({ kind: 'attack', lostTimer: 1 });
+  expect(transitionMobFsm(attack, { type: 'player-out-of-range' }, 'hostile')).toEqual({
+    kind: 'chase',
+    lostTimer: 1,
+  });
+  expect(transitionMobFsm(wander, { type: 'player-in-range' }, 'passive')).toEqual(wander);
+});
+
+test('FSM: lost-player accumulates and calms to idle past the limit; saw-player resets', () => {
+  const lost = transitionMobFsm(chase, { type: 'lost-player', dt: 2, idleSeconds: 9 }, 'hostile');
+  expect(lost).toEqual({ kind: 'chase', lostTimer: 3 });
+  expect(transitionMobFsm(lost, { type: 'saw-player' }, 'hostile')).toEqual({ kind: 'chase', lostTimer: 0 });
+  expect(transitionMobFsm(attack, { type: 'lost-player', dt: 10, idleSeconds: 2 }, 'hostile')).toEqual({
+    kind: 'idle',
+    timer: 2,
+  });
+  expect(transitionMobFsm(idle, { type: 'lost-player', dt: 10, idleSeconds: 2 }, 'hostile')).toEqual(idle);
+});
+
+test('FSM: timer expiry cycles idle→wander→idle and flee→idle; chase/attack ignore it', () => {
+  const expired = { type: 'timer-expired', idleSeconds: 4, wanderSeconds: 3, wanderYaw: 0.25 } as const;
+  expect(transitionMobFsm(idle, expired, 'passive')).toEqual({ kind: 'wander', timer: 3, targetYaw: 0.25 });
+  expect(transitionMobFsm(wander, expired, 'passive')).toEqual({ kind: 'idle', timer: 4 });
+  expect(transitionMobFsm(flee, expired, 'passive')).toEqual({ kind: 'idle', timer: 4 });
+  expect(transitionMobFsm(chase, expired, 'hostile')).toEqual(chase);
+});
+
+test('FSM: steer only retargets wander/flee and never shortens the timer', () => {
+  expect(transitionMobFsm(wander, { type: 'steer', targetYaw: 2, minTimer: 1 }, 'passive')).toEqual({
+    kind: 'wander',
+    timer: 3,
+    targetYaw: 2,
+  });
+  expect(transitionMobFsm(flee, { type: 'steer', targetYaw: 2, minTimer: 9 }, 'passive')).toEqual({
+    kind: 'flee',
+    timer: 9,
+    targetYaw: 2,
+  });
+  expect(transitionMobFsm(chase, { type: 'steer', targetYaw: 2, minTimer: 9 }, 'hostile')).toEqual(chase);
+});
+
+test('FSM: timer advance is a no-op for chase/attack and NaN-safe', () => {
+  expect(advanceMobFsmTimer(idle, 0.5)).toEqual({ kind: 'idle', timer: 1.5 });
+  expect(advanceMobFsmTimer(chase, 0.5)).toEqual(chase);
+  expect(advanceMobFsmTimer(idle, Number.NaN)).toEqual(idle);
+  expect(initialMobFsm(1)).toEqual({ kind: 'idle', timer: 1 });
+});
+
+test('MobSystem.hurt rejects NaN/Infinity damage instead of making the mob immortal', () => {
+  const system = new MobSystem({ passivesEnabled: false });
+  const pig = system.spawn('pig', { x: 5, y: 0, z: 0 });
+  expect(system.hurt(pig.id, Number.NaN, { x: 0, y: 0, z: 0 })).toBeNull();
+  expect(system.hurt(pig.id, Number.POSITIVE_INFINITY, { x: 0, y: 0, z: 0 })).toBeNull();
+  expect(pig.health).toBe(pig.maxHealth);
+  expect(pig.dead).toBe(false);
+  expect(system.hurt(pig.id, 2, { x: 0, y: 0, z: 0 })?.died).toBe(false);
+  expect(pig.state).toBe('flee');
+  expect(pig.fsm.kind).toBe('flee');
+});
