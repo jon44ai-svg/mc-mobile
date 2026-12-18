@@ -151,17 +151,17 @@ describe('MesherPool recovery', () => {
   });
 });
 
-describe('WorldRenderer worker error handling', () => {
-  function makeRenderer(): { world: World; renderer: WorldRenderer } {
-    vi.stubGlobal('Worker', FakeWorker);
-    const world = new World({ sizeX: 16, sizeY: 16, sizeZ: 16 });
-    world.set(8, 8, 8, BLOCK.stone);
-    const renderer = new WorldRenderer(world, new THREE.Scene(), { maxWorkers: 1 });
-    return { world, renderer };
-  }
+function makeWorldRenderer(): { world: World; renderer: WorldRenderer } {
+  vi.stubGlobal('Worker', FakeWorker);
+  const world = new World({ sizeX: 16, sizeY: 16, sizeZ: 16 });
+  world.set(8, 8, 8, BLOCK.stone);
+  const renderer = new WorldRenderer(world, new THREE.Scene(), { maxWorkers: 1 });
+  return { world, renderer };
+}
 
+describe('WorldRenderer worker error handling', () => {
   it('stale-version worker error remeshes instead of quarantining forever', () => {
-    const { world, renderer } = makeRenderer();
+    const { world, renderer } = makeWorldRenderer();
     renderer.update();
     const worker = FakeWorker.instances[0];
     const first = worker?.jobs[0];
@@ -179,7 +179,7 @@ describe('WorldRenderer worker error handling', () => {
   });
 
   it('current-version worker error quarantines until the next edit', () => {
-    const { world, renderer } = makeRenderer();
+    const { world, renderer } = makeWorldRenderer();
     renderer.update();
     const worker = FakeWorker.instances[0];
     const first = worker?.jobs[0];
@@ -194,7 +194,7 @@ describe('WorldRenderer worker error handling', () => {
   });
 
   it('worker crash mid-job: chunk requeued and meshed by respawn', () => {
-    const { renderer } = makeRenderer();
+    const { renderer } = makeWorldRenderer();
     renderer.update();
     FakeWorker.instances[0]?.crash();
     expect(renderer.stats.usingWorkers).toBe(true);

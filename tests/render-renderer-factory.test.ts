@@ -50,6 +50,8 @@ function seam(fakes: FakeRenderer[], params: RendererParams[] = []) {
   };
 }
 
+const failingRenderer = (): FakeRenderer => fakeRenderer({ init: () => Promise.reject(new Error('no adapter')) });
+
 describe('createRenderer fallback recovery', () => {
   it('init hang times out and retries with WebGL2 forced', async () => {
     const hung = fakeRenderer({ init: () => new Promise<void>(() => undefined) });
@@ -89,10 +91,9 @@ describe('createRenderer fallback recovery', () => {
   });
 
   it('rejects when the WebGL2 retry also fails (no loop on dead device)', async () => {
-    const bad = () => fakeRenderer({ init: () => Promise.reject(new Error('no adapter')) });
-    await expect(createRenderer(canvas, { search: '', createRenderer: seam([bad(), bad()]) })).rejects.toThrow(
-      /WebGL2 fallback failed/,
-    );
+    await expect(
+      createRenderer(canvas, { search: '', createRenderer: seam([failingRenderer(), failingRenderer()]) }),
+    ).rejects.toThrow(/WebGL2 fallback failed/);
   });
 
   it('forced WebGL does not retry', async () => {

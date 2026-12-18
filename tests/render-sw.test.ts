@@ -18,23 +18,24 @@ interface FakeCache {
   addAll(urls: readonly string[]): Promise<void>;
 }
 
+function makeCache(): FakeCache {
+  const entries = new Map<string, string>();
+  return {
+    entries,
+    match: (request) => Promise.resolve(entries.get(String(request))),
+    put: (request, response) => {
+      entries.set(String(request), response);
+      return Promise.resolve();
+    },
+    addAll: (urls) => {
+      for (const url of urls) entries.set(url, 'precached');
+      return Promise.resolve();
+    },
+  };
+}
+
 function loadServiceWorker() {
   const stores = new Map<string, FakeCache>();
-  const makeCache = (): FakeCache => {
-    const entries = new Map<string, string>();
-    return {
-      entries,
-      match: (request) => Promise.resolve(entries.get(String(request))),
-      put: (request, response) => {
-        entries.set(String(request), response);
-        return Promise.resolve();
-      },
-      addAll: (urls) => {
-        for (const url of urls) entries.set(url, 'precached');
-        return Promise.resolve();
-      },
-    };
-  };
   const caches = {
     open: (name: string) => {
       let cache = stores.get(name);
