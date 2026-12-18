@@ -10,19 +10,7 @@ import { damageBearingRad, MAX_HEALTH, MAX_HUNGER } from '../domain/vitals';
 import type { HudLastDamage, HudMobHealth, HudState, OpenPanelState } from './ports';
 
 /** Raw mob snapshot the coordinator feeds in (projection done by caller). */
-export interface HudMobInput {
-  readonly id: number;
-  readonly kind: string;
-  readonly health: number;
-  readonly maxHealth: number;
-  readonly hostile: boolean;
-  readonly aimed: boolean;
-  readonly screenX: number | null;
-  readonly screenY: number | null;
-  readonly distanceBlocks: number;
-  readonly lastDamagedAtMs: number | null;
-  readonly lastDamageAmount: number | null;
-}
+export type HudMobInput = Omit<HudMobHealth, 'name'> & { readonly kind: string };
 
 /** Raw landed-hit snapshot; builder derives the relative bearing. */
 export interface HudDamageInput {
@@ -41,18 +29,33 @@ function buildLastDamage(input: HudSnapshotInput): HudLastDamage | null {
 }
 
 function buildMobHealth(input: HudSnapshotInput): readonly HudMobHealth[] {
-  return (input.mobs ?? [])
-    .filter((mob) =>
-      mobHealthBarVisible({
+  return (
+    (input.mobs ?? [])
+      .filter((mob) =>
+        mobHealthBarVisible({
+          health: mob.health,
+          aimed: mob.aimed,
+          lastDamagedAtMs: mob.lastDamagedAtMs,
+          nowMs: input.now,
+        }),
+      )
+      // oxlint-disable-next-line unicorn/no-array-sort -- filter() copy; caller input not mutated
+      .sort((a, b) => a.distanceBlocks - b.distanceBlocks)
+      .slice(0, MOB_HEALTH_BAR_MAX)
+      .map((mob) => ({
+        id: mob.id,
+        name: mobDisplayName(mob.kind),
         health: mob.health,
+        maxHealth: mob.maxHealth,
+        hostile: mob.hostile,
         aimed: mob.aimed,
+        screenX: mob.screenX,
+        screenY: mob.screenY,
+        distanceBlocks: mob.distanceBlocks,
         lastDamagedAtMs: mob.lastDamagedAtMs,
-        nowMs: input.now,
-      }),
-    )
-    .sort((a, b) => a.distanceBlocks - b.distanceBlocks)
-    .slice(0, MOB_HEALTH_BAR_MAX)
-    .map(({ kind, ...rest }) => ({ ...rest, name: mobDisplayName(kind) }));
+        lastDamageAmount: mob.lastDamageAmount,
+      }))
+  );
 }
 
 export interface HudSnapshotInput {
