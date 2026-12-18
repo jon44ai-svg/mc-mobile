@@ -52,7 +52,7 @@ function moveBodyAxis(
 function swimVerticalVelocity(state: BodyState, surfaceY: number, sdt: number): number {
   state.swimPhaseRadians += sdt * SWIM.mobBobRadiansPerSecond;
   const fraction = submergedFraction(state.pos.y, state.height, surfaceY);
-  const spring = (fraction - SWIM.mobEquilibriumSubmergedFraction) * SWIM.buoyancySpringRate * 2;
+  const spring = (fraction - SWIM.mobEquilibriumSubmergedFraction) * SWIM.buoyancySpringRate * SWIM.buoyancySpringGain;
   const bob = Math.sin(state.swimPhaseRadians) * SWIM.mobBobAmplitudeBlocksPerSecond;
   return approachVelocity(state.vel.y, spring + bob, SWIM.verticalDragRate, sdt);
 }

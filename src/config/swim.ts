@@ -29,6 +29,18 @@ export const SWIM = Object.freeze({
   equilibriumSubmergedFraction: 0.82,
   /** Spring rate pulling submerged fraction toward equilibrium. */
   buoyancySpringRate: 2.6,
+  /** Multiplier turning fraction error into a target vertical speed. */
+  buoyancySpringGain: 2,
+  /** Fraction band around equilibrium where bobbing applies. */
+  bobBandFraction: 0.25,
+  /** Fall speed beyond the target that counts as plunging (extra drag). */
+  plungeSpeedMargin: 3,
+  /** Fraction of exit-jump speed sustained as buoyancy during cooldown. */
+  exitPopSustainFraction: 0.75,
+  /** Surface hop strength (x buoyant rise) holding jump, no surface Y known. */
+  surfaceHopFraction: 0.5,
+  /** Minimum splash intensity once the speed threshold is crossed. */
+  splashMinIntensity: 0.15,
   /** Surface bobbing: vertical speed amplitude and oscillation rate. */
   bobAmplitudeBlocksPerSecond: 0.32,
   bobRadiansPerSecond: 2.4,

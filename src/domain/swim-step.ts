@@ -35,8 +35,8 @@ export function swimVerticalStep(ctx: StepContext, substepSeconds: number): void
     bobPhaseRadians: swim.bobPhaseRadians,
   });
   // Exit-assist pop stays buoyant briefly so the body clears the bank.
-  if (swim.exitJumpCooldownSeconds > 0) target = Math.max(target, SWIM.exitJumpSpeed * 0.75);
-  const plunging = state.vel.y < target - 3;
+  if (swim.exitJumpCooldownSeconds > 0) target = Math.max(target, SWIM.exitJumpSpeed * SWIM.exitPopSustainFraction);
+  const plunging = state.vel.y < target - SWIM.plungeSpeedMargin;
   const rate = SWIM.verticalDragRate + (plunging ? SWIM.plungeDragRate : 0);
   state.vel.y = approachVelocity(state.vel.y, target, rate, substepSeconds);
   state.onGround = false;

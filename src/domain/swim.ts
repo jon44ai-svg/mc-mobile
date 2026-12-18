@@ -56,7 +56,7 @@ export function noteLiquidTransition(state: SwimState, inLiquid: boolean, vertic
   const intensity = clamp01((speed - SWIM.splashMinSpeed) / (SWIM.splashFullSpeed - SWIM.splashMinSpeed));
   state.lastSplash = {
     kind: inLiquid ? 'enter' : 'exit',
-    intensity: Math.max(0.15, intensity),
+    intensity: Math.max(SWIM.splashMinIntensity, intensity),
     sequence: (state.lastSplash === null ? 0 : state.lastSplash.sequence) + 1,
   };
 }
@@ -98,12 +98,13 @@ export function swimTargetVerticalVelocity(intent: SwimIntent): number {
   if (intent.downHeld && !intent.jumpHeld) return -SWIM.diveSpeed;
   const bob = bobVelocity(intent.bobPhaseRadians);
   if (intent.fraction === null) {
-    if (intent.jumpHeld) return intent.headInLiquid ? SWIM.riseSpeed : bob + SWIM.buoyantRiseSpeed * 0.5;
+    if (intent.jumpHeld)
+      return intent.headInLiquid ? SWIM.riseSpeed : bob + SWIM.buoyantRiseSpeed * SWIM.surfaceHopFraction;
     return intent.headInLiquid ? SWIM.buoyantRiseSpeed + lookSteer(intent) : bob;
   }
   const equilibriumError = intent.fraction - SWIM.equilibriumSubmergedFraction;
-  const spring = equilibriumError * SWIM.buoyancySpringRate * 2;
-  const nearSurface = Math.abs(equilibriumError) < 0.25;
+  const spring = equilibriumError * SWIM.buoyancySpringRate * SWIM.buoyancySpringGain;
+  const nearSurface = Math.abs(equilibriumError) < SWIM.bobBandFraction;
   let target = spring + (nearSurface ? bob : 0);
   if (intent.jumpHeld) target += SWIM.riseSpeed * clamp01(intent.fraction);
   else if (intent.headInLiquid) target = Math.max(target, SWIM.buoyantRiseSpeed) + lookSteer(intent);
