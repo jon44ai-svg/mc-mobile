@@ -85,3 +85,30 @@ describe('ChunkedWorld.loadEdits validation', () => {
     expect(drainDirty(state).length).toBe(MAX_DIRTY_CHUNKS);
   });
 });
+
+import { WorldClock } from '../src/domain/clock';
+import { Inventory } from '../src/domain/inventory';
+import { CREATIVE_PLACEMENT_POLICY, SURVIVAL_PLACEMENT_POLICY, planPlacement } from '../src/domain/placement';
+
+describe('placement policy + constructor invariants', () => {
+  const input = {
+    itemId: 'block:dirt',
+    item: { blockId: 2, food: 0 },
+    ownedCount: 0,
+    hit: { x: 0, y: 10, z: 0, nx: 0, ny: 1, nz: 0, blockId: 3, distance: 1 },
+    existing: 0,
+    destinationInBounds: true,
+    overlapsPlayer: false,
+  };
+  it('policy capabilities replace mode checks', () => {
+    expect(planPlacement({ ...input, policy: SURVIVAL_PLACEMENT_POLICY })).toEqual({
+      ok: false,
+      reason: 'out-of-stock',
+    });
+    expect(planPlacement({ ...input, policy: CREATIVE_PLACEMENT_POLICY })).toMatchObject({ ok: true, consume: false });
+  });
+  it('constructors reject invalid invariants at birth', () => {
+    expect(() => new Inventory(0)).toThrow(RangeError);
+    expect(() => new WorldClock(Number.NaN)).toThrow(RangeError);
+  });
+});
