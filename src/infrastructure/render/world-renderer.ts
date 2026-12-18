@@ -177,7 +177,12 @@ export class WorldRenderer {
   /** Mark every chunk dirty and dispatch/mesh immediately. */
   rebuild(): void {
     if (this.#disposed) return;
-    for (const chunk of this.#chunks.values()) chunk.dirty = true;
+    for (const chunk of this.#chunks.values()) {
+      chunk.dirty = true;
+      // Invalidate in-flight results: they mesh pre-rebuild data
+      // (e.g. the window before a recentre) and must not install.
+      if (chunk.inFlight) chunk.version++;
+    }
     this.#lightingDirty = true; // world data may have changed silently
     this.update(); // budgeted dispatch/sync, never mesh-all-in-one-frame
   }
@@ -261,6 +266,10 @@ export class WorldRenderer {
         onMessage: (message) => {
           if ('error' in message) this.#applyError(message);
           else this.#applyResult(message);
+          // Same relight-before-dispatch rule as update(): an edit
+          // since the last frame must not let the next job mesh with
+          // pre-edit lighting arrays.
+          if (this.#lightingDirty) this.#recomputeLighting();
           this.#dispatch();
         },
         onJobLost: (job) => this.#requeue(job),
