@@ -1229,7 +1229,7 @@ function clipSpecs(): ClipSpec[] {
 
 async function gitInfo(): Promise<{ commit: string; dirty: boolean }> {
   const commit = (await run('git', ['rev-parse', 'HEAD'])).trim();
-  const status = await run('git', ['status', '--porcelain']);
+  const status = await run('git', ['status', '--porcelain', '--', '.', ':(exclude)release-assets']);
   return { commit, dirty: status.trim().length > 0 };
 }
 
