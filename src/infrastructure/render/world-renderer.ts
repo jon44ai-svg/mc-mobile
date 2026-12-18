@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 
 import { BLOCKS } from '../../config/blocks';
 import type { BlockChange } from '../../domain/contracts';
+import { buildLightTable, computeLighting } from '../../domain/lighting';
+import type { LightTable, LightingResult } from '../../domain/lighting';
 import { buildBlockTable, meshChunk } from './mesher-kernel';
 import type { BlockTable, ChunkMesh, MeshBuffers } from './mesher-kernel';
 import type { MesherError, MesherJob, MesherResult } from './mesher-worker';
@@ -50,6 +52,8 @@ export interface WorldRendererStats {
   readonly usingWorkers: boolean;
   /** Duration of the most recent chunk mesh (worker or sync), ms. */
   readonly lastMeshMs: number;
+  /** Duration of the most recent whole-world lighting recompute, ms. */
+  readonly lightingMs: number;
 }
 
 type ChunkMeshObject = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial>;
@@ -90,6 +94,10 @@ export class WorldRenderer {
   readonly #chunks = new Map<string, ChunkRecord>();
   readonly #syncBudget: number;
   readonly #unsubscribe: () => void;
+  readonly #lightTable: LightTable;
+  #lighting: LightingResult;
+  #lightingDirty = false;
+  #lightingMs = 0;
   #pool: PoolWorker[] = [];
   #jobSeq = 0;
   #lastMeshMs = 0;
@@ -103,6 +111,8 @@ export class WorldRenderer {
         ? Math.floor(options.chunkSize as number)
         : DEFAULT_CHUNK_SIZE;
     this.#table = buildBlockTable(BLOCKS);
+    this.#lightTable = buildLightTable(BLOCKS);
+    this.#lighting = this.#computeLighting();
     this.#ownsAtlas = options.atlas === undefined;
     this.#atlas = options.atlas ?? createAtlasTexture();
     this.#syncBudget = Number.isFinite(options.syncBudgetPerUpdate)
@@ -154,6 +164,9 @@ export class WorldRenderer {
 
     this.#unsubscribe = world.onChange((changes) => {
       for (const change of changes) this.#markDirtyAround(change.x, change.y, change.z);
+      // Lighting recompute is batched into update(): a burst of edits
+      // (fluid tick, explosion) costs one flood fill, not one per edit.
+      if (changes.length > 0) this.#lightingDirty = true;
     });
   }
 
@@ -180,19 +193,33 @@ export class WorldRenderer {
       workerCount: this.#pool.length,
       usingWorkers: this.#pool.length > 0,
       lastMeshMs: this.#lastMeshMs,
+      lightingMs: this.#lightingMs,
     };
   }
 
   /**
+   * Current baked light levels (whole-world, index `(y*sz+z)*sx+x`).
+   * Refreshed in update() after edits; do not mutate the arrays.
+   */
+  get lighting(): LightingResult {
+    return this.#lighting;
+  }
+
+  /**
    * Day/night tint: 1 = full daylight (white), 0 = night (dim blue).
-   * Baked emissive still shows through proportionally.
+   * The night floor is deliberately compressed (raised from
+   * 0.30/0.36/0.55): this single material colour multiplies baked
+   * vertex light, so a deep floor would crush torch-lit areas at
+   * night exactly when they should read. Sky-vs-torch contrast now
+   * comes from the baked light itself; the tint only sets the
+   * overall night mood, at the cost of brighter unlit nights.
    */
   setDaylight(factor: number): void {
     this.#daylight = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 1;
     const f = this.#daylight;
-    const r = 0.3 + 0.7 * f;
-    const g = 0.36 + 0.64 * f;
-    const b = 0.55 + 0.45 * f;
+    const r = 0.52 + 0.48 * f;
+    const g = 0.56 + 0.44 * f;
+    const b = 0.74 + 0.26 * f;
     this.#opaqueMaterial.color.setRGB(r, g, b);
     this.#translucentMaterial.color.setRGB(r, g, b);
   }
@@ -204,12 +231,15 @@ export class WorldRenderer {
   /** Mark every chunk dirty and dispatch/mesh immediately. */
   rebuild(): void {
     for (const chunk of this.#chunks.values()) chunk.dirty = true;
+    this.#lightingDirty = true; // world data may have changed silently
     this.update(); // budgeted dispatch/sync, never mesh-all-in-one-frame
   }
 
   /** Called once per frame: dispatch dirty chunks to the pool / sync budget. */
   update(): void {
     if (this.#disposed) return;
+    // Relight before dispatching so no chunk meshes with stale light.
+    if (this.#lightingDirty) this.#recomputeLighting();
     if (this.#pool.length > 0) {
       // Watchdog: a hung worker must not stall remeshing forever.
       const now = performance.now();
@@ -243,6 +273,47 @@ export class WorldRenderer {
     this.#opaqueMaterial.dispose();
     this.#translucentMaterial.dispose();
     if (this.#ownsAtlas) this.#atlas.dispose();
+  }
+
+  // ------------------------------------------------------------ lighting
+
+  #computeLighting(): LightingResult {
+    const t0 = performance.now();
+    const result = computeLighting({
+      data: this.#world.data,
+      sx: this.#world.sx,
+      sy: this.#world.sy,
+      sz: this.#world.sz,
+      table: this.#lightTable,
+    });
+    this.#lightingMs = performance.now() - t0;
+    return result;
+  }
+
+  /**
+   * Whole-world relight, then dirty exactly the chunks whose light
+   * changed (a torch near a border dirties its light radius; an edit
+   * in open daylight dirties nothing extra). Correct by construction
+   * for removals too, unlike incremental light removal.
+   */
+  #recomputeLighting(): void {
+    this.#lightingDirty = false;
+    const prev = this.#lighting;
+    const next = this.#computeLighting();
+    this.#lighting = next;
+    const { sx, sz } = this.#world;
+    const cs = this.#chunkSize;
+    const n = Math.min(prev.block.length, next.block.length);
+    for (let idx = 0; idx < n; idx++) {
+      if (prev.block[idx] === next.block[idx] && prev.sky[idx] === next.sky[idx]) continue;
+      const x = idx % sx;
+      const z = Math.floor(idx / sx) % sz;
+      const y = Math.floor(idx / (sx * sz));
+      const chunk = this.#chunks.get(`${Math.floor(x / cs)},${Math.floor(y / cs)},${Math.floor(z / cs)}`);
+      if (!chunk) continue;
+      chunk.dirty = true;
+      if (chunk.inFlight) chunk.version++;
+    }
   }
 
   // ---------------------------------------------------------------- pool
@@ -308,12 +379,16 @@ export class WorldRenderer {
       // Transferable snapshot: the whole world is ~92KB at default size,
       // cheaper than halo extraction and always border-correct.
       const snapshot = this.#world.data.slice();
+      const blockLight = this.#lighting.block.slice();
+      const skyLight = this.#lighting.sky.slice();
       const cs = this.#chunkSize;
       const job: MesherJob = {
         jobId: ++this.#jobSeq,
         key: chunk.key,
         version: chunk.version,
         data: snapshot,
+        blockLight,
+        skyLight,
         sx: this.#world.sx,
         sy: this.#world.sy,
         sz: this.#world.sz,
@@ -325,7 +400,7 @@ export class WorldRenderer {
         sizeZ: cs,
       };
       try {
-        entry.worker.postMessage(job, [snapshot.buffer]);
+        entry.worker.postMessage(job, [snapshot.buffer, blockLight.buffer, skyLight.buffer]);
       } catch {
         entry.busy = false;
         chunk.inFlight = false;
@@ -375,6 +450,8 @@ export class WorldRenderer {
         sizeY: cs,
         sizeZ: cs,
         table: this.#table,
+        blockLight: this.#lighting.block,
+        skyLight: this.#lighting.sky,
       });
     } catch {
       chunk.dirty = false; // quarantine: never retry-loop a poison chunk
