@@ -10,11 +10,16 @@ export interface WindowOrigin {
   readonly z: number;
 }
 
-/** Chunk-aligned render-window origin centred (roughly) on a position. */
+/**
+ * Chunk-aligned render-window origin centred on a position. Rounds to
+ * the NEAREST chunk alignment: flooring parked the player up to a full
+ * chunk east/south of centre, which can reach recentredOrigin's
+ * threshold and retrigger a window refill + full remesh every frame.
+ */
 export function windowOriginFor(pos: { x: number; z: number }, size: number): WindowOrigin {
   return {
-    x: Math.floor((pos.x - size / 2) / CONFIG.world.chunk) * CONFIG.world.chunk,
-    z: Math.floor((pos.z - size / 2) / CONFIG.world.chunk) * CONFIG.world.chunk,
+    x: Math.round((pos.x - size / 2) / CONFIG.world.chunk) * CONFIG.world.chunk,
+    z: Math.round((pos.z - size / 2) / CONFIG.world.chunk) * CONFIG.world.chunk,
   };
 }
 
@@ -52,7 +57,13 @@ export function recentredOrigin(
   const cx = origin.x + world.sx / 2;
   const cz = origin.z + world.sz / 2;
   if (Math.abs(playerPos.x - cx) < world.sx / 4 && Math.abs(playerPos.z - cz) < world.sz / 4) return null;
-  return windowOriginFor(playerPos, world.sx);
+  const next = windowOriginFor(playerPos, world.sx);
+  // Never report the current origin as a move: callers refill the
+  // window and rebuild every chunk mesh on a non-null result, so a
+  // same-origin "recentre" would repeat that work every frame and
+  // starve budgeted (synchronous) meshing of all but the first chunks.
+  if (next.x === origin.x && next.z === origin.z) return null;
+  return next;
 }
 
 /**
