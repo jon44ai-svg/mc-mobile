@@ -22,42 +22,25 @@ export function percent01(value: number): number {
 const PANEL_KINDS: ReadonlySet<Batch1PanelKind> = new Set(['chest', 'furnace', 'crafting-table', 'sign', 'armor']);
 
 /**
- * Normalised panel: discriminated by kind with required payloads, so
- * panels never re-derive defaults with `??` chains. The application
- * OpenPanelState stays optional-fielded (flag: make it discriminated
- * there and this normalisation shrinks to validation only).
+ * Panel as rendered: the application's OpenPanelState is already
+ * discriminated with required payloads; resolvePanel only normalises
+ * slot counts and sign length defensively.
  */
-export type ResolvedPanel =
-  | { readonly kind: 'chest'; readonly pos: OpenPanelState['pos']; readonly chestSlots: readonly (ItemStack | null)[] }
-  | { readonly kind: 'furnace'; readonly pos: OpenPanelState['pos']; readonly furnace: FurnaceHudState }
-  | {
-      readonly kind: 'crafting-table';
-      readonly pos: OpenPanelState['pos'];
-      readonly craftingGrid: readonly (ItemStack | null)[];
-      readonly craftingResult: ItemStack | null;
-    }
-  | { readonly kind: 'sign'; readonly pos: OpenPanelState['pos']; readonly signText: string }
-  | { readonly kind: 'armor'; readonly pos: OpenPanelState['pos'] };
+export type ResolvedPanel = OpenPanelState;
 
 export function resolvePanel(hud: Pick<HudState, 'panel'>): ResolvedPanel | null {
   const panel = hud.panel;
   if (!panel || !PANEL_KINDS.has(panel.kind)) return null;
   switch (panel.kind) {
     case 'chest':
-      return { kind: 'chest', pos: panel.pos, chestSlots: padSlots(panel.chestSlots, CHEST_PANEL_SLOTS) };
+      return { ...panel, chestSlots: padSlots(panel.chestSlots, CHEST_PANEL_SLOTS) };
     case 'crafting-table':
-      return {
-        kind: 'crafting-table',
-        pos: panel.pos,
-        craftingGrid: padSlots(panel.craftingGrid, CRAFTING_GRID_CELLS),
-        craftingResult: panel.craftingResult ?? null,
-      };
-    case 'furnace':
-      return { kind: 'furnace', pos: panel.pos, furnace: panel.furnace ?? emptyFurnace() };
+      return { ...panel, craftingGrid: padSlots(panel.craftingGrid, CRAFTING_GRID_CELLS) };
     case 'sign':
-      return { kind: 'sign', pos: panel.pos, signText: (panel.signText ?? '').slice(0, MAX_SIGN_CHARS) };
+      return { ...panel, signText: panel.signText.slice(0, MAX_SIGN_CHARS) };
+    case 'furnace':
     case 'armor':
-      return { kind: 'armor', pos: panel.pos };
+      return panel;
   }
 }
 

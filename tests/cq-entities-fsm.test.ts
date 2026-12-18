@@ -136,8 +136,9 @@ test('moveStackBetween cannot split or merge a durability stack (wear duplicatio
 });
 
 test('vitals policy gates damage/hunger; eat while dead refused; timer overflow kept', async () => {
-  const { CREATIVE_POLICY, Vitals } = await import('../src/domain/vitals');
-  const creative = new Vitals(20, 20, CREATIVE_POLICY);
+  const { Vitals } = await import('../src/domain/vitals');
+  const { GAME_MODE_POLICY } = await import('../src/config/game-mode');
+  const creative = new Vitals(20, 20, GAME_MODE_POLICY.creative);
   expect(creative.damage(5)).toBe(0);
   creative.tick(1000, 1);
   expect(creative.hunger).toBe(20);

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 
 import type { HudState } from '../../application/ports';
+import { gameModePolicy } from '../../config/game-mode';
 import { RECIPES, itemDef, type ItemDef } from '../../config/items';
 import { halfStackCount, type ItemStack } from '../../domain/inventory';
 import { ArmorPanel } from './Batch1Panels';
 import { countInInventory, visibleRecipeStatuses } from './crafting';
 import type { ShellGamePort } from './game-port';
 import { PALETTE_TABS, itemDetail, paletteItems, stackLabel, stackName, type PaletteTab } from './inventory-model';
-import { capabilitiesForMode } from './mode-capabilities';
 import { ItemIcon } from './ui';
 
 /**
@@ -70,8 +70,8 @@ const gridKeyDown =
   };
 
 export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProps): ReactNode {
-  const capabilities = capabilitiesForMode(hud.mode);
-  const creative = capabilities.creativePalette;
+  const capabilities = gameModePolicy(hud.mode);
+  const creative = capabilities.hasCreativePalette;
   const [tab, setTab] = useState<'bag' | 'second'>('bag');
   const [picked, setPicked] = useState<Picked | null>(null);
   const [inspected, setInspected] = useState<ItemStack | null>(null);

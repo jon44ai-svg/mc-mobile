@@ -1,6 +1,6 @@
+import { gameModePolicy, type GameModePolicy } from '../../config/game-mode';
 import { itemDef, type Recipe } from '../../config/items';
 import { Inventory, type ItemStack } from '../../domain/inventory';
-import { capabilitiesForMode, type GameModeCapabilities } from './mode-capabilities';
 
 /** Pure crafting helpers over a HUD inventory snapshot (unit-testable). */
 
@@ -43,7 +43,7 @@ export interface RecipeStatus {
 export function canCraftRecipe(
   recipe: Recipe,
   inventory: readonly (ItemStack | null)[],
-  capabilities: GameModeCapabilities = capabilitiesForMode('survival'),
+  capabilities: GameModePolicy = gameModePolicy('survival'),
 ): boolean {
   return maxCrafts(recipe, inventory, capabilities) > 0;
 }
@@ -51,7 +51,7 @@ export function canCraftRecipe(
 export function maxCrafts(
   recipe: Recipe,
   inventory: readonly (ItemStack | null)[],
-  capabilities: GameModeCapabilities = capabilitiesForMode('survival'),
+  capabilities: GameModePolicy = gameModePolicy('survival'),
 ): number {
   if (!capabilities.canCraft) return 0;
   const sim = Inventory.deserialize(inventory, Math.max(1, inventory.length));
@@ -61,7 +61,7 @@ export function maxCrafts(
 export function recipeStatus(
   recipe: Recipe,
   inventory: readonly (ItemStack | null)[],
-  capabilities: GameModeCapabilities = capabilitiesForMode('survival'),
+  capabilities: GameModePolicy = gameModePolicy('survival'),
 ): RecipeStatus {
   const output = itemDef(recipe.output);
   const ingredients = Object.entries(recipe.inputs).map(([itemId, need]) => {
@@ -123,7 +123,7 @@ export function formatCoords(coords: { readonly x: number; readonly y: number; r
 export function visibleRecipeStatuses(
   recipes: readonly Recipe[],
   inventory: readonly (ItemStack | null)[],
-  capabilities: GameModeCapabilities,
+  capabilities: GameModePolicy,
   query: string,
   craftableOnly: boolean,
 ): readonly RecipeStatus[] {

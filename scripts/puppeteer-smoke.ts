@@ -63,7 +63,7 @@ async function main(): Promise<void> {
       });
       page.on('pageerror', (err) => errors.push(err instanceof Error ? err.message : String(err)));
 
-      await page.goto(`${URL}?webgl`, { waitUntil: 'load', timeout: 30_000 });
+      await page.goto(`${URL}?webgl&voxel-debug=1`, { waitUntil: 'load', timeout: 30_000 });
       // Title -> Play -> Create & play -> in-game HUD. Each click target
       // must exist: a silent no-op click would let later waits pass on
       // whatever screen happened to be showing.

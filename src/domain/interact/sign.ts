@@ -13,7 +13,7 @@ export const MAX_SIGN_LINES = 4;
  */
 export function sanitizeSignText(raw: string): string {
   if (typeof raw !== 'string') return DEFAULT_SIGN_TEXT;
-  const cleaned = [...raw.replace(/\r\n?/g, '\n')]
+  const cleaned = Array.from(raw.replace(/\r\n?/g, '\n'))
     .filter((ch) => {
       const code = ch.codePointAt(0) ?? 0;
       return ch === '\n' || ch === '\t' || (code >= 0x20 && code !== 0x7f);
@@ -27,7 +27,7 @@ export function sanitizeSignText(raw: string): string {
     if (kept.length >= MAX_SIGN_LINES) break;
   }
   while (kept.length > 0 && kept[kept.length - 1] === '') kept.pop();
-  return [...kept.join('\n')].slice(0, MAX_SIGN_CHARS).join('').replace(/\n+$/g, '');
+  return Array.from(kept.join('\n')).slice(0, MAX_SIGN_CHARS).join('').replace(/\n+$/g, '');
 }
 
 /** Store sanitised text on a sign; returns what was actually stored. */

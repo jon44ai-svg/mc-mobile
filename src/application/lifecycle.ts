@@ -14,6 +14,7 @@ export function pauseGame(state: GameState): void {
   state.controls?.desktop.reset();
   state.controls?.desktop.releasePointerLock();
   state.actions.clear();
+  state.audio.pause();
   void saveNow(state);
   emitHud(state);
 }
@@ -25,6 +26,7 @@ export function resumeGame(state: GameState): void {
   state.controls?.desktop.reset();
   state.input.resetAll();
   state.actions.clear();
+  state.audio.resume();
   logEvent(state, { kind: 'lifecycle', phase: 'resume' });
   state.hasPausedFrameRendered = false;
   state.lastFrameAt = performance.now();
@@ -38,7 +40,7 @@ export function disposeGame(state: GameState): void {
   // Gated by the save machine: during loading this is rejected and the
   // existing save survives; after load settles it persists progress.
   void saveNow(state);
-  state.rendering?.rendererHandle.renderer.setAnimationLoop(null);
+  void state.rendering?.rendererHandle.renderer.setAnimationLoop(null);
   state.controls?.touch.dispose();
   state.controls?.desktop.dispose();
   for (const dispose of state.disposers.splice(0)) dispose();

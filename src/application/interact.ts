@@ -1,4 +1,5 @@
 import { BLOCK, blockDef } from '../config/blocks';
+import type { GameModePolicy } from '../config/game-mode';
 import { itemDef } from '../config/items';
 import type { BlockEntities } from '../domain/block-entities';
 import type { ChunkedWorld } from '../domain/chunked-world';
@@ -15,7 +16,6 @@ import type { World } from '../domain/world';
 import { BED_HEAL_AMOUNT, HOSTILE_SLEEP_RADIUS_BLOCKS } from './game-tuning';
 import type { PanelRecord } from './panel-rules';
 import { damageSelectedTool, selectedItemId, type BagRecord } from './player-actions';
-import type { GameModePolicy } from './state/game-mode';
 
 export interface InteractDeps {
   readonly logic: World | ChunkedWorld;
@@ -38,7 +38,7 @@ export interface InteractDeps {
 }
 
 function consumeSelected(deps: InteractDeps, itemId: string): void {
-  if (deps.policy.consumesItems) deps.bag.inventory.remove(itemId, 1);
+  if (deps.policy.consumesInventory) deps.bag.inventory.remove(itemId, 1);
 }
 
 /** Use-action on the aimed block / with the selected item. True = handled. */

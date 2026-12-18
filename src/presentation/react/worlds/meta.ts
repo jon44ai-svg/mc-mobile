@@ -1,6 +1,5 @@
 import type { WorldMeta, WorldPreset } from '../../../application/ports';
 import type { GameMode } from '../../../domain/contracts';
-import { modePolicy } from '../../../domain/save';
 
 export const WORLDS_INDEX_KEY = 'voxel-sandbox:worlds-index';
 export const WORLD_SIZES = [48, 72, 96] as const;
@@ -39,7 +38,7 @@ export function createWorldMeta(
     seed: Math.trunc(Number.isFinite(input.seed) ? input.seed : 1337),
     size: (WORLD_SIZES as readonly number[]).includes(input.size) ? input.size : 48,
     preset: WORLD_PRESETS.includes(input.preset) ? input.preset : 'normal',
-    mode: modePolicy(input.mode).mode,
+    mode: input.mode,
     createdAt: now,
     updatedAt: now,
   };

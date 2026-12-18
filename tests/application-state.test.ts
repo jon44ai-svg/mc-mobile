@@ -194,12 +194,12 @@ describe('createGameRng', () => {
   });
 });
 
-import { gameModePolicy } from '../src/application/state/game-mode';
+import { gameModePolicy } from '../src/config/game-mode';
 
 describe('gameModePolicy', () => {
   it('survival capabilities', () => {
     const policy = gameModePolicy('survival');
-    expect(policy.hasStarterKit).toBe(true);
+    expect(policy.starterKit).toBe(true);
     expect(policy.canFly).toBe(false);
     expect(policy.canCraft).toBe(true);
     expect(policy.takesDamage).toBe(true);
@@ -212,7 +212,7 @@ describe('gameModePolicy', () => {
     expect(policy.canFly).toBe(true);
     expect(policy.canCraft).toBe(false);
     expect(policy.takesDamage).toBe(false);
-    expect(policy.hasInfiniteHotbarCounts).toBe(true);
+    expect(policy.unlimitedStacks).toBe(true);
     expect(Object.isFrozen(policy)).toBe(true);
   });
 });

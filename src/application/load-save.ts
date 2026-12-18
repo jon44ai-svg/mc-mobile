@@ -126,7 +126,7 @@ export async function loadSave(state: GameState, world: World): Promise<LoadResu
     mode: meta.mode,
     loadedFromSave,
   });
-  if (!loadedFromSave && state.policy.hasStarterKit) {
+  if (!loadedFromSave && state.policy.starterKit) {
     state.bag.inventory.add('apple', STARTER_APPLE_COUNT);
     state.bag.inventory.add('wood-pickaxe', 1);
     // Starter kit on the hotbar, not nine zero-count block shortcuts.

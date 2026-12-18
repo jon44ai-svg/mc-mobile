@@ -1,6 +1,7 @@
 import type * as THREE from 'three/webgpu';
 
 import { CONFIG } from '../config/config';
+import { gameModePolicy, type GameModePolicy } from '../config/game-mode';
 import { BlockEntities } from '../domain/block-entities';
 import type { ChunkedWorld } from '../domain/chunked-world';
 import { WorldClock } from '../domain/clock';
@@ -28,7 +29,6 @@ import { createPanelRecord, type PanelRecord } from './panel-rules';
 import { createBag, type BagRecord } from './player-actions';
 import type { GameCallbacks, HudState, Settings, WorldMeta } from './ports';
 import type { AdaptiveDpr, RendererHandle } from './renderer-factory';
-import { gameModePolicy, type GameModePolicy } from './state/game-mode';
 import { createGameRng, type GameRng } from './state/rng-streams';
 import { SaveMachine } from './state/save-machine';
 import { SessionMachine } from './state/session';

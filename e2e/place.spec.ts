@@ -11,7 +11,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 function queryFor(testInfo: { project: { metadata: Record<string, unknown> } }): string {
   const q = testInfo.project.metadata['query'];
-  return typeof q === 'string' ? q : '';
+  const base = typeof q === 'string' ? q : '';
+  // Prod builds only expose window.__voxel with the explicit opt-in.
+  return `${base}${base.includes('?') ? '&' : '?'}voxel-debug=1`;
 }
 
 async function enterWorld(page: Page, query: string, mode: 'creative' | 'survival'): Promise<void> {

@@ -1,11 +1,11 @@
 import { BLOCKS, blockDef } from '../config/blocks';
+import type { GameModePolicy } from '../config/game-mode';
 import { bowDrawPower, totalArmorPoints, type ArmorSet } from '../domain/combat';
 import type { Inventory } from '../domain/inventory';
 import type { ObjectiveTracker } from '../domain/objectives';
 import type { RaycastHit } from '../domain/raycast';
 import { CREATIVE_HOTBAR_COUNT } from './game-tuning';
 import type { HudState, OpenPanelState } from './ports';
-import type { GameModePolicy } from './state/game-mode';
 
 export interface HudSnapshotInput {
   readonly policy: GameModePolicy;
@@ -43,7 +43,7 @@ export function buildHud(input: HudSnapshotInput): HudState {
       if (!itemId) return null;
       // Survival count can be 0: the shortcut stays and the UI shows
       // "0" dimmed instead of pretending the stack is still there.
-      const count = input.policy.hasInfiniteHotbarCounts ? CREATIVE_HOTBAR_COUNT : inventory.count(itemId);
+      const count = input.policy.unlimitedStacks ? CREATIVE_HOTBAR_COUNT : inventory.count(itemId);
       const tool = inventory.slots.find((s) => s?.itemId === itemId && s.durability !== undefined);
       return { itemId, count, ...(tool?.durability !== undefined ? { durability: tool.durability } : {}) };
     }),

@@ -44,7 +44,9 @@ async function createAndEnterWorld(page: Page): Promise<void> {
 
 function queryFor(testInfo: { project: { metadata: Record<string, unknown> } }): string {
   const q = testInfo.project.metadata['query'];
-  return typeof q === 'string' ? q : '';
+  const base = typeof q === 'string' ? q : '';
+  // Prod builds only expose window.__voxel with the explicit opt-in.
+  return `${base}${base.includes('?') ? '&' : '?'}voxel-debug=1`;
 }
 
 test('title -> create world -> game boots with HUD and no errors', async ({ page }, testInfo) => {

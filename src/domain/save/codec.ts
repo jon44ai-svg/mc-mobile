@@ -1,4 +1,5 @@
 import { isKnownBlockId } from '../../config/blocks';
+import { gameModePolicy } from '../../config/game-mode';
 import type { GameMode } from '../contracts';
 import type { World } from '../world';
 import { base64UrlToBytes, bytesToBase64Url } from './base64';
@@ -9,7 +10,6 @@ import {
   MAX_EXPORT_CODE_CHARS,
   MAX_SAVE_CHARS,
   SAVE_VERSION,
-  modePolicy,
   type SaveSnapshot,
   type SnapshotInput,
 } from './types';
@@ -70,7 +70,7 @@ export function applySaveToWorld(world: World, snapshot: SaveSnapshot): boolean 
 
 /** Explicit `dead` wins; legacy saves infer it from health. Creative never dies. */
 export function restoredDeadState(snapshot: SaveSnapshot, mode: GameMode): boolean {
-  return modePolicy(mode).canDie && (snapshot.dead ?? snapshot.health <= 0);
+  return gameModePolicy(mode).takesDamage && (snapshot.dead ?? snapshot.health <= 0);
 }
 
 // Throws over MAX_SAVE_CHARS: never write a save the loader would quarantine.

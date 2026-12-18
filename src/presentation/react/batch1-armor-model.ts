@@ -51,7 +51,7 @@ export function equippableArmor(
 
 /** Bow draw 0..1 for the indicator, null when not drawing. */
 export function bowDraw01(hud: Pick<HudState, 'bowDraw'>): number | null {
-  if (hud.bowDraw === null || hud.bowDraw === undefined) return null;
+  if (hud.bowDraw === null) return null;
   return clamp01(hud.bowDraw);
 }
 

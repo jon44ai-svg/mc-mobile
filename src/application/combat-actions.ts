@@ -13,7 +13,7 @@ export function fireBow(state: GameState): void {
   if (start === null || !player) return;
   const power = bowDrawPower((performance.now() - start) / 1000);
   if (!bowCanFire(power)) return;
-  if (state.policy.consumesItems) {
+  if (state.policy.consumesInventory) {
     if (!state.bag.inventory.has('arrow')) {
       emitEvent(state, { type: 'objective', id: 'bow', text: 'No arrows — craft some from sticks and gravel.' });
       return;

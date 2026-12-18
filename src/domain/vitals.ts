@@ -1,23 +1,21 @@
 /** Health/hunger rules with injected SurvivalPolicy (no mode checks). */
 export {
   createVitalsState,
-  CREATIVE_POLICY,
   damageVitals,
   eatVitals,
   fallDamageForImpact,
   healVitals,
   MAX_HEALTH,
   MAX_HUNGER,
-  SURVIVAL_POLICY,
   type SurvivalPolicy,
   tickVitals,
   vitalsDead,
   type VitalsState,
 } from './vitals/rules';
+import { GAME_MODE_POLICY } from '../config/game-mode';
 import {
   MAX_HEALTH,
   MAX_HUNGER,
-  SURVIVAL_POLICY,
   createVitalsState,
   damageVitals,
   eatVitals,
@@ -35,7 +33,7 @@ export class Vitals {
   readonly maxHealth = MAX_HEALTH;
   readonly maxHunger = MAX_HUNGER;
 
-  constructor(health = MAX_HEALTH, hunger = MAX_HUNGER, policy: SurvivalPolicy = SURVIVAL_POLICY) {
+  constructor(health = MAX_HEALTH, hunger = MAX_HUNGER, policy: SurvivalPolicy = GAME_MODE_POLICY.survival) {
     this.#state = createVitalsState(health, hunger);
     this.#policy = policy;
   }

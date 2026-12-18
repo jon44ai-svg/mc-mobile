@@ -23,7 +23,5 @@ export {
   MAX_VITAL_POINTS,
   SAVE_VERSION,
   STREAMING_PRESET,
-  modePolicy,
-  snapshotModePolicy,
 } from './save/types';
 export type { ChunkEdits, ModePolicy, SavePlayer, SaveSnapshot, SnapshotInput } from './save/types';

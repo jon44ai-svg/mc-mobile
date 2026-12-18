@@ -1,10 +1,10 @@
+import type { GameModePolicy } from '../config/game-mode';
 import { RECIPES, itemDef } from '../config/items';
 import { repairCombine } from '../domain/combat';
 import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../domain/hotbar';
 import { Inventory } from '../domain/inventory';
 import type { Vitals } from '../domain/vitals';
 import { HOTBAR_SIZE, INVENTORY_CAPACITY } from './game-tuning';
-import type { GameModePolicy } from './state/game-mode';
 
 /** Bag + hotbar shortcuts; plain record mutated by these functions. */
 export interface BagRecord {
@@ -108,7 +108,7 @@ export function eatSelected(bag: BagRecord, policy: GameModePolicy, vitals: Vita
   const def = itemId ? itemDef(itemId) : undefined;
   if (!itemId || !def) return { kind: 'empty-hand' };
   if (def.food <= 0) return { kind: 'not-food', itemId };
-  if (!policy.consumesItems) {
+  if (!policy.consumesInventory) {
     vitals.eat(def.food);
     return { kind: 'eaten', itemId };
   }

@@ -1,5 +1,5 @@
 import type { Settings, WorldMeta, WorldPreset } from '../../application/ports';
-import type { GameMode } from '../contracts';
+import type { GameModePolicy } from '../../config/game-mode';
 import type { ItemStack } from '../inventory';
 
 export const SAVE_VERSION = 1;
@@ -24,16 +24,9 @@ export const DEFAULT_TIME_OF_DAY = 0.32;
 /** The only preset with infinite chunk streaming; others are bounded. */
 export const STREAMING_PRESET = 'normal';
 
-// Mode policy snapshot: save-layer survival/creative branches read this, not mode strings.
-export type ModePolicy =
-  | { readonly mode: 'creative'; readonly canDie: false; readonly consumesInventory: false }
-  | { readonly mode: 'survival'; readonly canDie: true; readonly consumesInventory: true };
-
-export function modePolicy(mode: GameMode): ModePolicy {
-  return mode === 'survival'
-    ? { mode, canDie: true, consumesInventory: true }
-    : { mode: 'creative', canDie: false, consumesInventory: false };
-}
+// Save-layer survival/creative branches read this Pick of the canonical
+// config policy (gameModePolicy), not mode strings.
+export type ModePolicy = Pick<GameModePolicy, 'mode' | 'takesDamage' | 'consumesInventory'>;
 
 export interface SavePlayer {
   readonly pos: { readonly x: number; readonly y: number; readonly z: number };
@@ -100,8 +93,4 @@ export interface SnapshotInput {
   readonly chunkEdits?: ChunkEdits;
   /** Streaming worlds save seed+chunkEdits instead of full RLE. */
   readonly omitDataRle?: boolean;
-}
-
-export function snapshotModePolicy(snapshot: SaveSnapshot): ModePolicy {
-  return modePolicy(snapshot.meta.mode);
 }

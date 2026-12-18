@@ -2,12 +2,12 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_SETTINGS } from '../src/application/ports';
+import { gameModePolicy as capabilitiesForMode } from '../src/config/game-mode';
 import { RECIPES } from '../src/config/items';
 import { decodeSave, encodeSave, snapshotFromWorld } from '../src/domain/save';
 import { World } from '../src/domain/world';
 import { canCraftRecipe, compassLabel, countInInventory, recipeStatus } from '../src/presentation/react/crafting';
 import { createShellDeps } from '../src/presentation/react/deps';
-import { capabilitiesForMode } from '../src/presentation/react/mode-capabilities';
 import { ROUTE_PATHS, createShellRouter } from '../src/presentation/react/router';
 import {
   createHudStore,

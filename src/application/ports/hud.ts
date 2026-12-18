@@ -22,24 +22,30 @@ export interface FurnaceHudState {
   readonly lit: boolean;
 }
 
-/**
- * The panel the player currently has open, if any. `pos` is the
- * block position for chest/furnace/crafting-table/sign (null for armor).
- * Only the payload matching `kind` is populated; the rest stay absent.
- */
-export interface OpenPanelState {
-  readonly kind: Batch1PanelKind;
-  readonly pos?: { readonly x: number; readonly y: number; readonly z: number } | null;
-  /** kind='chest': 27 slots. */
-  readonly chestSlots?: readonly (ItemStack | null)[];
-  readonly furnace?: FurnaceHudState | null;
-  /** kind='sign': current sign text (editor seeds from this). */
-  readonly signText?: string;
-  /** kind='crafting-table': 9 grid cells, row-major; items are game-owned. */
-  readonly craftingGrid?: readonly (ItemStack | null)[];
-  /** kind='crafting-table': previewed result, null = no matching recipe. */
-  readonly craftingResult?: ItemStack | null;
+export interface PanelPos {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
 }
+
+/**
+ * The panel the player currently has open, discriminated by kind with
+ * required payloads. `pos` is the block position (null for armor,
+ * which is opened from the bag; crafting-table may also be pos-less).
+ */
+export type OpenPanelState =
+  | { readonly kind: 'chest'; readonly pos: PanelPos; readonly chestSlots: readonly (ItemStack | null)[] }
+  | { readonly kind: 'furnace'; readonly pos: PanelPos; readonly furnace: FurnaceHudState }
+  | {
+      readonly kind: 'crafting-table';
+      readonly pos: PanelPos | null;
+      /** 9 grid cells, row-major; items are game-owned. */
+      readonly craftingGrid: readonly (ItemStack | null)[];
+      /** Previewed result, null = no matching recipe. */
+      readonly craftingResult: ItemStack | null;
+    }
+  | { readonly kind: 'sign'; readonly pos: PanelPos; readonly signText: string }
+  | { readonly kind: 'armor'; readonly pos: null };
 
 /** HUD-facing snapshot; emitted throttled, never per frame. */
 export interface HudState {
@@ -63,11 +69,12 @@ export interface HudState {
   /** Last save attempt failed; progress may not persist until one succeeds. */
   readonly saveFailed: boolean;
   readonly objectives: readonly { readonly id: string; readonly text: string; readonly done: boolean }[];
-  readonly panel?: OpenPanelState | null;
+  readonly panel: OpenPanelState | null;
+  /** Absent until the game first reports it (armor UI hidden pre-wiring). */
   readonly armor?: ArmorState;
   /** Shell derives from `armor` when absent. */
   readonly armorPoints?: number;
   /** Bow draw 0..1 while drawing, null when not. */
-  readonly bowDraw?: number | null;
-  readonly keepInventory?: boolean;
+  readonly bowDraw: number | null;
+  readonly keepInventory: boolean;
 }

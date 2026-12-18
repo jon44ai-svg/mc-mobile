@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest';
 
 import type { WorldMeta } from '../src/application/ports';
+import { gameModePolicy } from '../src/config/game-mode';
 import {
   MAX_SAVE_CHARS,
   classifySave,
   decodeSave,
   encodeSave,
-  modePolicy,
   restoredDeadState,
   snapshotFromWorld,
   type ChunkEdits,
@@ -169,8 +169,12 @@ describe('split-brain meta index reconciliation', () => {
 
 describe('mode policy snapshot', () => {
   test('creative cannot die; survival restores explicit/legacy death', () => {
-    expect(modePolicy('creative')).toEqual({ mode: 'creative', canDie: false, consumesInventory: false });
-    expect(modePolicy('survival')).toEqual({ mode: 'survival', canDie: true, consumesInventory: true });
+    expect(gameModePolicy('creative')).toMatchObject({
+      mode: 'creative',
+      takesDamage: false,
+      consumesInventory: false,
+    });
+    expect(gameModePolicy('survival')).toMatchObject({ mode: 'survival', takesDamage: true, consumesInventory: true });
     const dead = snapshotWith({ dead: true, health: 0 });
     expect(restoredDeadState(dead, 'creative')).toBe(false);
     expect(restoredDeadState(dead, 'survival')).toBe(true);

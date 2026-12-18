@@ -33,41 +33,42 @@ const furnace = (patch: Partial<FurnaceHudState> = {}): FurnaceHudState => ({
 
 describe('resolvePanel: derivation + normalisation', () => {
   it('no panel / unknown kind renders nothing', () => {
-    expect(resolvePanel({})).toBeNull();
     expect(resolvePanel({ panel: null })).toBeNull();
-    expect(resolvePanel({ panel: { kind: 'anvil' as never } })).toBeNull();
+    expect(resolvePanel({ panel: { kind: 'anvil', pos: null } as never })).toBeNull();
   });
 
   it('chest slots padded/truncated to 27', () => {
-    const short = resolvePanel({ panel: { kind: 'chest', chestSlots: [{ itemId: 'block:dirt', count: 1 }] } });
+    const short = resolvePanel({
+      panel: { kind: 'chest', pos: { x: 0, y: 0, z: 0 }, chestSlots: [{ itemId: 'block:dirt', count: 1 }] },
+    });
     expect(short?.kind === 'chest' ? short.chestSlots : []).toHaveLength(27);
     expect(short?.kind === 'chest' ? short.chestSlots[0]?.itemId : null).toBe('block:dirt');
     expect(short?.kind === 'chest' ? short.chestSlots[26] : 'x').toBeNull();
     const long = resolvePanel({
-      panel: { kind: 'chest', chestSlots: Array.from({ length: 40 }, () => null) },
+      panel: { kind: 'chest', pos: { x: 0, y: 0, z: 0 }, chestSlots: Array.from({ length: 40 }, () => null) },
     });
     expect(long?.kind === 'chest' ? long.chestSlots : []).toHaveLength(27);
-    const emptyChest = resolvePanel({ panel: { kind: 'chest' } });
+    const emptyChest = resolvePanel({ panel: { kind: 'chest', pos: { x: 0, y: 0, z: 0 }, chestSlots: [] } });
     expect(emptyChest?.kind === 'chest' ? emptyChest.chestSlots : []).toHaveLength(27);
   });
 
   it('crafting grid padded to 9, result defaults null', () => {
-    const panel = resolvePanel({ panel: { kind: 'crafting-table', craftingGrid: [null, null] } });
+    const panel = resolvePanel({
+      panel: { kind: 'crafting-table', pos: null, craftingGrid: [null, null], craftingResult: null },
+    });
     expect(panel?.kind === 'crafting-table' ? panel.craftingGrid : []).toHaveLength(9);
     expect(panel?.kind === 'crafting-table' ? panel.craftingResult : 'x').toBeNull();
   });
 
-  it('furnace/sign payloads default to renderable empties, sign clamped', () => {
-    const furnacePanel = resolvePanel({ panel: { kind: 'furnace' } });
-    expect(furnacePanel?.kind === 'furnace' ? furnacePanel.furnace.lit : true).toBe(false);
-    const signPanel = resolvePanel({ panel: { kind: 'sign' } });
-    expect(signPanel?.kind === 'sign' ? signPanel.signText : 'x').toBe('');
-    const long = resolvePanel({ panel: { kind: 'sign', signText: 'x'.repeat(500) } });
+  it('furnace payload passes through, sign text clamped', () => {
+    const furnacePanel = resolvePanel({ panel: { kind: 'furnace', pos: { x: 0, y: 0, z: 0 }, furnace: furnace() } });
+    expect(furnacePanel?.kind === 'furnace' ? furnacePanel.furnace.lit : false).toBe(true);
+    const long = resolvePanel({ panel: { kind: 'sign', pos: { x: 0, y: 0, z: 0 }, signText: 'x'.repeat(500) } });
     expect(long?.kind === 'sign' ? long.signText : '').toHaveLength(MAX_SIGN_CHARS);
   });
 
   it('armor panel passes through', () => {
-    expect(resolvePanel({ panel: { kind: 'armor' } })?.kind).toBe('armor');
+    expect(resolvePanel({ panel: { kind: 'armor', pos: null } })?.kind).toBe('armor');
   });
 });
 
@@ -130,7 +131,6 @@ describe('armor totals + equip list', () => {
 
 describe('bow, sign, grid, death rule helpers', () => {
   it('bowDraw01 null when not drawing, clamped otherwise', () => {
-    expect(bowDraw01({})).toBeNull();
     expect(bowDraw01({ bowDraw: null })).toBeNull();
     expect(bowDraw01({ bowDraw: 0.5 })).toBe(0.5);
     expect(bowDraw01({ bowDraw: 2 })).toBe(1);

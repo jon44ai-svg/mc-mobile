@@ -1,24 +1,11 @@
+import type { GameModePolicy } from '../../config/game-mode';
+
 /**
  * Health/hunger rules. Mode differences are an injected policy, not mode
- * checks: the application passes SURVIVAL_POLICY or CREATIVE_POLICY (and
+ * checks: the application passes GAME_MODE_POLICY[mode] (and
  * setPolicy on mode switch) instead of gating every call site.
  */
-export interface SurvivalPolicy {
-  readonly damageable: boolean;
-  readonly hungerDrains: boolean;
-  readonly regenerates: boolean;
-}
-
-export const SURVIVAL_POLICY: SurvivalPolicy = Object.freeze({
-  damageable: true,
-  hungerDrains: true,
-  regenerates: true,
-});
-export const CREATIVE_POLICY: SurvivalPolicy = Object.freeze({
-  damageable: false,
-  hungerDrains: false,
-  regenerates: false,
-});
+export type SurvivalPolicy = Pick<GameModePolicy, 'takesDamage' | 'doesHungerTick' | 'regenerates'>;
 
 export const MAX_HEALTH = 20;
 export const MAX_HUNGER = 20;
@@ -54,7 +41,7 @@ export function vitalsDead(state: VitalsState): boolean {
 }
 
 export function damageVitals(state: VitalsState, amount: number, policy: SurvivalPolicy): number {
-  if (!policy.damageable || !Number.isFinite(amount) || amount <= 0 || vitalsDead(state)) return 0;
+  if (!policy.takesDamage || !Number.isFinite(amount) || amount <= 0 || vitalsDead(state)) return 0;
   const dealt = Math.min(state.health, amount);
   state.health -= dealt;
   return dealt;
@@ -86,7 +73,7 @@ export function tickVitals(state: VitalsState, dtRaw: number, exertion: number, 
   if (vitalsDead(state) || !Number.isFinite(dtRaw) || dtRaw <= 0) return 0;
   const dt = Math.min(dtRaw, MAX_TICK_SECONDS);
   const effort = Number.isFinite(exertion) ? Math.max(0, Math.min(1, exertion)) : 0;
-  if (policy.hungerDrains) {
+  if (policy.doesHungerTick) {
     state.hungerTimerSeconds += dt * (0.35 + effort);
     while (state.hungerTimerSeconds >= HUNGER_DRAIN_SECONDS) {
       state.hungerTimerSeconds -= HUNGER_DRAIN_SECONDS;
@@ -100,7 +87,7 @@ export function tickVitals(state: VitalsState, dtRaw: number, exertion: number, 
     if (policy.regenerates && state.hunger >= REGEN_HUNGER_THRESHOLD && state.health < MAX_HEALTH) {
       healVitals(state, 1);
       state.hunger = Math.max(0, state.hunger - 0.5);
-    } else if (policy.hungerDrains && state.hunger <= 0 && state.health > STARVATION_FLOOR_HEALTH) {
+    } else if (policy.doesHungerTick && state.hunger <= 0 && state.health > STARVATION_FLOOR_HEALTH) {
       starved += damageVitals(state, 1, policy);
     }
   }

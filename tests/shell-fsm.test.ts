@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { gameModePolicy as capabilitiesForMode } from '../src/config/game-mode';
 import { GenerationGuard, runGuarded } from '../src/presentation/react/async-guard';
 import { adaptGamePort, callOptional } from '../src/presentation/react/game-port';
-import { capabilitiesForMode } from '../src/presentation/react/mode-capabilities';
 import {
   canSave,
   initialShellUi,
@@ -109,7 +109,7 @@ describe('generation guard', () => {
     expect(errors).toHaveLength(1);
     const stale = runGuarded(
       guard,
-      async () => {
+      () => {
         guard.invalidate();
         throw new Error('stale');
       },
@@ -133,7 +133,7 @@ describe('adapted game port + capabilities', () => {
   });
 
   it('capabilities differ by mode in one place', () => {
-    expect(capabilitiesForMode('creative')).toMatchObject({ creativePalette: true, canCraft: false });
+    expect(capabilitiesForMode('creative')).toMatchObject({ hasCreativePalette: true, canCraft: false });
     expect(capabilitiesForMode('survival')).toMatchObject({ showVitals: true, canCraft: true });
   });
 });

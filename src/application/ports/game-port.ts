@@ -49,33 +49,35 @@ export interface GamePort {
   saveNow(): Promise<boolean>;
   readonly hud: HudState;
 
-  // Panel/armor methods: optional only because the presentation stub
-  // does not implement them yet (flagged for integration). False =
-  // refused, no mutation; implementations emit a fresh HudState.
+  // Panel/armor methods: required fields, explicit null = not wired
+  // (the presentation stub); the real game always provides them.
+  // False = refused, no mutation; implementations emit a fresh HudState.
 
-  openArmorPanel?(): void;
+  readonly openArmorPanel: (() => void) | null;
   /** Close hud.panel; return crafting-grid items to the bag. */
-  closePanel?(): void;
+  readonly closePanel: (() => void) | null;
   /**
    * Tap-to-transfer a whole stack between the open chest and the bag:
    * side 'chest' moves chestSlots[index] to the bag (first fit/merge),
    * side 'inventory' moves inventory[index] into the chest.
    */
-  quickTransferChest?(side: 'chest' | 'inventory', index: number): boolean;
+  readonly quickTransferChest: ((side: 'chest' | 'inventory', index: number) => boolean) | null;
   /**
    * Tap-to-transfer with the open furnace. from='inventory' routes
    * inventory[inventoryIndex] to input (smeltable) or fuel (burnable),
    * refusing anything else; from='input'|'fuel'|'output' takes that
    * slot's stack into the bag (inventoryIndex ignored).
    */
-  furnaceQuickMove?(from: 'input' | 'fuel' | 'output' | 'inventory', inventoryIndex?: number): boolean;
-  placeCraftingGrid?(gridIndex: number, inventoryIndex: number): boolean;
-  clearCraftingGridSlot?(gridIndex: number): boolean;
-  craftFromGrid?(): boolean;
+  readonly furnaceQuickMove:
+    | ((from: 'input' | 'fuel' | 'output' | 'inventory', inventoryIndex?: number) => boolean)
+    | null;
+  readonly placeCraftingGrid: ((gridIndex: number, inventoryIndex: number) => boolean) | null;
+  readonly clearCraftingGridSlot: ((gridIndex: number) => boolean) | null;
+  readonly craftFromGrid: (() => boolean) | null;
   /** Save edited text to the open sign (game clamps to MAX_SIGN_CHARS). */
-  saveSignText?(text: string): boolean;
+  readonly saveSignText: ((text: string) => boolean) | null;
   /** Equip inventory[inventoryIndex] armor; worn piece swaps back to bag. */
-  equipArmor?(inventoryIndex: number): boolean;
+  readonly equipArmor: ((inventoryIndex: number) => boolean) | null;
   /** Unequip a worn piece back into the bag; false when the bag is full. */
-  unequipArmor?(slot: ArmorSlot): boolean;
+  readonly unequipArmor: ((slot: ArmorSlot) => boolean) | null;
 }

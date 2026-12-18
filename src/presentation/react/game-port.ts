@@ -1,20 +1,10 @@
 import type { ArmorSlot, GamePort } from '../../application/ports';
 
 /**
- * Normalised game port for the shell.
- *
- * The application GamePort declares the Batch 1 methods optional
- * (pre-wiring feature detection), which forced `game()?.method?.()`
- * chains at every call site and conflated "no game yet" with "method
- * not wired". The shell instead adapts once, here:
- * - a missing game becomes a null-object whose required methods are
- *   safe no-ops / refusals (callers never null-check the port itself);
- * - each optional method becomes a required field holding the bound
- *   function or explicit `null` (not wired yet — toast, don't crash).
- *
- * Flag for the application stream: making these required on GamePort
- * itself (with explicit nulls in the stub) would let this adapter
- * shrink to the null-object only.
+ * Normalised game port for the shell: a missing game becomes a
+ * null-object whose required methods are safe no-ops / refusals
+ * (callers never null-check the port itself), and the game's
+ * explicit-null panel methods pass through bound to the game.
  */
 export interface ShellGamePort {
   readonly present: boolean;
@@ -101,18 +91,21 @@ export function adaptGamePort(game: GamePort | null): ShellGamePort {
     respawn: () => game.respawn(),
     toggleFly: () => game.toggleFly(),
     saveNow: () => game.saveNow(),
-    openArmorPanel: openArmorPanel ? () => openArmorPanel.call(game) : null,
-    closePanel: closePanel ? () => closePanel.call(game) : null,
-    quickTransferChest: quickTransferChest ? (side, index) => quickTransferChest.call(game, side, index) : null,
-    furnaceQuickMove: furnaceQuickMove
-      ? (from, index) => (index === null ? furnaceQuickMove.call(game, from) : furnaceQuickMove.call(game, from, index))
-      : null,
-    placeCraftingGrid: placeCraftingGrid ? (grid, inv) => placeCraftingGrid.call(game, grid, inv) : null,
-    clearCraftingGridSlot: clearCraftingGridSlot ? (grid) => clearCraftingGridSlot.call(game, grid) : null,
-    craftFromGrid: craftFromGrid ? () => craftFromGrid.call(game) : null,
-    saveSignText: saveSignText ? (text) => saveSignText.call(game, text) : null,
-    equipArmor: equipArmor ? (index) => equipArmor.call(game, index) : null,
-    unequipArmor: unequipArmor ? (slot) => unequipArmor.call(game, slot) : null,
+    openArmorPanel: openArmorPanel !== null ? () => openArmorPanel.call(game) : null,
+    closePanel: closePanel !== null ? () => closePanel.call(game) : null,
+    quickTransferChest:
+      quickTransferChest !== null ? (side, index) => quickTransferChest.call(game, side, index) : null,
+    furnaceQuickMove:
+      furnaceQuickMove !== null
+        ? (from, index) =>
+            index === null ? furnaceQuickMove.call(game, from) : furnaceQuickMove.call(game, from, index)
+        : null,
+    placeCraftingGrid: placeCraftingGrid !== null ? (grid, inv) => placeCraftingGrid.call(game, grid, inv) : null,
+    clearCraftingGridSlot: clearCraftingGridSlot !== null ? (grid) => clearCraftingGridSlot.call(game, grid) : null,
+    craftFromGrid: craftFromGrid !== null ? () => craftFromGrid.call(game) : null,
+    saveSignText: saveSignText !== null ? (text) => saveSignText.call(game, text) : null,
+    equipArmor: equipArmor !== null ? (index) => equipArmor.call(game, index) : null,
+    unequipArmor: unequipArmor !== null ? (slot) => unequipArmor.call(game, slot) : null,
   };
 }
 

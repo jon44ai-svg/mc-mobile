@@ -3,6 +3,7 @@ import { useSelector } from '@tanstack/react-store';
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 
 import type { GamePort, HudState, WorldMeta } from '../../application/ports';
+import { gameModePolicy } from '../../config/game-mode';
 import { bowDraw01, hudArmorPoints, resolvePanel } from './batch1-model';
 import { Batch1PanelOverlay } from './Batch1Panels';
 import { compassLabel, formatCoords } from './crafting';
@@ -14,7 +15,6 @@ import { GameOverlays } from './game-overlays';
 import { adaptGamePort } from './game-port';
 import { stackLabel } from './inventory-model';
 import { InventorySheet } from './InventorySheet';
-import { capabilitiesForMode } from './mode-capabilities';
 import { useLoadWorlds } from './screens';
 import { canSave, overlayOf, panelVisible, quitArmedOf, type OpenOverlay, type Overlay } from './shell-fsm';
 import { dispatchShell, TOAST_MS, pushToast, setHud, upsertWorld } from './stores';
@@ -57,10 +57,10 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const showFps = useSelector(deps.settings, (s) => s.showFps);
   const settingsKeepInventory = useSelector(deps.settings, (s) => s.keepInventory);
   const coarse = useCoarsePointer();
-  const capabilities = capabilitiesForMode(hudMode);
+  const capabilities = gameModePolicy(hudMode);
   const meta: WorldMeta | null = worlds.find((w) => w.id === worldId) ?? null;
   // Snapshot rebuilt for child sheets that take a whole HudState prop;
-  // optional fields stay absent (not undefined) per exactOptionalPropertyTypes.
+  // armor fields stay absent (not undefined) per exactOptionalPropertyTypes.
   const hud: HudState = {
     mode: hudMode,
     selectedSlot,
@@ -81,11 +81,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     dead: hudDead,
     saveFailed,
     objectives,
-    ...(hudPanel === undefined ? {} : { panel: hudPanel }),
+    panel: hudPanel,
     ...(hudArmor === undefined ? {} : { armor: hudArmor }),
     ...(hudArmorPointsValue === undefined ? {} : { armorPoints: hudArmorPointsValue }),
-    ...(bowDraw === undefined ? {} : { bowDraw }),
-    ...(hudKeepInventory === undefined ? {} : { keepInventory: hudKeepInventory }),
+    bowDraw,
+    keepInventory: hudKeepInventory,
   };
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const layerRef = useRef<HTMLDivElement | null>(null);

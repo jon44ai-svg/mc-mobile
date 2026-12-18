@@ -1,10 +1,10 @@
 import type { GamePort, HudState, Settings } from '../../application/ports';
+import { gameModePolicy } from '../../config/game-mode';
 import { RECIPES, itemDef } from '../../config/items';
 import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../../domain/hotbar';
 import { Inventory, type ItemStack } from '../../domain/inventory';
 import { countInInventory } from './crafting';
 import type { GameFactoryArgs } from './game-factory';
-import { capabilitiesForMode } from './mode-capabilities';
 import { defaultHud } from './stores';
 
 const STUB_HOTBAR: readonly (string | null)[] = [
@@ -30,8 +30,7 @@ function stack(itemId: string | null, count = 64): ItemStack | null {
  */
 export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
   const { meta, callbacks } = args;
-  let settings = args.settings;
-  const caps = capabilitiesForMode(meta.mode);
+  const caps = gameModePolicy(meta.mode);
   let disposed = false;
 
   const inventory: (ItemStack | null)[] = Array.from({ length: 36 }, () => null);
@@ -91,7 +90,6 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
     ctx.font = '600 15px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(`${meta.name} — shell preview (engine not wired)`, width / 2, height * 0.3);
-    void settings;
   };
 
   const game: GamePort = {
@@ -229,13 +227,24 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
     toggleFly(): void {
       patch({ flying: !hud.flying });
     },
-    applySettings(next: Settings): void {
-      settings = next;
+    applySettings(_next: Settings): void {
+      // Stub has no simulation to retune; the shell owns settings state.
     },
     saveNow(): Promise<boolean> {
       callbacks.onEvent({ type: 'saved' });
       return Promise.resolve(true);
     },
+    // Panel/armor actions are not wired in the shell preview.
+    openArmorPanel: null,
+    closePanel: null,
+    quickTransferChest: null,
+    furnaceQuickMove: null,
+    placeCraftingGrid: null,
+    clearCraftingGridSlot: null,
+    craftFromGrid: null,
+    saveSignText: null,
+    equipArmor: null,
+    unequipArmor: null,
   };
 
   return Promise.resolve(game);

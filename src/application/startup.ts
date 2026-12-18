@@ -50,8 +50,7 @@ export async function startGame(state: GameState): Promise<void> {
   if (!(await setupRenderer(state, boot.world))) return;
   state.mobs = new MobSystem({
     seed: meta.seed,
-    hostilesEnabled: state.policy.areHostilesEnabled,
-    passivesEnabled: true,
+    spawnPolicy: state.policy,
   });
   state.audio.setVolumes(state.settings.sfxVolume, state.settings.musicVolume, state.settings.muted);
   const unlockAudio = (): void => state.audio.unlock();
@@ -133,6 +132,6 @@ export async function startGame(state: GameState): Promise<void> {
   callbacks.onReady(state.backend);
   emitHud(state);
   state.lastFrameAt = performance.now();
-  state.rendering?.rendererHandle.renderer.setAnimationLoop((t) => frameStep(state, t));
+  void state.rendering?.rendererHandle.renderer.setAnimationLoop((t) => frameStep(state, t));
   if (!load.wasLoadedFromSave) void saveNow(state); // rejected by the gate when blocked
 }

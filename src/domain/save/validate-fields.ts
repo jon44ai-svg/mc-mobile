@@ -1,7 +1,6 @@
 import type { WorldMeta, WorldPreset } from '../../application/ports';
 import { isKnownBlockId } from '../../config/blocks';
 import { itemDef } from '../../config/items';
-import type { GameMode } from '../contracts';
 import { Inventory, type ItemStack } from '../inventory';
 import {
   ARMOR_SLOT_COUNT,
@@ -10,7 +9,6 @@ import {
   MAX_BOUNDED_EDITS,
   MAX_WORLD_SIZE,
   PITCH_LIMIT_RADIANS,
-  modePolicy,
   type SavePlayer,
 } from './types';
 
@@ -42,7 +40,7 @@ export function validateMeta(value: unknown): WorldMeta | null {
     seed: Math.floor(seed as number),
     size,
     preset: preset as WorldPreset,
-    mode: modePolicy(mode as GameMode).mode,
+    mode,
     createdAt: createdAt as number,
     updatedAt: updatedAt as number,
   };

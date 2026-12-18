@@ -73,7 +73,7 @@ export function placeOnce(state: GameState, source = 'repeat'): void {
   const plan = planPlacement({
     itemId,
     item,
-    mode: state.args.meta.mode,
+    policy: state.policy,
     ownedCount: itemId ? state.bag.inventory.count(itemId) : 0,
     hit,
     existing: dest ? world.get(dest.x, dest.y, dest.z) : AIR,

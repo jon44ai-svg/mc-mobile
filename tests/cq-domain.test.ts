@@ -86,9 +86,10 @@ describe('ChunkedWorld.loadEdits validation', () => {
   });
 });
 
+import { GAME_MODE_POLICY } from '../src/config/game-mode';
 import { WorldClock } from '../src/domain/clock';
 import { Inventory } from '../src/domain/inventory';
-import { CREATIVE_PLACEMENT_POLICY, SURVIVAL_PLACEMENT_POLICY, planPlacement } from '../src/domain/placement';
+import { planPlacement } from '../src/domain/placement';
 
 describe('placement policy + constructor invariants', () => {
   const input = {
@@ -101,11 +102,11 @@ describe('placement policy + constructor invariants', () => {
     overlapsPlayer: false,
   };
   it('policy capabilities replace mode checks', () => {
-    expect(planPlacement({ ...input, policy: SURVIVAL_PLACEMENT_POLICY })).toEqual({
+    expect(planPlacement({ ...input, policy: GAME_MODE_POLICY.survival })).toEqual({
       ok: false,
       reason: 'out-of-stock',
     });
-    expect(planPlacement({ ...input, policy: CREATIVE_PLACEMENT_POLICY })).toMatchObject({ ok: true, consume: false });
+    expect(planPlacement({ ...input, policy: GAME_MODE_POLICY.creative })).toMatchObject({ ok: true, consume: false });
   });
   it('constructors reject invalid invariants at birth', () => {
     expect(() => new Inventory(0)).toThrow(RangeError);

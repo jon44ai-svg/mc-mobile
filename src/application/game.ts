@@ -1,3 +1,4 @@
+import { clearDebugHook, debugHookEnabled, exposeDebugHook } from '../config/debug-hook';
 import type { IWorldStore } from '../domain/contracts';
 import type { MobKind } from '../domain/entities';
 import type { DiagnosticLogPort } from '../domain/logging';
@@ -76,6 +77,7 @@ export class Game implements GamePort {
   }
 
   dispose(): void {
+    if (typeof window !== 'undefined') clearDebugHook(this, window); // absent in node tests
     disposeGame(this.#state);
   }
 
@@ -205,7 +207,7 @@ export function createRealGame(store: IWorldStore) {
     log?: DiagnosticLogPort;
   }): Promise<GamePort> => {
     const game = new Game({ ...args, store });
-    window.__voxel = game;
+    exposeDebugHook(game, window, debugHookEnabled(import.meta.env.DEV, window.location.search));
     return Promise.resolve(game);
   };
 }

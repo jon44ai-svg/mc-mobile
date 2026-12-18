@@ -53,5 +53,6 @@ export function redactValue(value: unknown, depth = 0): unknown {
     }
     return out;
   }
-  return String(value);
+  if (typeof value === 'bigint') return value.toString();
+  return `<${typeof value}>`; // undefined/function/symbol: never leak source
 }

@@ -33,5 +33,5 @@ export {
   transitionMobFsm,
 } from './entities/fsm';
 export { Mob } from './entities/mob';
-export { CREATIVE_SPAWN_POLICY, type MobSpawnPolicy, SURVIVAL_SPAWN_POLICY } from './entities/policy';
+export type { MobSpawnPolicy } from './entities/policy';
 export { MobSystem } from './entities/system';

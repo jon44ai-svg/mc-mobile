@@ -29,38 +29,14 @@ export const DEFAULT_MUSIC_VOLUME = 0.6;
 export const ERROR_TOAST_DEDUPE_MS = 10_000;
 export const ERROR_TOAST_DURATION_MS = 8_000;
 
-export type GameMode = 'creative' | 'survival';
-
-export const GAME_MODES: readonly GameMode[] = Object.freeze(['creative', 'survival']);
-
-/** Creative is the default mode; survival is opt-in (2026-12-17). */
-export const DEFAULT_GAME_MODE: GameMode = 'creative';
-
-export interface GameModePolicy {
-  readonly hostilesEnabled: boolean;
-  readonly consumesInventory: boolean;
-  readonly canFly: boolean;
-  readonly canCraft: boolean;
-  readonly starterKit: boolean;
-}
-
-/** Mode behaviour as data, so call sites read policy instead of mode strings. */
-export const GAME_MODE_POLICY: Readonly<Record<GameMode, GameModePolicy>> = Object.freeze({
-  creative: Object.freeze({
-    hostilesEnabled: false,
-    consumesInventory: false,
-    canFly: true,
-    canCraft: false,
-    starterKit: false,
-  }),
-  survival: Object.freeze({
-    hostilesEnabled: true,
-    consumesInventory: true,
-    canFly: false,
-    canCraft: true,
-    starterKit: true,
-  }),
-});
+export {
+  DEFAULT_GAME_MODE,
+  GAME_MODES,
+  GAME_MODE_POLICY,
+  gameModePolicy,
+  type GameMode,
+  type GameModePolicy,
+} from './game-mode';
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === 'object') {

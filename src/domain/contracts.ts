@@ -65,7 +65,7 @@ export interface BlockChange {
   readonly next: number;
 }
 
-export type GameMode = 'creative' | 'survival';
+export type { GameMode } from '../config/game-mode';
 
 export type PlaceBlockedReason =
   | 'no-item'
@@ -127,6 +127,9 @@ export interface IWorldStore {
 
 export interface IAudioPort {
   unlock(): void;
+  /** Halt music/ambience while paused; menu SFX may still play. */
+  pause(): void;
+  resume(): void;
   setVolumes(sfx: number, music: number, muted: boolean): void;
   play(event: GameEvent): void;
   setAmbience(dayFraction: number, underwater: boolean): void;

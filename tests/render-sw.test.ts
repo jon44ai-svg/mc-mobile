@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
 
@@ -64,8 +65,8 @@ function loadServiceWorker() {
     location: { origin: 'https://example.github.io' },
   };
   const source = readFileSync(join(process.cwd(), 'public/sw.js'), 'utf8');
-  const run = new Function('self', 'caches', 'fetch', source);
-  run(self, caches, () => Promise.reject(new Error('offline')));
+  // Run the shipped SW source in a vm sandbox with only its SW globals.
+  runInNewContext(source, { self, caches, URL, fetch: () => Promise.reject(new Error('offline')) });
   return { stores, caches, handlers };
 }
 
