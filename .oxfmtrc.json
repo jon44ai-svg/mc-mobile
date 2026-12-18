@@ -8,7 +8,8 @@
     "coverage/**",
     "playwright-report/**",
     "test-results/**",
-    "blob-report/**"
+    "blob-report/**",
+    "release-assets/**"
   ],
   "printWidth": 120,
   "semi": true,

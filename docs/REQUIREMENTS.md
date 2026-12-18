@@ -131,3 +131,8 @@ requirement changes, append a new entry that supersedes the old one.
   zero-count cleanup; domain logic unit-tested, UI accessible;
   record deferred remainder in `docs/DECISIONS.md`. Branch
   `feat/w2-inventory`, no push (coordinator integrates).
+- `2026-12-18T01:21+02:00` — Release media (wave 2): as part of
+  releasing, create screenshots and version-recording feature videos
+  from actual gameplay footage only — do not use AI-generated imagery.
+  Implemented as `bun run media:capture` + `docs/RELEASING.md` manual
+  step; see `docs/DECISIONS.md` 2026-12-18T02:20+02:00.

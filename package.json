@@ -17,6 +17,7 @@
     "lint": "oxlint --deny-warnings .",
     "lint:fix": "oxlint --fix --deny-warnings .",
     "logs:analyze": "bun scripts/analyze-logs.ts",
+    "media:capture": "bun scripts/capture-media.ts",
     "preview": "vite preview",
     "setup:browsers": "playwright install chromium && puppeteer browsers install chrome",
     "smoke:puppeteer": "bun run build && bun scripts/puppeteer-smoke.ts",

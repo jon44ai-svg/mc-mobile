@@ -99,6 +99,25 @@ describe('Sky / Particles / ViewModel', () => {
     expect((scene.fog as THREE.Fog).color.getHex()).toBe(sky.fogColor.getHex());
     sky.update(0.3, { x: 0, y: 20, z: 0 }, 1); // clouds drift, no throw
     sky.dispose();
+  });
+
+  it('sky dome vertex colours are filled (not left black)', () => {
+    const scene = new THREE.Scene();
+    const sky = new Sky(scene);
+    sky.update(0.5, { x: 24, y: 20, z: 24 }); // noon
+    let domeColors: THREE.BufferAttribute | null = null;
+    sky.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.geometry instanceof THREE.SphereGeometry) {
+        domeColors = obj.geometry.getAttribute('color') as THREE.BufferAttribute;
+      }
+    });
+    expect(domeColors).not.toBeNull();
+    const colors = domeColors as unknown as THREE.BufferAttribute;
+    let max = 0;
+    for (let i = 0; i < colors.count; i++) max = Math.max(max, colors.getX(i), colors.getY(i), colors.getZ(i));
+    // Day zenith/horizon are bright blues; an unfilled attribute is all 0.
+    expect(max).toBeGreaterThan(0.5);
+    sky.dispose();
     expect(scene.children).not.toContain(sky.group);
   });
 
