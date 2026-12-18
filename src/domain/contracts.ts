@@ -1,10 +1,4 @@
-/**
- * Architectural contracts (ports) for the domain layer.
- * Systems depend on these abstractions, never concrete implementations
- * (Dependency Inversion). Generic/reversible seams are deliberate: renderer,
- * mesher kernel, audio, storage, input and worldgen can be swapped without
- * touching domain/game logic.
- */
+/** Domain ports: systems depend on these abstractions, not implementations. */
 
 export interface Vec2 {
   x: number;
@@ -35,7 +29,6 @@ export interface IWorldDimensions {
 export type ISolidityProbe = (x: number, y: number, z: number) => boolean;
 export type ILiquidProbe = (x: number, y: number, z: number) => boolean;
 
-/** Movement intent produced by any input controller (per-source merged). */
 export interface MoveIntent {
   move: Vec2;
   jumpHeld: boolean;
@@ -48,13 +41,11 @@ export interface LookDelta {
   dy: number;
 }
 
-/** Held/released action intent; discrete taps are derived by the game. */
 export type ActionSourceId = 'touch' | 'desktop' | 'hud';
 
 export interface ActionHooks {
   breakBlock(): void;
   placeBlock(): void;
-  /** Per-source held state: releasing one source never cancels another. */
   setBreakHeld(held: boolean, source?: ActionSourceId): void;
   setPlaceHeld(held: boolean, source?: ActionSourceId): void;
   selectSlot(index: number): void;
@@ -66,7 +57,6 @@ export interface IWorldGenerator {
   generate(world: IBlockSink & IWorldDimensions): void;
 }
 
-/** One voxel mutation, with enough payload for meshing/audio/autosave. */
 export interface BlockChange {
   readonly x: number;
   readonly y: number;
@@ -77,7 +67,6 @@ export interface BlockChange {
 
 export type GameMode = 'creative' | 'survival';
 
-/** Why a placement attempt was rejected (shell turns this into feedback). */
 export type PlaceBlockedReason =
   | 'no-item'
   | 'not-placeable'
@@ -87,7 +76,6 @@ export type PlaceBlockedReason =
   | 'blocked'
   | 'too-close';
 
-/** Typed gameplay events: the single seam for audio/particles/objectives. */
 export type GameEvent =
   | {
       readonly type: 'block-broken';
@@ -130,7 +118,6 @@ export interface IEventSink {
   emit(event: GameEvent): void;
 }
 
-/** Persistence port: IndexedDB/localStorage/memory adapters implement this. */
 export interface IWorldStore {
   load(id: string): Promise<string | null>;
   save(id: string, data: string): Promise<void>;
@@ -138,7 +125,6 @@ export interface IWorldStore {
   list(): Promise<readonly string[]>;
 }
 
-/** Audio port: procedural WebAudio adapter; null adapter for tests/mute. */
 export interface IAudioPort {
   unlock(): void;
   setVolumes(sfx: number, music: number, muted: boolean): void;

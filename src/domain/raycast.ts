@@ -1,17 +1,10 @@
-import { AIR, isSolidBlock } from '../config/blocks';
+import { AIR, BLOCK, isSolidBlock } from '../config/blocks';
 import type { IBlockSource, Vec3 } from './contracts';
 
-/**
- * Unit look direction for yaw/pitch (radians). Yaw 0 faces -z (north),
- * positive pitch looks up. Matches the camera's YXZ rotation and the
- * player's movement basis, but is computed from player state directly so
- * aiming never depends on the render loop having run since the last look
- * input (a stale camera quaternion made taps/RMB aim at the previous
- * frame's direction, or the spawn direction before the first frame).
- */
-export function lookDirection(yaw: number, pitch: number): Vec3 {
-  const cosPitch = Math.cos(pitch);
-  return { x: -Math.sin(yaw) * cosPitch, y: Math.sin(pitch), z: -Math.cos(yaw) * cosPitch };
+/** Yaw 0 faces -z; positive pitch looks up. From player state, never camera. */
+export function lookDirection(yawRadians: number, pitchRadians: number): Vec3 {
+  const cosPitch = Math.cos(pitchRadians);
+  return { x: -Math.sin(yawRadians) * cosPitch, y: Math.sin(pitchRadians), z: -Math.cos(yawRadians) * cosPitch };
 }
 
 export interface RaycastHit {
@@ -25,18 +18,13 @@ export interface RaycastHit {
   distance: number;
 }
 
-/**
- * Voxel raycast (Amanatides & Woo DDA). Selects solid blocks by default;
- * pass a predicate for other queries. Non-solid blocks (water, flowers,
- * torch) are targeted only when `includeNonSolid` is set — flowers/torch
- * yes (breakable), water no (handled by the predicate the caller passes).
- */
+/** Voxel raycast (Amanatides & Woo DDA); zero normal = origin inside block. */
 export function raycastVoxel(
   world: IBlockSource,
   origin: Vec3,
   dir: Vec3,
   maxDist: number,
-  selectable: (blockId: number) => boolean = (id) => isSolidBlock(id) || id === 18 || id === 19,
+  selectable: (blockId: number) => boolean = (id) => isSolidBlock(id) || id === BLOCK.flower || id === BLOCK.torch,
 ): RaycastHit | null {
   const dirLen = Math.hypot(dir.x, dir.y, dir.z);
   if (
