@@ -909,7 +909,14 @@ export class Game implements GamePort {
           selectedDef?.blockId !== undefined &&
           this.#inventory.has(selectedId);
         if (!selectedUsable) {
-          const slot = this.#hotbar.indexOf(def.drop);
+          // Starter-kit hotbar (pickaxe + apple) has no block shortcut yet:
+          // assign the collected block to the first empty slot so it can be
+          // placed immediately, instead of leaving selection on the tool.
+          let slot = this.#hotbar.indexOf(def.drop);
+          if (slot < 0) {
+            slot = this.#hotbar.indexOf(null);
+            if (slot >= 0) this.#hotbar = [...assignHotbarItem(this.#hotbar, slot, def.drop)];
+          }
           if (slot >= 0 && slot !== this.#selectedSlot) this.selectSlot(slot);
         }
       }

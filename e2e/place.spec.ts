@@ -141,7 +141,7 @@ test('mobile creative: tap-place, joystick-zone tap, hotbar + HUD PLACE, HUD BRE
   await expect.poll(async () => nonAir(page), { timeout: 30_000 }).toBeGreaterThan(before);
 });
 
-test('desktop survival: 0-stock place explains itself, break collects, place decrements', async ({
+test('desktop survival: unplaceable/0-stock place explains itself, break collects, place decrements', async ({
   page,
 }, testInfo) => {
   test.skip(!testInfo.project.name.startsWith('desktop'), 'desktop project only');
@@ -151,10 +151,11 @@ test('desktop survival: 0-stock place explains itself, break collects, place dec
   const cx = Math.floor(Math.min(viewport.width, 480) / 2);
   const cy = Math.floor(Math.min(viewport.height, 360) / 2);
 
-  // Default survival hotbar is all zero stock: place must not silently fail.
+  // Survival starter kit: wood pickaxe selected. Placing with a tool must
+  // not silently fail — it explains itself and changes nothing.
   const before = await nonAir(page);
   await page.mouse.click(cx, cy, { button: 'right' });
-  await expect(page.getByText(/No Grass left/)).toBeVisible();
+  await expect(page.getByText(/can't be placed/)).toBeVisible();
   expect(await nonAir(page)).toBe(before);
 
   // Hold LMB to break the aimed block and collect its drop. Re-aim first:
@@ -181,7 +182,8 @@ test('desktop survival: 0-stock place explains itself, break collects, place dec
     .toBeGreaterThan(0);
   await page.mouse.up({ button: 'left' });
 
-  // Selection auto-switches to the collected block; placing consumes one.
+  // Collected block is auto-assigned to an empty hotbar slot and selected
+  // (starter kit has no block shortcut); placing consumes one.
   const slot = await page.evaluate(() => window.__voxel?.hud.selectedSlot ?? -1);
   expect(slot).toBeGreaterThan(0);
   const countBefore = await page.evaluate((index) => window.__voxel?.hud.hotbar[index]?.count ?? -1, slot);
@@ -199,4 +201,13 @@ test('desktop survival: 0-stock place explains itself, break collects, place dec
   await expect
     .poll(async () => page.evaluate((index) => window.__voxel?.hud.hotbar[index]?.count ?? -1, slot))
     .toBe(countBefore - 1);
+
+  // At 0 stock the slot stays visible (honest zero) and placing explains
+  // itself instead of silently failing.
+  if (countBefore - 1 === 0) {
+    const worldAtZero = await nonAir(page);
+    await page.mouse.click(cx, cy, { button: 'right' });
+    await expect(page.getByText(/No .* left/)).toBeVisible();
+    expect(await nonAir(page)).toBe(worldAtZero);
+  }
 });
