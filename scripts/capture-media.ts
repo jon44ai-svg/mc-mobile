@@ -680,6 +680,11 @@ async function captureScreenshots(
     await openInventory(page);
     await page.getByRole('heading', { name: 'Inventory', exact: true }).waitFor({ timeout: 30_000 });
     await sleep(600);
+    // Craft first so the inventory grid actually holds items.
+    for (const name of ['Craft Planks', 'Craft Stick', 'Craft Torch']) {
+      await page.getByRole('button', { name }).click();
+      await sleep(600);
+    }
     await takeShot(
       page,
       shotsDir,
@@ -690,7 +695,10 @@ async function captureScreenshots(
       },
       records,
     );
-    await page.getByRole('heading', { name: 'Crafting' }).scrollIntoViewIfNeeded();
+    await page.evaluate(() => {
+      const sheet = document.querySelector('.panel--sheet');
+      if (sheet) sheet.scrollTop = sheet.scrollHeight;
+    });
     await sleep(600);
     await takeShot(
       page,
@@ -698,11 +706,6 @@ async function captureScreenshots(
       { file: '11-crafting.png', description: 'Crafting recipe list (creative)', viewport: '1280x720 desktop' },
       records,
     );
-    // Craft for real, then close.
-    await page.getByRole('button', { name: 'Craft Planks' }).click();
-    await sleep(600);
-    await page.getByRole('button', { name: 'Craft Stick' }).click();
-    await sleep(600);
     await page.getByRole('button', { name: 'Done' }).click();
     await waitFrames(page, 8);
     await ctx.close();
