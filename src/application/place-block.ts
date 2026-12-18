@@ -50,11 +50,11 @@ function interactDeps(
 }
 
 export function placeOnce(state: GameState, source = 'repeat'): void {
-  if (state.session.paused) {
+  if (state.session.isPaused) {
     logAction(state, 'place', 'paused', source);
     return;
   }
-  if (state.session.dead) {
+  if (state.session.isDead) {
     logAction(state, 'place', 'dead', source);
     return;
   }

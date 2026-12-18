@@ -27,11 +27,11 @@ export class TransientActions {
   #bowDrawStart: number | null = null;
   #crack: CrackState | null = null;
 
-  get breakHeld(): boolean {
+  get isBreakHeld(): boolean {
     return this.#breakSources.size > 0;
   }
 
-  get placeHeld(): boolean {
+  get isPlaceHeld(): boolean {
     return this.#placeSources.size > 0;
   }
 
@@ -44,18 +44,18 @@ export class TransientActions {
   }
 
   setBreakHeld(source: string, held: boolean): HeldChange {
-    const wasHeld = this.breakHeld;
+    const wasHeld = this.isBreakHeld;
     if (held) this.#breakSources.add(source);
     else this.#breakSources.delete(source);
-    if (!this.breakHeld) this.#crack = null;
-    return { wasHeld, held: this.breakHeld };
+    if (!this.isBreakHeld) this.#crack = null;
+    return { wasHeld, held: this.isBreakHeld };
   }
 
   setPlaceHeld(source: string, held: boolean): HeldChange {
-    const wasHeld = this.placeHeld;
+    const wasHeld = this.isPlaceHeld;
     if (held) this.#placeSources.add(source);
     else this.#placeSources.delete(source);
-    return { wasHeld, held: this.placeHeld };
+    return { wasHeld, held: this.isPlaceHeld };
   }
 
   /** Discrete tap: hold break from `source` for one synchronous update. */

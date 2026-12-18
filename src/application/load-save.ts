@@ -5,12 +5,13 @@ import { Vitals } from '../domain/vitals';
 import type { World } from '../domain/world';
 import { logEvent, teleportToSpawn } from './events';
 import type { GameState } from './game-state';
+import { INVENTORY_CAPACITY, STARTER_APPLE_COUNT, WORLD_COORD_LIMIT_BLOCKS } from './game-tuning';
 import { applySnapshot } from './world-window';
 
 export interface LoadResult {
-  readonly loadedFromSave: boolean;
-  readonly restoredDead: boolean;
-  readonly saveBlocked: boolean;
+  readonly wasLoadedFromSave: boolean;
+  readonly wasRestoredDead: boolean;
+  readonly isSaveBlocked: boolean;
 }
 
 function restoreSnapshot(state: GameState, world: World, snapshot: SaveSnapshot): boolean {
@@ -21,18 +22,18 @@ function restoreSnapshot(state: GameState, world: World, snapshot: SaveSnapshot)
   state.windowOrigin = origin;
   player.pos = {
     x: state.chunked
-      ? Math.min(29_999, Math.max(-29_999, snapshot.player.pos.x))
+      ? Math.min(WORLD_COORD_LIMIT_BLOCKS, Math.max(-WORLD_COORD_LIMIT_BLOCKS, snapshot.player.pos.x))
       : Math.min(world.sx - 0.5, Math.max(0.5, snapshot.player.pos.x)),
     y: Math.min(world.sy + 8, Math.max(1, snapshot.player.pos.y)),
     z: state.chunked
-      ? Math.min(29_999, Math.max(-29_999, snapshot.player.pos.z))
+      ? Math.min(WORLD_COORD_LIMIT_BLOCKS, Math.max(-WORLD_COORD_LIMIT_BLOCKS, snapshot.player.pos.z))
       : Math.min(world.sz - 0.5, Math.max(0.5, snapshot.player.pos.z)),
   };
   player.yaw = snapshot.player.yaw;
   player.pitch = snapshot.player.pitch;
   state.bag.selectedSlot = snapshot.selectedSlot;
   state.bag.hotbar = [...snapshot.hotbar];
-  state.bag.inventory = Inventory.deserialize(snapshot.inventory, 36);
+  state.bag.inventory = Inventory.deserialize(snapshot.inventory, INVENTORY_CAPACITY);
   state.vitals = new Vitals(snapshot.health, snapshot.hunger);
   state.clock.setTime(snapshot.timeOfDay);
   if (snapshot.objectives !== undefined) state.objectives.restore(snapshot.objectives);
@@ -70,7 +71,7 @@ export async function loadSave(state: GameState, world: World): Promise<LoadResu
   let loadDetail: string | undefined;
   try {
     const text = await store.load(meta.id);
-    if (state.session.disposed) return null;
+    if (state.session.isDisposed) return null;
     const classification = classifySave(text, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
     if (classification.status === 'invalid') {
       // Present but unloadable: quarantine a copy and block saving; the
@@ -125,12 +126,12 @@ export async function loadSave(state: GameState, world: World): Promise<LoadResu
     mode: meta.mode,
     loadedFromSave,
   });
-  if (!loadedFromSave && state.policy.starterKit) {
-    state.bag.inventory.add('apple', 3);
+  if (!loadedFromSave && state.policy.hasStarterKit) {
+    state.bag.inventory.add('apple', STARTER_APPLE_COUNT);
     state.bag.inventory.add('wood-pickaxe', 1);
     // Starter kit on the hotbar, not nine zero-count block shortcuts.
     state.bag.hotbar = ['wood-pickaxe', 'apple', null, null, null, null, null, null, null];
     state.bag.selectedSlot = 0;
   }
-  return { loadedFromSave, restoredDead, saveBlocked };
+  return { wasLoadedFromSave: loadedFromSave, wasRestoredDead: restoredDead, isSaveBlocked: saveBlocked };
 }

@@ -15,9 +15,10 @@ import { Inventory } from '../domain/inventory';
 import { isSolid } from './aiming';
 import { emitEvent, emitHud, grant, logEvent } from './events';
 import type { GameState } from './game-state';
+import { MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT } from './game-tuning';
 import { saveNow } from './save-game';
 
-export function updateArrows(state: GameState, dt: number): void {
+export function updateArrows(state: GameState, dtSeconds: number): void {
   if (state.arrows.length === 0 || !state.player) return;
   const player = state.player;
   const next: ArrowProjectile[] = [];
@@ -26,7 +27,7 @@ export function updateArrows(state: GameState, dt: number): void {
       arrow.ownerId === 'player'
         ? (state.mobs?.all().map((m) => bodyTarget(m.id, m.pos, m.def.width, m.def.height)) ?? [])
         : [bodyTarget('player', player.pos, CONFIG.player.width, CONFIG.player.height)];
-    const { arrow: moved, hit } = stepArrow(arrow, dt, {
+    const { arrow: moved, hit } = stepArrow(arrow, dtSeconds, {
       isSolid: (x, y, z) => isSolid(state, x, y, z),
       targets,
     });
@@ -42,7 +43,7 @@ export function updateArrows(state: GameState, dt: number): void {
         if (result.died && mob) {
           emitEvent(state, { type: 'mob-died', kind: mob.kind });
           if (state.policy.collectsDrops) for (const drop of result.drops) grant(state, drop.itemId, drop.count);
-          state.particles?.burst(mob.pos, 0xb85c4a, 18);
+          state.particles?.burst(mob.pos, MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT);
         }
       }
     } else if (hit.kind === 'target' && state.policy.takesDamage) {
@@ -58,10 +59,10 @@ export function hurt(
   cause: string,
   from?: { x: number; y: number; z: number },
 ): void {
-  if (state.session.dead || !state.player) return;
+  if (state.session.isDead || !state.player) return;
   let incoming = amount;
   const selectedId = state.bag.hotbar[state.bag.selectedSlot];
-  if (from && selectedId === 'shield' && state.actions.placeHeld && state.shieldCooldown <= 0) {
+  if (from && selectedId === 'shield' && state.actions.isPlaceHeld && state.shieldCooldown <= 0) {
     const shieldStack = state.bag.inventory.slots.find((st) => st?.itemId === 'shield') ?? {
       itemId: 'shield',
       count: 1,

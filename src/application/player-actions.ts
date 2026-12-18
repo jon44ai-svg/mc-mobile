@@ -3,6 +3,7 @@ import { repairCombine } from '../domain/combat';
 import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../domain/hotbar';
 import { Inventory } from '../domain/inventory';
 import type { Vitals } from '../domain/vitals';
+import { HOTBAR_SIZE, INVENTORY_CAPACITY } from './game-tuning';
 import type { GameModePolicy } from './state/game-mode';
 
 /** Bag + hotbar shortcuts; plain record mutated by these functions. */
@@ -13,7 +14,7 @@ export interface BagRecord {
 }
 
 export function createBag(hotbar: readonly (string | null)[]): BagRecord {
-  return { inventory: new Inventory(36), hotbar: [...hotbar], selectedSlot: 0 };
+  return { inventory: new Inventory(INVENTORY_CAPACITY), hotbar: [...hotbar], selectedSlot: 0 };
 }
 
 export function selectedItemId(bag: BagRecord): string | null {
@@ -21,13 +22,13 @@ export function selectedItemId(bag: BagRecord): string | null {
 }
 
 export function selectSlot(bag: BagRecord, index: number): boolean {
-  if (index < 0 || index > 8 || index === bag.selectedSlot) return false;
+  if (index < 0 || index >= HOTBAR_SIZE || index === bag.selectedSlot) return false;
   bag.selectedSlot = index;
   return true;
 }
 
 export function assignHotbar(bag: BagRecord, slot: number, itemId: string): boolean {
-  if (slot < 0 || slot > 8 || !itemDef(itemId)) return false;
+  if (slot < 0 || slot >= HOTBAR_SIZE || !itemDef(itemId)) return false;
   bag.hotbar = [...assignHotbarItem(bag.hotbar, slot, itemId)];
   bag.selectedSlot = slot;
   return true;
@@ -68,7 +69,7 @@ export function giveCreative(
   itemId: string,
   inventorySlot: number | undefined,
 ): boolean {
-  if (!policy.creativePalette) return false;
+  if (!policy.hasCreativePalette) return false;
   const def = itemDef(itemId);
   if (!def) return false;
   const placed =
@@ -91,7 +92,7 @@ export function craftMany(bag: BagRecord, policy: GameModePolicy, recipeId: stri
   if (!Number.isInteger(times) || times <= 0) return { kind: 'invalid-times' };
   // Creative gets items from the palette; crafting there used to add
   // finite stacks and report success even when nothing fit.
-  if (!policy.craftingAllowed) return { kind: 'wrong-mode' };
+  if (!policy.canCraft) return { kind: 'wrong-mode' };
   const done = bag.inventory.craftMany(recipe.inputs, recipe.output, recipe.count, times);
   if (done === 0) return { kind: 'missing-ingredients' };
   return { kind: 'crafted', done, output: recipe.output, count: recipe.count * done };

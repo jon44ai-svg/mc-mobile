@@ -1,6 +1,7 @@
 import { viewportSize } from './browser-seams';
 import { emitEvent, emitHud, logAction, logEvent, teleportToSpawn } from './events';
 import type { GameState } from './game-state';
+import { PORTRAIT_FOV_GAIN_DEGREES, PORTRAIT_FOV_MAX_DEGREES } from './game-tuning';
 import type { Settings } from './ports';
 import { saveNow } from './save-game';
 
@@ -25,7 +26,7 @@ export function resumeGame(state: GameState): void {
   state.input.resetAll();
   state.actions.clear();
   logEvent(state, { kind: 'lifecycle', phase: 'resume' });
-  state.pausedRendered = false;
+  state.hasPausedFrameRendered = false;
   state.lastFrameAt = performance.now();
   emitHud(state);
 }
@@ -61,8 +62,8 @@ export function respawnPlayer(state: GameState): void {
 }
 
 export function toggleFly(state: GameState): void {
-  if (!state.session.playing) {
-    const outcome = state.session.dead ? 'dead' : state.session.paused ? 'paused' : 'blocked';
+  if (!state.session.isPlaying) {
+    const outcome = state.session.isDead ? 'dead' : state.session.isPaused ? 'paused' : 'blocked';
     logAction(state, 'toggle-fly', outcome, state.session.kind);
     return;
   }
@@ -70,8 +71,8 @@ export function toggleFly(state: GameState): void {
     logAction(state, 'toggle-fly', 'wrong-mode', state.policy.mode);
     return;
   }
-  state.flying = !state.flying;
-  logAction(state, 'toggle-fly', 'success', state.flying ? 'on' : 'off');
+  state.isFlying = !state.isFlying;
+  logAction(state, 'toggle-fly', 'success', state.isFlying ? 'on' : 'off');
   if (state.player) state.player.vel.y = 0;
   emitEvent(state, { type: 'ui-click' });
   emitHud(state);
@@ -80,8 +81,8 @@ export function toggleFly(state: GameState): void {
 export function applySettings(state: GameState, settings: Settings): void {
   state.settings = settings;
   state.audio.setVolumes(settings.sfxVolume, settings.musicVolume, settings.muted);
-  state.dpr?.setQuality(settings.quality);
-  state.pausedRendered = false;
+  state.adaptiveDpr?.setQuality(settings.quality);
+  state.hasPausedFrameRendered = false;
   if (state.camera) {
     state.camera.fov = settings.fov;
     state.camera.updateProjectionMatrix();
@@ -95,8 +96,11 @@ export function resize(state: GameState): void {
     // Portrait phones: widen FOV so horizontal view is not tunnel vision.
     const aspect = width / Math.max(1, height);
     state.camera.aspect = aspect;
-    state.camera.fov = aspect < 1 ? Math.min(95, state.settings.fov + (1 - aspect) * 28) : state.settings.fov;
+    state.camera.fov =
+      aspect < 1
+        ? Math.min(PORTRAIT_FOV_MAX_DEGREES, state.settings.fov + (1 - aspect) * PORTRAIT_FOV_GAIN_DEGREES)
+        : state.settings.fov;
     state.camera.updateProjectionMatrix();
   }
-  state.dpr?.resize(width, height);
+  state.adaptiveDpr?.resize(width, height);
 }

@@ -81,28 +81,28 @@ export class SessionMachine {
   }
 
   /** True once start() has been accepted (loading or beyond). */
-  get started(): boolean {
+  get hasStarted(): boolean {
     return this.#state.kind !== 'title';
   }
 
-  get playing(): boolean {
+  get isPlaying(): boolean {
     return this.#state.kind === 'playing';
   }
 
   /** HUD pause overlay: an explicit pause, or the fatal device loss. */
-  get paused(): boolean {
+  get isPaused(): boolean {
     return this.#state.kind === 'paused' || this.#state.kind === 'device-lost';
   }
 
-  get dead(): boolean {
+  get isDead(): boolean {
     return this.#state.kind === 'dead' || (this.#state.kind === 'device-lost' && this.#state.wasDead);
   }
 
-  get deviceLost(): boolean {
+  get isDeviceLost(): boolean {
     return this.#state.kind === 'device-lost';
   }
 
-  get disposed(): boolean {
+  get isDisposed(): boolean {
     return this.#state.kind === 'disposed';
   }
 

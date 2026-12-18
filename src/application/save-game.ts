@@ -32,7 +32,7 @@ async function saveOnce(state: GameState): Promise<boolean> {
     inventory: state.bag.inventory.serialize(),
     health: state.vitals.health,
     hunger: state.vitals.hunger,
-    dead: state.session.dead,
+    dead: state.session.isDead,
     timeOfDay: state.clock.time,
     settings: state.settings,
     objectives: state.objectives.serialize(),

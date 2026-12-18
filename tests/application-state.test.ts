@@ -27,15 +27,15 @@ describe('SessionMachine', () => {
     expect(session.kind).toBe('loading');
     expect(session.send({ type: 'start' })).toBe(false);
     expect(session.send({ type: 'load-settled', dead: false })).toBe(true);
-    expect(session.playing).toBe(true);
+    expect(session.isPlaying).toBe(true);
   });
 
   it('restores a dead save straight into dead, never playing', () => {
     const session = new SessionMachine();
     session.send({ type: 'start' });
     session.send({ type: 'load-settled', dead: true });
-    expect(session.dead).toBe(true);
-    expect(session.playing).toBe(false);
+    expect(session.isDead).toBe(true);
+    expect(session.isPlaying).toBe(false);
   });
 
   it('rejects pause over death and resume while dead', () => {
@@ -43,7 +43,7 @@ describe('SessionMachine', () => {
     expect(session.send({ type: 'pause' })).toBe(false);
     expect(session.send({ type: 'resume' })).toBe(false);
     expect(session.kind).toBe('dead');
-    expect(session.paused).toBe(false);
+    expect(session.isPaused).toBe(false);
   });
 
   it('respawn only from dead, and lands in playing (never stuck paused/dead)', () => {
@@ -54,8 +54,8 @@ describe('SessionMachine', () => {
     const session = dead();
     expect(session.send({ type: 'respawn' })).toBe(true);
     expect(session.kind).toBe('playing');
-    expect(session.dead).toBe(false);
-    expect(session.paused).toBe(false);
+    expect(session.isDead).toBe(false);
+    expect(session.isPaused).toBe(false);
   });
 
   it('pause/resume only between playing and paused', () => {
@@ -65,7 +65,7 @@ describe('SessionMachine', () => {
     expect(session.send({ type: 'pause' })).toBe(false);
     expect(session.send({ type: 'die' })).toBe(false);
     expect(session.send({ type: 'resume' })).toBe(true);
-    expect(session.playing).toBe(true);
+    expect(session.isPlaying).toBe(true);
   });
 
   it('rejects pause/resume/die/respawn while loading', () => {
@@ -80,9 +80,9 @@ describe('SessionMachine', () => {
   it('device-lost is terminal and remembers prior death', () => {
     const session = dead();
     expect(session.send({ type: 'device-lost' })).toBe(true);
-    expect(session.deviceLost).toBe(true);
-    expect(session.dead).toBe(true);
-    expect(session.paused).toBe(true);
+    expect(session.isDeviceLost).toBe(true);
+    expect(session.isDead).toBe(true);
+    expect(session.isPaused).toBe(true);
     expect(session.send({ type: 'resume' })).toBe(false);
     expect(session.send({ type: 'respawn' })).toBe(false);
   });
@@ -92,7 +92,7 @@ describe('SessionMachine', () => {
     expect(session.send({ type: 'dispose' })).toBe(true);
     expect(session.send({ type: 'dispose' })).toBe(false);
     expect(session.send({ type: 'start' })).toBe(false);
-    expect(session.disposed).toBe(true);
+    expect(session.isDisposed).toBe(true);
   });
 });
 
@@ -111,7 +111,7 @@ describe('SaveMachine load-settled gate', () => {
     const save = new SaveMachine();
     save.beginLoad();
     save.settleLoad(true);
-    expect(save.blocked).toBe(true);
+    expect(save.isBlocked).toBe(true);
     expect(save.beginSave()).toEqual({ kind: 'rejected', state: 'blocked' });
   });
 
@@ -137,8 +137,8 @@ describe('SaveMachine load-settled gate', () => {
     const attempt = save.beginSave();
     if (attempt.kind !== 'started') throw new Error('expected started');
     save.completeSave(attempt.generation, false, save.dirtySeq);
-    expect(save.failed).toBe(true);
-    expect(save.dirty).toBe(true);
+    expect(save.hasFailed).toBe(true);
+    expect(save.isDirty).toBe(true);
     expect(save.beginSave().kind).toBe('started');
   });
 
@@ -152,7 +152,7 @@ describe('SaveMachine load-settled gate', () => {
     if (attempt.kind !== 'started') throw new Error('expected started');
     save.markDirty();
     save.completeSave(attempt.generation, true, atSnapshot);
-    expect(save.dirty).toBe(true);
+    expect(save.isDirty).toBe(true);
   });
 });
 
@@ -164,8 +164,8 @@ describe('TransientActions', () => {
     actions.startBowDraw(1000);
     actions.setCrack({ x: 1, y: 2, z: 3, blockId: 4, progress: 0.5 });
     actions.clear();
-    expect(actions.breakHeld).toBe(false);
-    expect(actions.placeHeld).toBe(false);
+    expect(actions.isBreakHeld).toBe(false);
+    expect(actions.isPlaceHeld).toBe(false);
     expect(actions.bowDrawStart).toBeNull();
     expect(actions.crack).toBeNull();
     expect(actions.takeBowDrawStart()).toBeNull();

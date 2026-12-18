@@ -181,7 +181,7 @@ export class Game implements GamePort {
   // via window.__voxel); not part of GamePort, never called by shell.
   setTimeOfDay(time: number): void {
     this.#state.clock.setTime(time);
-    this.#state.pausedRendered = false;
+    this.#state.hasPausedFrameRendered = false;
     emitHud(this.#state);
   }
 

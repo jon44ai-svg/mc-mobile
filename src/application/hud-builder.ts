@@ -3,6 +3,7 @@ import { bowDrawPower, totalArmorPoints, type ArmorSet } from '../domain/combat'
 import type { Inventory } from '../domain/inventory';
 import type { ObjectiveTracker } from '../domain/objectives';
 import type { RaycastHit } from '../domain/raycast';
+import { CREATIVE_HOTBAR_COUNT } from './game-tuning';
 import type { HudState, OpenPanelState } from './ports';
 import type { GameModePolicy } from './state/game-mode';
 
@@ -20,10 +21,10 @@ export interface HudSnapshotInput {
   readonly timeOfDay: number;
   readonly target: RaycastHit | null;
   readonly crackProgress: number;
-  readonly flying: boolean;
-  readonly paused: boolean;
-  readonly dead: boolean;
-  readonly saveFailed: boolean;
+  readonly isFlying: boolean;
+  readonly isPaused: boolean;
+  readonly isDead: boolean;
+  readonly hasSaveFailed: boolean;
   readonly objectives: ObjectiveTracker;
   readonly panel: OpenPanelState | null;
   readonly armor: ArmorSet;
@@ -42,7 +43,7 @@ export function buildHud(input: HudSnapshotInput): HudState {
       if (!itemId) return null;
       // Survival count can be 0: the shortcut stays and the UI shows
       // "0" dimmed instead of pretending the stack is still there.
-      const count = input.policy.infiniteHotbarCounts ? 64 : inventory.count(itemId);
+      const count = input.policy.hasInfiniteHotbarCounts ? CREATIVE_HOTBAR_COUNT : inventory.count(itemId);
       const tool = inventory.slots.find((s) => s?.itemId === itemId && s.durability !== undefined);
       return { itemId, count, ...(tool?.durability !== undefined ? { durability: tool.durability } : {}) };
     }),
@@ -59,10 +60,10 @@ export function buildHud(input: HudSnapshotInput): HudState {
     targetName: target ? (BLOCKS[target.blockId]?.name ?? null) : null,
     targetBreakable: target ? Number.isFinite(blockDef(target.blockId)?.hardness ?? 0) : false,
     crackProgress: input.crackProgress,
-    flying: input.flying,
-    paused: input.paused,
-    dead: input.dead,
-    saveFailed: input.saveFailed,
+    flying: input.isFlying,
+    paused: input.isPaused,
+    dead: input.isDead,
+    saveFailed: input.hasSaveFailed,
     objectives: input.objectives.all().map((o) => ({ id: o.id, text: o.description, done: o.complete })),
     panel: input.panel,
     armor: input.armor,

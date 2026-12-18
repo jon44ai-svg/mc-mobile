@@ -12,6 +12,7 @@ import {
   smeltResult,
 } from '../domain/interact';
 import type { Inventory, ItemStack } from '../domain/inventory';
+import { CRAFTING_GRID_SIZE, MAX_STACK_FALLBACK } from './game-tuning';
 import type { Grant, PanelRecord } from './panel-rules';
 import type { ArmorSlot } from './ports';
 
@@ -55,7 +56,7 @@ export function furnaceQuickMove(
   if (target === null) return false;
   const current = state[target];
   if (current && current.itemId !== stack.itemId) return false;
-  const room = (itemDef(stack.itemId)?.stack ?? 64) - (current?.count ?? 0);
+  const room = (itemDef(stack.itemId)?.stack ?? MAX_STACK_FALLBACK) - (current?.count ?? 0);
   const moved = Math.min(room, stack.count);
   if (moved <= 0) return false;
   state[target] = { itemId: stack.itemId, count: (current?.count ?? 0) + moved };
@@ -71,7 +72,7 @@ export function placeCraftingGrid(
   inventoryIndex: number,
 ): boolean {
   const stack = inventory.slots[inventoryIndex];
-  if (!stack || gridIndex < 0 || gridIndex > 8) return false;
+  if (!stack || gridIndex < 0 || gridIndex >= CRAFTING_GRID_SIZE) return false;
   const cell = record.grid[gridIndex];
   if (cell && cell.itemId !== stack.itemId) return false;
   record.grid[gridIndex] = { itemId: stack.itemId, count: (cell?.count ?? 0) + 1 };
@@ -92,7 +93,7 @@ export function clearCraftingGridSlot(record: PanelRecord, grant: Grant, gridInd
 export function craftFromGrid(record: PanelRecord, grant: Grant): ItemStack | null {
   const match = matchGrid(record.grid.map((c) => c?.itemId ?? null));
   if (!match) return null;
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < CRAFTING_GRID_SIZE; i++) {
     const cell = record.grid[i];
     if (!cell) continue;
     cell.count -= 1;

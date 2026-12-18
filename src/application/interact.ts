@@ -12,6 +12,7 @@ import type { Player } from '../domain/player';
 import type { RaycastHit } from '../domain/raycast';
 import type { Vitals } from '../domain/vitals';
 import type { World } from '../domain/world';
+import { BED_HEAL_AMOUNT, HOSTILE_SLEEP_RADIUS_BLOCKS } from './game-tuning';
 import type { PanelRecord } from './panel-rules';
 import { damageSelectedTool, selectedItemId, type BagRecord } from './player-actions';
 import type { GameModePolicy } from './state/game-mode';
@@ -109,14 +110,16 @@ export function interact(deps: InteractDeps): boolean {
         ? deps.mobs
             .all()
             .filter(
-              (m) => m.def.temperament === 'hostile' && Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z) < 12,
+              (m) =>
+                m.def.temperament === 'hostile' &&
+                Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z) < HOSTILE_SLEEP_RADIUS_BLOCKS,
             ).length
         : 0;
       const decision = canSleep({ phase: deps.clock.phase, nearbyHostiles: hostiles });
       deps.setBedSpawn({ x: pos.x + 0.5, y: pos.y + 1, z: pos.z + 0.5, yaw: player.yaw });
       if (decision.ok) {
         deps.clock.setTime(decision.wakeTime);
-        deps.vitals.heal(4);
+        deps.vitals.heal(BED_HEAL_AMOUNT);
         deps.emit({ type: 'day-phase', phase: 'dawn' });
         deps.logPlace('success', 'slept to dawn, spawn set');
       } else {

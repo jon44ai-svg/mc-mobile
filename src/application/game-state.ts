@@ -23,6 +23,7 @@ import type { WorldRenderer } from '../infrastructure/render/world-renderer';
 import type { DesktopControls } from '../presentation/desktop-controls';
 import { InputState } from '../presentation/input-state';
 import type { TouchControls } from '../presentation/touch-controls';
+import { SPAWN_YAW_RADIANS } from './game-tuning';
 import { createPanelRecord, type PanelRecord } from './panel-rules';
 import { createBag, type BagRecord } from './player-actions';
 import type { GameCallbacks, HudState, Settings, WorldMeta } from './ports';
@@ -102,10 +103,10 @@ export interface GameState {
   readonly input: InputState;
   touch: TouchControls | null;
   desktop: DesktopControls | null;
-  dpr: AdaptiveDpr | null;
+  adaptiveDpr: AdaptiveDpr | null;
   readonly disposers: (() => void)[];
   hud: HudState | null;
-  flying: boolean;
+  isFlying: boolean;
   backend: string;
   fps: number;
   lastFrameAt: number;
@@ -121,8 +122,8 @@ export interface GameState {
   farmTimer: number;
   lavaTimer: number;
   gpuErrors: number;
-  pausedRendered: boolean;
-  mirroring: boolean;
+  hasPausedFrameRendered: boolean;
+  isMirroring: boolean;
 }
 
 export function createGameState(args: GameArgs): GameState {
@@ -142,7 +143,7 @@ export function createGameState(args: GameArgs): GameState {
     entities: new BlockEntities(),
     armor: emptyArmorSet(),
     bedSpawn: null,
-    spawn: { x: 24.5, y: 24, z: 24.5, yaw: 0.7 },
+    spawn: { x: 24.5, y: 24, z: 24.5, yaw: SPAWN_YAW_RADIANS },
     world: null,
     logic: null,
     chunked: null,
@@ -165,10 +166,10 @@ export function createGameState(args: GameArgs): GameState {
     input: new InputState(),
     touch: null,
     desktop: null,
-    dpr: null,
+    adaptiveDpr: null,
     disposers: [],
     hud: null,
-    flying: false,
+    isFlying: false,
     backend: '…',
     fps: 0,
     lastFrameAt: 0,
@@ -184,7 +185,7 @@ export function createGameState(args: GameArgs): GameState {
     farmTimer: 0,
     lavaTimer: 0,
     gpuErrors: 0,
-    pausedRendered: false,
-    mirroring: false,
+    hasPausedFrameRendered: false,
+    isMirroring: false,
   };
 }

@@ -4,6 +4,7 @@ import { bowCanFire, bowDrawPower, createArrowFromLook } from '../domain/combat'
 import { aim, mobInCrosshair } from './aiming';
 import { emitEvent, emitHud, logAction } from './events';
 import type { GameState } from './game-state';
+import { ATTACK_COOLDOWN_SECONDS, MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT } from './game-tuning';
 import { damageSelectedTool, selectedItemId } from './player-actions';
 
 export function fireBow(state: GameState): void {
@@ -26,11 +27,11 @@ export function fireBow(state: GameState): void {
 }
 
 export function attackOrStartBreak(state: GameState, source = 'unknown'): void {
-  if (state.session.paused) {
+  if (state.session.isPaused) {
     logAction(state, 'break', 'paused', source);
     return;
   }
-  if (state.session.dead) {
+  if (state.session.isDead) {
     logAction(state, 'break', 'dead', source);
     return;
   }
@@ -42,7 +43,7 @@ export function attackOrStartBreak(state: GameState, source = 'unknown'): void {
   }
   const mob = mobInCrosshair(state);
   if (mob && state.mobs && state.player) {
-    state.attackCooldown = 0.35;
+    state.attackCooldown = ATTACK_COOLDOWN_SECONDS;
     const toolId = selectedItemId(state.bag);
     const tool = toolId ? itemDef(toolId) : undefined;
     const damage = tool?.tool === 'sword' ? 3 + tool.tier * 2 : (tool?.damage ?? 2);
@@ -58,7 +59,7 @@ export function attackOrStartBreak(state: GameState, source = 'unknown'): void {
             emitEvent(state, { type: 'item-gained', itemId: drop.itemId, count: drop.count });
           }
         }
-        state.particles?.burst(mob.pos, 0xb85c4a, 18);
+        state.particles?.burst(mob.pos, MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT);
       }
     }
     emitHud(state);

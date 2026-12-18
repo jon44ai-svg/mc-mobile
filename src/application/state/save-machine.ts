@@ -42,16 +42,16 @@ export class SaveMachine {
   }
 
   /** Unsaved edits exist (including edits made during a write). */
-  get dirty(): boolean {
+  get isDirty(): boolean {
     return this.#dirtySeq !== this.#savedSeq;
   }
 
   /** Last completed save attempt failed. */
-  get failed(): boolean {
+  get hasFailed(): boolean {
     return this.#state === 'error';
   }
 
-  get blocked(): boolean {
+  get isBlocked(): boolean {
     return this.#state === 'blocked';
   }
 

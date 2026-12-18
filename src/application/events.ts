@@ -4,6 +4,7 @@ import type { GameEvent } from '../domain/contracts';
 import type { ActionOutcome, LogAction, LogEventInput } from '../domain/logging';
 import type { RaycastHit } from '../domain/raycast';
 import type { GameState } from './game-state';
+import { RESPAWN_PITCH_RADIANS, SPAWN_EPSILON_BLOCKS } from './game-tuning';
 import { buildHud } from './hud-builder';
 import { panelHudState } from './panel-rules';
 import { selectedItemId } from './player-actions';
@@ -43,10 +44,10 @@ export function emitHud(state: GameState, target: RaycastHit | null = null): voi
     timeOfDay: state.clock.time,
     target,
     crackProgress: crack ? Math.min(1, crack.progress) : 0,
-    flying: state.flying,
-    paused: state.session.paused,
-    dead: state.session.dead,
-    saveFailed: state.save.failed,
+    isFlying: state.isFlying,
+    isPaused: state.session.isPaused,
+    isDead: state.session.isDead,
+    hasSaveFailed: state.save.hasFailed,
     objectives: state.objectives,
     panel: panelHudState(state.panels, state.entities),
     armor: state.armor,
@@ -54,7 +55,7 @@ export function emitHud(state: GameState, target: RaycastHit | null = null): voi
     keepInventory: state.settings.keepInventory,
     now: performance.now(),
   });
-  if (state.session.started && !state.session.disposed) state.args.callbacks.onHud(state.hud);
+  if (state.session.hasStarted && !state.session.isDisposed) state.args.callbacks.onHud(state.hud);
 }
 
 /** Add to the bag; overflow becomes a walk-over pickup at the player. */
@@ -92,11 +93,11 @@ export function teleportToSpawn(state: GameState, announce: boolean): void {
   const bedValid =
     bed !== null && state.logic?.get(Math.floor(bed.x), Math.floor(bed.y) - 1, Math.floor(bed.z)) === BLOCK.bed;
   const target = bedValid && bed ? bed : state.spawn;
-  player.pos = { x: target.x, y: target.y + 0.01, z: target.z };
+  player.pos = { x: target.x, y: target.y + SPAWN_EPSILON_BLOCKS, z: target.z };
   player.vel = { x: 0, y: 0, z: 0 };
   player.yaw = target.yaw;
   syncWindow(state);
-  player.pitch = -0.15;
+  player.pitch = RESPAWN_PITCH_RADIANS;
   state.vitals.reset();
   state.save.markDirty();
   if (announce) emitEvent(state, { type: 'respawned' });

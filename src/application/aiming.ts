@@ -4,6 +4,7 @@ import type { Mob } from '../domain/entities';
 import { isOpenableSolid } from '../domain/interact';
 import { lookDirection, raycastVoxel, type RaycastHit } from '../domain/raycast';
 import type { GameState } from './game-state';
+import { MOB_HITBOX_PADDING_BLOCKS } from './game-tuning';
 
 export function isSolid(state: GameState, x: number, y: number, z: number): boolean {
   const { logic, world } = state;
@@ -11,7 +12,7 @@ export function isSolid(state: GameState, x: number, y: number, z: number): bool
   if (y < 0) return true;
   if (y >= CONFIG.world.sizeY) return false;
   if (state.chunked) {
-    if (!state.chunked.isLoaded(Math.floor(x / 16), Math.floor(z / 16))) return true;
+    if (!state.chunked.isLoaded(Math.floor(x / CONFIG.world.chunk), Math.floor(z / CONFIG.world.chunk))) return true;
   } else if (x < 0 || x >= world.sx || z < 0 || z >= world.sz) return true;
   return isOpenableSolid(logic.get(x, y, z), state.entities.get(x, y, z));
 }
@@ -50,7 +51,7 @@ export function mobInCrosshair(state: GameState): Mob | null {
   let best: Mob | null = null;
   let bestT = CONFIG.interact.reach;
   for (const mob of mobs.all()) {
-    const w = mob.def.width / 2 + 0.15;
+    const w = mob.def.width / 2 + MOB_HITBOX_PADDING_BLOCKS;
     const min = { x: mob.pos.x - w, y: mob.pos.y, z: mob.pos.z - w };
     const max = { x: mob.pos.x + w, y: mob.pos.y + mob.def.height, z: mob.pos.z + w };
     let tmin = 0;

@@ -3,6 +3,12 @@ import { CONFIG } from '../config/config';
 import { ChunkedWorld } from '../domain/chunked-world';
 import { TerrainGenerator } from '../domain/terrain/terrain-generator';
 import { World } from '../domain/world';
+import {
+  INITIAL_CHUNK_LOAD_BUDGET,
+  SPAWN_SEARCH_RADIUS_BLOCKS,
+  SPAWN_YAW_RADIANS,
+  STREAM_CHUNK_RADIUS,
+} from './game-tuning';
 import type { WorldMeta } from './ports';
 import { fillWindow, windowOriginFor, type WindowOrigin } from './world-window';
 
@@ -23,11 +29,9 @@ export interface BootstrappedWorld {
   readonly windowOrigin: WindowOrigin;
 }
 
-const SPAWN_YAW = 0.7;
-
 /** First dry grass column with headroom, spiral-scanning from origin. */
 function findStreamingSpawn(chunked: ChunkedWorld, fallback: SpawnPoint): SpawnPoint {
-  for (let r = 0; r < 64; r++) {
+  for (let r = 0; r < SPAWN_SEARCH_RADIUS_BLOCKS; r++) {
     for (let dx = -r; dx <= r; dx++) {
       for (let dz = -r; dz <= r; dz++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
@@ -35,7 +39,7 @@ function findStreamingSpawn(chunked: ChunkedWorld, fallback: SpawnPoint): SpawnP
         if (sy === null || sy <= CONFIG.world.waterLevel + 1) continue;
         const dryGrass = chunked.get(dx, sy - 1, dz) === BLOCK.grass;
         const headroom = chunked.get(dx, sy, dz) === AIR && chunked.get(dx, sy + 1, dz) === AIR;
-        if (dryGrass && headroom) return { x: dx + 0.5, y: sy, z: dz + 0.5, yaw: SPAWN_YAW };
+        if (dryGrass && headroom) return { x: dx + 0.5, y: sy, z: dz + 0.5, yaw: SPAWN_YAW_RADIANS };
       }
     }
   }
@@ -49,7 +53,12 @@ function findStreamingSpawn(chunked: ChunkedWorld, fallback: SpawnPoint): SpawnP
  */
 export function bootstrapWorld(meta: WorldMeta): BootstrappedWorld {
   const world = new World({ sizeX: meta.size, sizeY: CONFIG.world.sizeY, sizeZ: meta.size });
-  const fallback: SpawnPoint = { x: meta.size / 2 + 0.5, y: 24, z: meta.size / 2 + 0.5, yaw: SPAWN_YAW };
+  const fallback: SpawnPoint = {
+    x: meta.size / 2 + 0.5,
+    y: 24,
+    z: meta.size / 2 + 0.5,
+    yaw: SPAWN_YAW_RADIANS,
+  };
   if (meta.preset !== 'normal') {
     const generator = new TerrainGenerator({ seed: meta.seed, preset: meta.preset, size: meta.size });
     generator.generate(world);
@@ -63,7 +72,7 @@ export function bootstrapWorld(meta: WorldMeta): BootstrappedWorld {
     };
   }
   const chunked = new ChunkedWorld({ seed: meta.seed, preset: meta.preset });
-  chunked.ensureChunksAround(0, 0, 4, 200);
+  chunked.ensureChunksAround(0, 0, STREAM_CHUNK_RADIUS, INITIAL_CHUNK_LOAD_BUDGET);
   const spawn = findStreamingSpawn(chunked, fallback);
   const windowOrigin = windowOriginFor(spawn, meta.size);
   fillWindow(world, chunked, windowOrigin);

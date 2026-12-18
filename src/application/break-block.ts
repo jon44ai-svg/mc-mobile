@@ -10,6 +10,7 @@ import { selectSlotAction } from './bag-actions';
 import { attackOrStartBreak } from './combat-actions';
 import { emitEvent, emitHud, grant, logAction } from './events';
 import type { GameState } from './game-state';
+import { BLOCK_BREAK_PARTICLE_COUNT } from './game-tuning';
 import { damageSelectedTool, selectedItemId } from './player-actions';
 
 export function breakOnce(state: GameState): void {
@@ -33,7 +34,11 @@ function completeBreak(state: GameState, hit: RaycastHit): void {
   state.fluids?.notifyChanged(hit.x, hit.y, hit.z);
   logAction(state, 'break', 'success', BLOCKS[hit.blockId]?.name ?? String(hit.blockId));
   settleColumn(state, hit.x, hit.y + 1, hit.z);
-  state.particles?.burstBlock({ x: hit.x + 0.5, y: hit.y + 0.5, z: hit.z + 0.5 }, hit.blockId, 18);
+  state.particles?.burstBlock(
+    { x: hit.x + 0.5, y: hit.y + 0.5, z: hit.z + 0.5 },
+    hit.blockId,
+    BLOCK_BREAK_PARTICLE_COUNT,
+  );
   emitEvent(state, { type: 'block-broken', x: hit.x, y: hit.y, z: hit.z, blockId: hit.blockId });
   if (state.policy.collectsDrops) {
     for (const stack of spilled) grant(state, stack.itemId, stack.count);
@@ -77,8 +82,8 @@ function completeBreak(state: GameState, hit: RaycastHit): void {
   emitHud(state);
 }
 
-export function updateBreaking(state: GameState, dt: number): void {
-  if (!state.actions.breakHeld || !state.session.playing) return;
+export function updateBreaking(state: GameState, dtSeconds: number): void {
+  if (!state.actions.isBreakHeld || !state.session.isPlaying) return;
   if (mobInCrosshair(state)) return;
   const hit = aim(state);
   if (!hit) {
@@ -90,7 +95,7 @@ export function updateBreaking(state: GameState, dt: number): void {
     state.actions.setCrack(null);
     return;
   }
-  if (state.policy.instantBreak) {
+  if (state.policy.breaksInstantly) {
     completeBreak(state, hit);
     return;
   }
@@ -103,7 +108,7 @@ export function updateBreaking(state: GameState, dt: number): void {
   const tool = toolId ? itemDef(toolId) : undefined;
   const speed = tool && tool.tool === def.tool ? tool.speed : 1;
   const before = crack.progress;
-  crack.progress += dt / Math.max(0.05, def.hardness / speed);
+  crack.progress += dtSeconds / Math.max(0.05, def.hardness / speed);
   if (Math.floor(before * 5) !== Math.floor(crack.progress * 5)) {
     emitEvent(state, { type: 'block-crack', progress: Math.min(1, crack.progress) });
   }

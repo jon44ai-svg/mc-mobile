@@ -5,6 +5,13 @@ import type { Player } from '../domain/player';
 import { aim, blockAt } from './aiming';
 import { emitHud, logEvent } from './events';
 import type { GameState } from './game-state';
+import {
+  FOV_LERP_RATE,
+  FPS_LOG_INTERVAL_SECONDS,
+  HUD_EMIT_INTERVAL_SECONDS,
+  SPRINT_FOV_BOOST_DEGREES,
+  VIEWMODEL_SWAY,
+} from './game-tuning';
 import type { RendererHandle } from './renderer-factory';
 
 export function renderFrame(
@@ -13,20 +20,20 @@ export function renderFrame(
   camera: THREE.PerspectiveCamera,
   scene: THREE.Scene,
   rendererHandle: RendererHandle,
-  dt: number,
+  dtSeconds: number,
 ): void {
   // Also while paused/dead, so overlays sit over the world.
   const eye = player.eyePosition;
   camera.position.set(eye.x, eye.y, eye.z);
   camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
   const sprinting = state.input.sprintHeld && !state.settings.reducedMotion;
-  const targetFov = state.settings.fov + (sprinting ? 6 : 0);
+  const targetFov = state.settings.fov + (sprinting ? SPRINT_FOV_BOOST_DEGREES : 0);
   if (Math.abs(camera.fov - targetFov) > 0.1 && camera.aspect >= 1) {
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dtSeconds * FOV_LERP_RATE);
     camera.updateProjectionMatrix();
   }
 
-  const hit = state.session.paused ? null : aim(state);
+  const hit = state.session.isPaused ? null : aim(state);
   if (state.highlight) {
     if (hit) {
       state.highlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
@@ -36,31 +43,31 @@ export function renderFrame(
     }
   }
 
-  state.sky?.update(state.clock.time, eye, dt);
+  state.sky?.update(state.clock.time, eye, dtSeconds);
   const daylight = state.clock.daylight;
   state.worldRenderer?.setDaylight(daylight);
   state.worldRenderer?.update();
   state.particles?.setDaylight(daylight);
-  state.particles?.update(dt);
+  state.particles?.update(dtSeconds);
   state.viewModel?.setDaylight(daylight);
-  state.viewModel?.update(dt, state.settings.reducedMotion ? 0 : 0.35);
+  state.viewModel?.update(dtSeconds, state.settings.reducedMotion ? 0 : VIEWMODEL_SWAY);
   state.mobRenderer?.setDaylight(daylight);
-  if (state.mobs) state.mobRenderer?.sync(state.mobs.all(), dt);
+  if (state.mobs) state.mobRenderer?.sync(state.mobs.all(), dtSeconds);
   state.audio.setAmbience(state.clock.time, blockAt(state, eye) === BLOCK.water);
 
   rendererHandle.renderer.render(scene, camera);
-  if (state.session.paused) state.pausedRendered = true;
+  if (state.session.isPaused) state.hasPausedFrameRendered = true;
 
-  if (!state.session.paused) {
-    state.fpsLogTimer += dt;
-    if (state.fpsLogTimer >= 5) {
+  if (!state.session.isPaused) {
+    state.fpsLogTimer += dtSeconds;
+    if (state.fpsLogTimer >= FPS_LOG_INTERVAL_SECONDS) {
       state.fpsLogTimer = 0;
       logEvent(state, { kind: 'fps', fps: Math.round(state.fps) });
     }
   }
 
-  state.hudTimer += dt;
-  if (state.hudTimer > 0.25) {
+  state.hudTimer += dtSeconds;
+  if (state.hudTimer > HUD_EMIT_INTERVAL_SECONDS) {
     state.hudTimer = 0;
     emitHud(state, hit);
   }

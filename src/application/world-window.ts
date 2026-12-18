@@ -1,7 +1,9 @@
 import { AIR } from '../config/blocks';
+import { CONFIG } from '../config/config';
 import type { ChunkedWorld } from '../domain/chunked-world';
 import { applySaveToWorld, type SaveSnapshot } from '../domain/save';
 import type { World } from '../domain/world';
+import { STREAM_CHUNK_RADIUS, WINDOW_CHUNK_LOAD_BUDGET } from './game-tuning';
 
 export interface WindowOrigin {
   readonly x: number;
@@ -11,18 +13,23 @@ export interface WindowOrigin {
 /** Chunk-aligned render-window origin centred (roughly) on a position. */
 export function windowOriginFor(pos: { x: number; z: number }, size: number): WindowOrigin {
   return {
-    x: Math.floor((pos.x - size / 2) / 16) * 16,
-    z: Math.floor((pos.z - size / 2) / 16) * 16,
+    x: Math.floor((pos.x - size / 2) / CONFIG.world.chunk) * CONFIG.world.chunk,
+    z: Math.floor((pos.z - size / 2) / CONFIG.world.chunk) * CONFIG.world.chunk,
   };
 }
 
 /** Mirror the chunked logic world into the bounded render window. */
 export function fillWindow(world: World, chunked: ChunkedWorld, origin: WindowOrigin): void {
-  const cx0 = Math.floor(origin.x / 16);
-  const cz0 = Math.floor(origin.z / 16);
-  const chunks = Math.ceil(world.sx / 16);
-  chunked.ensureChunksAround(origin.x + world.sx / 2, origin.z + world.sz / 2, Math.ceil(chunks / 2) + 1, 400);
-  const region = chunked.exportRegion(cx0, cz0, cx0 + chunks - 1, cz0 + chunks - 1);
+  const chunkX0 = Math.floor(origin.x / CONFIG.world.chunk);
+  const chunkZ0 = Math.floor(origin.z / CONFIG.world.chunk);
+  const chunks = Math.ceil(world.sx / CONFIG.world.chunk);
+  chunked.ensureChunksAround(
+    origin.x + world.sx / 2,
+    origin.z + world.sz / 2,
+    Math.ceil(chunks / 2) + 1,
+    WINDOW_CHUNK_LOAD_BUDGET,
+  );
+  const region = chunked.exportRegion(chunkX0, chunkZ0, chunkX0 + chunks - 1, chunkZ0 + chunks - 1);
   // Region may be wider than the window when size is not a chunk multiple.
   if (region.sx === world.sx && region.sz === world.sz) {
     world.loadData(region.data);
@@ -61,7 +68,7 @@ export function applySnapshot(world: World, chunked: ChunkedWorld | null, snapsh
     // Legacy bounded save migrating into streaming: stamp its voxels at
     // the origin; diffs vs generated base preserve them exactly.
     if (!applySaveToWorld(world, snapshot)) return null;
-    chunked.ensureChunksAround(world.sx / 2, world.sz / 2, 4, 400);
+    chunked.ensureChunksAround(world.sx / 2, world.sz / 2, STREAM_CHUNK_RADIUS, WINDOW_CHUNK_LOAD_BUDGET);
     chunked.transact(() => {
       for (let y = 0; y < world.sy; y++)
         for (let z = 0; z < world.sz; z++)

@@ -15,56 +15,56 @@ import type { GameMode } from '../../domain/contracts';
 export interface GameModePolicy {
   readonly mode: GameMode;
   /** Fresh world gets the starter kit (pickaxe + apples). */
-  readonly starterKit: boolean;
-  readonly hostilesEnabled: boolean;
+  readonly hasStarterKit: boolean;
+  readonly areHostilesEnabled: boolean;
   readonly canFly: boolean;
   /** Creative palette give; crafting is survival-only. */
-  readonly creativePalette: boolean;
-  readonly craftingAllowed: boolean;
+  readonly hasCreativePalette: boolean;
+  readonly canCraft: boolean;
   /** Eating/placing/shooting consume inventory; tools take wear. */
   readonly consumesItems: boolean;
   /** Block/mob/crop drops are collected into the bag. */
   readonly collectsDrops: boolean;
-  readonly instantBreak: boolean;
+  readonly breaksInstantly: boolean;
   /** Fall/drowning/hunger/lava/mob/arrow damage all apply. */
   readonly takesDamage: boolean;
-  readonly hungerTicks: boolean;
+  readonly doesHungerTick: boolean;
   /** Death drops inventory/armor (unless keepInventory setting). */
   readonly dropsInventoryOnDeath: boolean;
   /** HUD hotbar shows infinite counts instead of owned counts. */
-  readonly infiniteHotbarCounts: boolean;
+  readonly hasInfiniteHotbarCounts: boolean;
 }
 
 const SURVIVAL: GameModePolicy = Object.freeze({
   mode: 'survival',
-  starterKit: true,
-  hostilesEnabled: true,
+  hasStarterKit: true,
+  areHostilesEnabled: true,
   canFly: false,
-  creativePalette: false,
-  craftingAllowed: true,
+  hasCreativePalette: false,
+  canCraft: true,
   consumesItems: true,
   collectsDrops: true,
-  instantBreak: false,
+  breaksInstantly: false,
   takesDamage: true,
-  hungerTicks: true,
+  doesHungerTick: true,
   dropsInventoryOnDeath: true,
-  infiniteHotbarCounts: false,
+  hasInfiniteHotbarCounts: false,
 });
 
 const CREATIVE: GameModePolicy = Object.freeze({
   mode: 'creative',
-  starterKit: false,
-  hostilesEnabled: false,
+  hasStarterKit: false,
+  areHostilesEnabled: false,
   canFly: true,
-  creativePalette: true,
-  craftingAllowed: false,
+  hasCreativePalette: true,
+  canCraft: false,
   consumesItems: false,
   collectsDrops: false,
-  instantBreak: true,
+  breaksInstantly: true,
   takesDamage: false,
-  hungerTicks: false,
+  doesHungerTick: false,
   dropsInventoryOnDeath: false,
-  infiniteHotbarCounts: true,
+  hasInfiniteHotbarCounts: true,
 });
 
 export function gameModePolicy(mode: GameMode): GameModePolicy {
