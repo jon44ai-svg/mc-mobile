@@ -2,7 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useSelector } from '@tanstack/react-store';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
-import type { GameCallbacks, GamePort, WorldMeta } from '../../application/ports';
+import type { GameCallbacks, GamePort, HudState, WorldMeta } from '../../application/ports';
 import { itemDef } from '../../config/items';
 import type { GameEvent } from '../../domain/contracts';
 import { downloadLogExport } from '../../infrastructure/logging/browser';
@@ -15,7 +15,10 @@ import { FullscreenButton } from './fullscreen-button';
 import { stackLabel } from './inventory-model';
 import { InventorySheet } from './InventorySheet';
 import { HelpPanel, SettingsPanel, useLoadWorlds } from './screens';
-import { pushToast, setBackend, setFatal, setHud, setPhase, upsertWorld } from './stores';
+import { adaptGamePort } from './game-port';
+import { capabilitiesForMode } from './mode-capabilities';
+import { canSave, overlayOf, panelVisible, quitArmedOf, type OpenOverlay, type Overlay } from './shell-fsm';
+import { dispatchShell, pushToast, setBackend, setFatal, setHud, upsertWorld } from './stores';
 import { ItemIcon, itemName } from './ui';
 
 /** True on coarse pointers (touch); touch UI hides on fine pointers (mouse). */
@@ -32,8 +35,6 @@ function useCoarsePointer(): boolean {
   }, []);
   return coarse;
 }
-
-type Overlay = 'none' | 'pause' | 'inventory' | 'settings' | 'help';
 
 function Vitals({ health, hunger }: { health: number; hunger: number }): ReactNode {
   const hearts = Array.from({ length: 10 }, (_, i) => (health >= (i + 1) * 2 ? '♥' : health >= i * 2 + 1 ? '½' : '♡'));
@@ -122,47 +123,86 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
 
   const worlds = useSelector(deps.session, (s) => s.worlds);
   const worldsLoaded = useSelector(deps.session, (s) => s.worldsLoaded);
-  const hud = useSelector(deps.hud, (s) => s);
-  const settings = useSelector(deps.settings, (s) => s);
+  const ui = useSelector(deps.session, (s) => s.ui);
+  // Narrow HUD selectors: re-render only for fields actually drawn.
+  const hudMode = useSelector(deps.hud, (s) => s.mode);
+  const selectedSlot = useSelector(deps.hud, (s) => s.selectedSlot);
+  const hotbar = useSelector(deps.hud, (s) => s.hotbar);
+  const inventory = useSelector(deps.hud, (s) => s.inventory);
+  const health = useSelector(deps.hud, (s) => s.health);
+  const hunger = useSelector(deps.hud, (s) => s.hunger);
+  const fps = useSelector(deps.hud, (s) => s.fps);
+  const hudBackend = useSelector(deps.hud, (s) => s.backend);
+  const coords = useSelector(deps.hud, (s) => s.coords);
+  const yaw = useSelector(deps.hud, (s) => s.yaw);
+  const targetName = useSelector(deps.hud, (s) => s.targetName);
+  const targetBreakable = useSelector(deps.hud, (s) => s.targetBreakable);
+  const crackProgress = useSelector(deps.hud, (s) => s.crackProgress);
+  const flying = useSelector(deps.hud, (s) => s.flying);
+  const hudDead = useSelector(deps.hud, (s) => s.dead);
+  const saveFailed = useSelector(deps.hud, (s) => s.saveFailed);
+  const objectives = useSelector(deps.hud, (s) => s.objectives);
+  const hudPanel = useSelector(deps.hud, (s) => s.panel);
+  const hudArmor = useSelector(deps.hud, (s) => s.armor);
+  const hudArmorPointsValue = useSelector(deps.hud, (s) => s.armorPoints);
+  const bowDraw = useSelector(deps.hud, (s) => s.bowDraw);
+  const hudKeepInventory = useSelector(deps.hud, (s) => s.keepInventory);
+  const buttonScale = useSelector(deps.settings, (s) => s.buttonScale);
+  const buttonOpacity = useSelector(deps.settings, (s) => s.buttonOpacity);
+  const leftHanded = useSelector(deps.settings, (s) => s.leftHanded);
+  const showFps = useSelector(deps.settings, (s) => s.showFps);
+  const settingsKeepInventory = useSelector(deps.settings, (s) => s.keepInventory);
   const coarse = useCoarsePointer();
-
+  const capabilities = capabilitiesForMode(hudMode);
   const meta: WorldMeta | null = worlds.find((w) => w.id === worldId) ?? null;
-
+  // Snapshot rebuilt for child sheets that take a whole HudState prop;
+  // optional fields stay absent (not undefined) per exactOptionalPropertyTypes.
+  const hud: HudState = {
+    mode: hudMode, selectedSlot, hotbar, inventory, health, hunger, fps,
+    backend: hudBackend, coords, yaw, timeOfDay: deps.hud.state.timeOfDay,
+    targetName, targetBreakable, crackProgress, flying, paused: ui.kind === 'paused',
+    dead: hudDead, saveFailed, objectives,
+    ...(hudPanel === undefined ? {} : { panel: hudPanel }),
+    ...(hudArmor === undefined ? {} : { armor: hudArmor }),
+    ...(hudArmorPointsValue === undefined ? {} : { armorPoints: hudArmorPointsValue }),
+    ...(bowDraw === undefined ? {} : { bowDraw }),
+    ...(hudKeepInventory === undefined ? {} : { keepInventory: hudKeepInventory }),
+  };
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const layerRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const joyBaseRef = useRef<HTMLDivElement | null>(null);
+  const joyKnobRef = useRef<HTMLDivElement | null>(null);
+  const btnPlaceRef = useRef<HTMLButtonElement | null>(null);
+  const btnBreakRef = useRef<HTMLButtonElement | null>(null);
+  const btnJumpRef = useRef<HTMLButtonElement | null>(null);
+  const btnDownRef = useRef<HTMLButtonElement | null>(null);
   const gameRef = useRef<GamePort | null>(null);
-  const [overlay, setOverlay] = useState<Overlay>('none');
-  const [loading, setLoading] = useState(true);
-  const [quitArmed, setQuitArmed] = useState(false);
+  const overlay: Overlay = overlayOf(ui);
+  const loading = ui.kind === 'loading';
+  const quitArmed = quitArmedOf(ui);
+  const dead = ui.kind === 'dead';
   const overlayRef = useRef<Overlay>('none');
   overlayRef.current = overlay;
-  const loadingRef = useRef(true);
-  loadingRef.current = loading;
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
   const deadRef = useRef(false);
-  deadRef.current = hud.dead;
-  // Batch 1 panel (chest/furnace/…) is game-owned via hud.panel.
+  deadRef.current = dead;
   const panel = resolvePanel(hud);
   const panelRef = useRef(false);
-  panelRef.current = panel !== null;
+  panelRef.current = panelVisible(ui) && panel !== null;
   const closePanel = (): void => {
-    if (gameRef.current?.closePanel) gameRef.current.closePanel();
+    const close = adaptGamePort(gameRef.current).closePanel;
+    if (close !== null) close();
     else pushToast(deps.toasts, 'Not available yet', 'info', 2200);
   };
-
-  const openOverlay = (next: Overlay): void => {
-    setOverlay(next);
-    if (next !== 'none') {
-      gameRef.current?.pause();
-      setPhase(deps.session, 'paused', worldId);
-    }
+  const openOverlay = (next: OpenOverlay): void => {
+    dispatchShell(deps.session, { type: 'OPEN_OVERLAY', overlay: next });
+    gameRef.current?.pause();
   };
   const closeOverlay = (resume = true): void => {
-    setOverlay('none');
-    if (resume) {
-      gameRef.current?.resume();
-      // Still loading: start() completion decides the final phase.
-      setPhase(deps.session, loadingRef.current ? 'loading' : 'playing', worldId);
-    }
+    dispatchShell(deps.session, { type: 'CLOSE_OVERLAY' });
+    if (resume && uiRef.current.kind !== 'loading') gameRef.current?.resume();
   };
 
   // Mount the imperative game once per world. The factory owns input wiring
@@ -173,8 +213,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
     const layer = layerRef.current;
     if (!canvas || !layer) return;
     let cancelled = false;
-    setLoading(true);
-    setPhase(deps.session, 'loading', meta.id);
+    dispatchShell(deps.session, { type: 'LOAD_START', worldId: meta.id });
 
     const callbacks: GameCallbacks = {
       onEvent(event: GameEvent): void {
@@ -230,8 +269,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         }
       },
       onHud(state): void {
+        if (cancelled) return;
         setHud(deps.hud, state);
-        if (state.dead) setPhase(deps.session, 'dead', meta.id);
+        const panelOpen = resolvePanel(state) !== null;
+        if (state.dead) dispatchShell(deps.session, { type: 'HUD_DEAD' });
+        else if (uiRef.current.kind === 'dead') dispatchShell(deps.session, { type: 'HUD_ALIVE', panelOpen });
+        else dispatchShell(deps.session, { type: panelOpen ? 'PANEL_OPEN' : 'PANEL_CLOSE' });
       },
       onSettingsRestored(restored): void {
         updateSettings(deps.settings, restored);
@@ -246,11 +289,9 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         );
       },
       onPauseRequest(): void {
-        if (overlayRef.current === 'none') {
-          setOverlay('pause');
-          gameRef.current?.pause();
-          setPhase(deps.session, 'paused', meta.id);
-        }
+        if (cancelled) return;
+        dispatchShell(deps.session, { type: 'PAUSE_REQUEST' });
+        gameRef.current?.pause();
       },
       onReady(backend): void {
         setBackend(deps.session, backend);
@@ -265,6 +306,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         const game = await deps.gameFactory({
           canvas,
           layer,
+          controls: {
+            joystickBase: joyBaseRef.current,
+            joystickKnob: joyKnobRef.current,
+            place: btnPlaceRef.current,
+            break: btnBreakRef.current,
+            jump: btnJumpRef.current,
+            down: btnDownRef.current,
+          },
           meta,
           settings: deps.settings.get(),
           callbacks,
@@ -278,20 +327,25 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         setHud(deps.hud, game.hud);
         await game.start();
         if (cancelled) return;
-        setLoading(false);
         // An overlay opened while the lazy game chunk was still loading
         // could not pause a game that did not exist yet; pause now so the
         // simulation does not run behind the overlay. A restored death
         // state likewise must not be overwritten as 'playing'.
         if (overlayRef.current !== 'none') game.pause();
-        setPhase(deps.session, game.hud.dead ? 'dead' : overlayRef.current !== 'none' ? 'paused' : 'playing', meta.id);
+        dispatchShell(deps.session, {
+          type: 'LOAD_READY',
+          dead: game.hud.dead,
+          panelOpen: resolvePanel(game.hud) !== null,
+        });
         const touched: WorldMeta = { ...meta, updatedAt: Date.now() };
         deps.worlds.upsert(touched);
         upsertWorld(deps.session, touched);
       } catch (error) {
         if (!cancelled) {
-          setLoading(false);
-          setFatal(deps.session, error instanceof Error ? error.message : String(error));
+          dispatchShell(deps.session, {
+            type: 'LOAD_FAILED',
+            message: error instanceof Error ? error.message : String(error),
+          });
         }
       }
     })();
@@ -300,21 +354,17 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       cancelled = true;
       gameRef.current?.dispose();
       gameRef.current = null;
-      setPhase(deps.session, 'title', null);
+      dispatchShell(deps.session, { type: 'LEAVE' });
     };
     // meta identity changes when updatedAt is touched; key on id only.
   }, [deps, meta?.id]);
 
-  useEffect(() => {
-    setQuitArmed(false);
-  }, [overlay]);
-
   // Move focus into modal overlays (keyboard/screen-reader users).
   useEffect(() => {
-    if (overlay === 'none' && !hud.dead && !panel) return;
-    const el = document.querySelector<HTMLElement>('.overlay .btn--primary, .overlay button, .overlay a');
+    if (overlay === 'none' && !dead && !panel) return;
+    const el = rootRef.current?.querySelector<HTMLElement>('.overlay .btn--primary, .overlay button, .overlay a');
     el?.focus();
-  }, [overlay, hud.dead, panel !== null]);
+  }, [overlay, dead, panel !== null]);
 
   // Live-apply settings to the running game.
   useEffect(() => {
@@ -328,10 +378,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       // Even while the game chunk is still loading (no gameRef yet): the
       // pause overlay is recorded now and applied when start() resolves.
       if (document.hidden && overlayRef.current === 'none') {
-        setOverlay('pause');
+        dispatchShell(deps.session, { type: 'PAUSE_REQUEST' });
         gameRef.current?.pause();
-        void gameRef.current?.saveNow();
-        setPhase(deps.session, 'paused', worldId);
+        // Never save during load: in-memory world may not be the restored
+        // save yet, and persisting it would overwrite the real one.
+        if (canSave(uiRef.current)) void gameRef.current?.saveNow().catch(() => false);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -394,51 +445,51 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       void navigate({ to: '/' });
       return;
     }
-    const saved = (await gameRef.current?.saveNow()) ?? true;
+    const saved = canSave(ui) ? await adaptGamePort(gameRef.current).saveNow().catch(() => false) : true;
     if (saved) {
       void navigate({ to: '/' });
     } else {
       // Stay put and turn the quit button into an explicit
       // quit-without-saving confirmation (see pause/death overlays).
-      setQuitArmed(true);
+      dispatchShell(deps.session, { type: 'QUIT_ARM' });
     }
   };
   const quitLabel = quitArmed ? 'Quit without saving' : 'Save & quit to title';
 
-  const selectedStack = hud.hotbar[hud.selectedSlot] ?? null;
-  const objective = hud.objectives.find((o) => !o.done);
-  const crosshairClass = hud.targetName
-    ? hud.targetBreakable
+  const selectedStack = hotbar[selectedSlot] ?? null;
+  const objective = objectives.find((o) => !o.done);
+  const crosshairClass = targetName
+    ? targetBreakable
       ? 'crosshair crosshair--breakable'
       : 'crosshair crosshair--blocked'
     : 'crosshair';
   const hudStyle = {
-    '--btn-scale': String(settings.buttonScale),
-    '--btn-opacity': String(settings.buttonOpacity),
+    '--btn-scale': String(buttonScale),
+    '--btn-opacity': String(buttonOpacity),
   } as CSSProperties;
 
   return (
-    <div className={`game-screen${settings.leftHanded ? ' game-screen--left-handed' : ''}`} style={hudStyle}>
+    <div ref={rootRef} className={`game-screen${leftHanded ? ' game-screen--left-handed' : ''}`} style={hudStyle}>
       <canvas id="c" ref={canvasRef} className="game-canvas" role="img" aria-label={`3D view of ${meta.name}`} />
       <div id="touchLayer" ref={layerRef} className="touch-layer" aria-hidden="true" />
       {/* Legacy joystick element: the input adapter positions/shows it. */}
-      <div id="joyBase" className="joy-base" aria-hidden="true">
-        <div id="joyKnob" className="joy-knob" />
+      <div id="joyBase" ref={joyBaseRef} className="joy-base" aria-hidden="true">
+        <div id="joyKnob" ref={joyKnobRef} className="joy-knob" />
       </div>
 
       <div className="hud">
         <div className="hud__top">
           <div className="hud__status panel--hud">
-            <Minimap yaw={hud.yaw} />
+            <Minimap yaw={yaw} />
             <div className="hud__coords">
               <span>
-                {formatCoords(hud.coords)} · {compassLabel(hud.yaw)}
+                {formatCoords(coords)} · {compassLabel(yaw)}
               </span>
               <span>{meta.name}</span>
-              {settings.showFps ? (
+              {showFps ? (
                 <span>
-                  {Math.round(hud.fps)} fps · {hud.backend}
-                  {hud.flying ? ' · flying' : ''}
+                  {Math.round(fps)} fps · {hudBackend}
+                  {flying ? ' · flying' : ''}
                 </span>
               ) : null}
             </div>
@@ -453,13 +504,14 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             >
               Bag
             </button>
-            {hud.armor ? (
+            {hudArmor ? (
               <button
                 type="button"
                 className="btn btn--hud"
                 aria-label={`Armor, ${hudArmorPoints(hud)} points`}
                 onClick={() => {
-                  if (gameRef.current?.openArmorPanel) gameRef.current.openArmorPanel();
+                  const open = adaptGamePort(gameRef.current).openArmorPanel;
+                  if (open !== null) open();
                   else pushToast(deps.toasts, 'Not available yet', 'info', 2200);
                 }}
               >
@@ -469,8 +521,8 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             <button
               type="button"
               className="btn btn--hud"
-              aria-label={hud.flying ? 'Stop flying' : 'Toggle fly'}
-              aria-pressed={hud.flying}
+              aria-label={flying ? 'Stop flying' : 'Toggle fly'}
+              aria-pressed={flying}
               onClick={() => gameRef.current?.toggleFly()}
             >
               Fly
@@ -486,7 +538,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
           </div>
         </div>
 
-        {hud.saveFailed ? (
+        {saveFailed ? (
           <p className="hud__save-error" role="alert">
             ⚠ Save failed — progress may not persist
           </p>
@@ -506,18 +558,18 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
               <span className="bow-draw__fill" style={{ width: `${Math.round((bowDraw01(hud) ?? 0) * 100)}%` }} />
             </span>
           ) : null}
-          {hud.crackProgress > 0 ? (
+          {crackProgress > 0 ? (
             <span className="crack-bar">
-              <span className="crack-bar__fill" style={{ width: `${Math.round(hud.crackProgress * 100)}%` }} />
+              <span className="crack-bar__fill" style={{ width: `${Math.round(crackProgress * 100)}%` }} />
             </span>
           ) : null}
         </div>
 
         <div className="hud__bottom">
-          {hud.targetName ? (
+          {targetName ? (
             <p className="hud__target" aria-live="off">
-              {hud.targetName}
-              {hud.targetBreakable ? '' : ' (unbreakable)'}
+              {targetName}
+              {targetBreakable ? '' : ' (unbreakable)'}
             </p>
           ) : null}
           {hudArmorPoints(hud) > 0 ? (
@@ -532,7 +584,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
               🛡 {hudArmorPoints(hud)}
             </p>
           ) : null}
-          {hud.mode === 'survival' ? <Vitals health={hud.health} hunger={hud.hunger} /> : null}
+          {capabilities.showVitals ? <Vitals health={health} hunger={hunger} /> : null}
 
           {coarse ? (
             <div className="touch-controls">
@@ -543,16 +595,16 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 <span className="joystick-zone__label">Move</span>
               </div>
               <div className="action-cluster">
-                <button type="button" id="btnPlace" className="ctl ctl--place" aria-label="Place block">
+                <button type="button" id="btnPlace" ref={btnPlaceRef} className="ctl ctl--place" aria-label="Place block">
                   PLACE
                 </button>
-                <button type="button" id="btnBreak" className="ctl ctl--break" aria-label="Break block">
+                <button type="button" id="btnBreak" ref={btnBreakRef} className="ctl ctl--break" aria-label="Break block">
                   BREAK
                 </button>
-                <button type="button" id="btnJump" className="ctl ctl--jump" aria-label="Jump">
+                <button type="button" id="btnJump" ref={btnJumpRef} className="ctl ctl--jump" aria-label="Jump">
                   JUMP
                 </button>
-                <button type="button" id="btnDown" className="ctl ctl--down" aria-label="Descend">
+                <button type="button" id="btnDown" ref={btnDownRef} className="ctl ctl--down" aria-label="Descend">
                   DOWN
                 </button>
               </div>
@@ -566,13 +618,13 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             </p>
           ) : null}
           <div className="hotbar" role="toolbar" aria-label="Hotbar">
-            {hud.hotbar.map((stack, index) => (
+            {hotbar.map((stack, index) => (
               <button
                 key={index}
                 type="button"
-                className={`hotbar__slot${index === hud.selectedSlot ? ' hotbar__slot--selected' : ''}${stack && stack.count === 0 ? ' hotbar__slot--empty-stock' : ''}`}
+                className={`hotbar__slot${index === selectedSlot ? ' hotbar__slot--selected' : ''}${stack && stack.count === 0 ? ' hotbar__slot--empty-stock' : ''}`}
                 aria-label={`Slot ${index + 1}: ${stackLabel(stack)}`}
-                aria-pressed={index === hud.selectedSlot}
+                aria-pressed={index === selectedSlot}
                 onClick={() => gameRef.current?.selectSlot(index)}
               >
                 <ItemIcon stack={stack} />
@@ -591,11 +643,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         </div>
       ) : null}
 
-      {hud.dead ? (
+      {dead ? (
         <div className="overlay overlay--death" role="alertdialog" aria-modal="true" aria-labelledby="death-title">
           <div className="panel">
             <h2 id="death-title">You died</h2>
-            <p>{deathRuleText(hud.keepInventory ?? settings.keepInventory)}</p>
+            <p>{deathRuleText(hudKeepInventory ?? settingsKeepInventory)}</p>
             <div className="button-column">
               <button type="button" className="btn btn--primary btn--large" onClick={() => gameRef.current?.respawn()}>
                 Respawn
@@ -622,17 +674,17 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 Resume
               </button>
               <FullscreenButton onUnavailable={(hint) => pushToast(deps.toasts, hint, 'info', 6000)} />
-              <button type="button" className="btn btn--large" onClick={() => setOverlay('settings')}>
+              <button type="button" className="btn btn--large" onClick={() => openOverlay('settings')}>
                 Settings
               </button>
-              <button type="button" className="btn btn--large" onClick={() => setOverlay('help')}>
+              <button type="button" className="btn btn--large" onClick={() => openOverlay('help')}>
                 Help
               </button>
               <button
                 type="button"
                 className="btn btn--large"
                 onClick={() => {
-                  void gameRef.current?.saveNow();
+                  if (canSave(ui)) void adaptGamePort(gameRef.current).saveNow().catch(() => false);
                 }}
               >
                 Save now
@@ -651,7 +703,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 {quitLabel}
               </button>
             </div>
-            {hud.saveFailed || quitArmed ? (
+            {saveFailed || quitArmed ? (
               <p className="notice" role="alert">
                 Saving failed. Quitting now may lose progress since the last successful save.
               </p>
@@ -670,7 +722,7 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
           <div className="panel panel--sheet">
             <div className="sheet__header">
               <h2>{overlay === 'settings' ? 'Settings' : 'Help'}</h2>
-              <button type="button" className="btn" onClick={() => setOverlay('pause')}>
+              <button type="button" className="btn" onClick={() => openOverlay('pause')}>
                 Back
               </button>
               <button type="button" className="btn btn--primary" onClick={() => closeOverlay()}>
@@ -685,16 +737,16 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       {overlay === 'inventory' ? (
         <InventorySheet
           hud={hud}
-          game={() => gameRef.current}
+          game={() => adaptGamePort(gameRef.current)}
           onClose={() => closeOverlay()}
           toast={(message, kind) => pushToast(deps.toasts, message, kind, 2200)}
         />
       ) : null}
 
-      {panel && overlay === 'none' && !hud.dead ? (
+      {panel && panelVisible(ui) ? (
         <Batch1PanelOverlay
           hud={hud}
-          game={() => gameRef.current}
+          game={() => adaptGamePort(gameRef.current)}
           onClose={closePanel}
           toast={(message, kind) => pushToast(deps.toasts, message, kind, 2200)}
         />

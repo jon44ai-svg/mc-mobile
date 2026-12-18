@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 
-import type { GamePort, HudState } from '../../application/ports';
+import type { HudState } from '../../application/ports';
 import { RECIPES, itemDef, type ItemDef } from '../../config/items';
 import { halfStackCount, type ItemStack } from '../../domain/inventory';
 import { ArmorPanel } from './Batch1Panels';
 import { countInInventory, visibleRecipeStatuses } from './crafting';
+import type { ShellGamePort } from './game-port';
+import { capabilitiesForMode } from './mode-capabilities';
 import { PALETTE_TABS, itemDetail, paletteItems, stackLabel, stackName, type PaletteTab } from './inventory-model';
 import { ItemIcon } from './ui';
 
@@ -38,7 +40,7 @@ type DragSource =
 
 export interface InventorySheetProps {
   readonly hud: HudState;
-  readonly game: () => GamePort | null;
+  readonly game: () => ShellGamePort;
   readonly onClose: () => void;
   readonly toast: (message: string, kind: 'info' | 'success' | 'error') => void;
 }
@@ -68,7 +70,8 @@ const gridKeyDown =
   };
 
 export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProps): ReactNode {
-  const creative = hud.mode === 'creative';
+  const capabilities = capabilitiesForMode(hud.mode);
+  const creative = capabilities.creativePalette;
   const [tab, setTab] = useState<'bag' | 'second'>('bag');
   const [picked, setPicked] = useState<Picked | null>(null);
   const [inspected, setInspected] = useState<ItemStack | null>(null);
@@ -105,7 +108,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
 
   const assignToHotbar = (slot: number, itemId: string): void => {
     const existing = hud.hotbar.findIndex((s) => s?.itemId === itemId);
-    game()?.assignHotbar(slot, itemId);
+    game().assignHotbar(slot, itemId);
     const name = itemDef(itemId)?.name ?? itemId;
     toast(
       existing >= 0 && existing !== slot
@@ -122,7 +125,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
         setPicked(null);
         return;
       }
-      if (game()?.moveInventory(p.index, to, p.count)) {
+      if (game().moveInventory(p.index, to, p.count)) {
         setPicked(null);
         return;
       }
@@ -137,7 +140,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
       return;
     }
     if (p.kind === 'palette') {
-      if (game()?.giveCreative(p.itemId, to)) {
+      if (game().giveCreative(p.itemId, to)) {
         toast(`+${itemDef(p.itemId)?.stack ?? 1} ${itemDef(p.itemId)?.name ?? p.itemId}`, 'success');
         setPicked(null); // one-shot pick, same as bag stacks
       } else {
@@ -162,7 +165,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
       setPicked(null);
       return;
     }
-    game()?.swapHotbar(p.index, to);
+    game().swapHotbar(p.index, to);
     setPicked(null);
   };
 
@@ -191,7 +194,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
       return;
     }
     if (hud.hotbar[index]) setPicked({ kind: 'hotbar', index });
-    else game()?.selectSlot(index);
+    else game().selectSlot(index);
   };
 
   const tapPalette = (def: ItemDef): void => {
@@ -216,7 +219,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
       if (!digit) return;
       const slot = Number(digit[1]) - 1;
       if (picked) placeOnHotbar(picked, slot);
-      else game()?.selectSlot(slot);
+      else game().selectSlot(slot);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -336,7 +339,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
                 type="button"
                 className="btn btn--small"
                 onClick={() => {
-                  if (game()?.giveCreative(picked.itemId)) {
+                  if (game().giveCreative(picked.itemId, null)) {
                     toast(`+${name} stack in bag`, 'success');
                     setPicked(null);
                   } else toast('Bag is full', 'error');
@@ -350,7 +353,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
                 type="button"
                 className="btn btn--small"
                 onClick={() => {
-                  game()?.clearHotbar(picked.index);
+                  game().clearHotbar(picked.index);
                   setPicked(null);
                 }}
               >
@@ -410,7 +413,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
           type="button"
           className="btn btn--small"
           onClick={() => {
-            game()?.tidyInventory();
+            game().tidyInventory();
             toast('Bag tidied: stacks merged', 'success');
           }}
         >
@@ -520,7 +523,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
                   onClick={() => tapPalette(def)}
                   onContextMenu={(event) => {
                     event.preventDefault();
-                    if (game()?.giveCreative(def.id)) toast(`+${def.name} stack in bag`, 'success');
+                    if (game().giveCreative(def.id, null)) toast(`+${def.name} stack in bag`, 'success');
                     else toast('Bag is full', 'error');
                   }}
                   {...dragHandlers({ kind: 'palette', itemId: def.id }, { itemId: def.id, count: def.stack })}
@@ -541,7 +544,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
   };
 
   const craftingTab = (): ReactNode => {
-    const statuses = visibleRecipeStatuses(RECIPES, hud.inventory, hud.mode, craftQuery, craftableOnly);
+    const statuses = visibleRecipeStatuses(RECIPES, hud.inventory, capabilities, craftQuery, craftableOnly);
     return (
       <>
         <div className="inv-search-row">
@@ -599,7 +602,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
                     disabled={!status.canCraft}
                     aria-label={`Craft ${status.outputName}`}
                     onClick={() => {
-                      if (!game()?.craft(status.recipe.id)) toast(status.blockedText ?? 'Cannot craft yet', 'error');
+                      if (!game().craft(status.recipe.id)) toast(status.blockedText ?? 'Cannot craft yet', 'error');
                     }}
                   >
                     Craft
@@ -610,7 +613,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
                       className="btn btn--small"
                       aria-label={`Craft maximum ${status.outputName}, ${status.maxCrafts} times`}
                       onClick={() => {
-                        const done = game()?.craftMany(status.recipe.id, status.maxCrafts) ?? 0;
+                        const done = game().craftMany(status.recipe.id, status.maxCrafts);
                         if (done === 0) toast(status.blockedText ?? 'Cannot craft yet', 'error');
                       }}
                     >
@@ -636,7 +639,7 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
               type="button"
               className="btn"
               onClick={() => {
-                if (game()?.eatSelected()) toast(`Ate ${selectedDef.name}`, 'success');
+                if (game().eatSelected()) toast(`Ate ${selectedDef.name}`, 'success');
                 else toast(`No ${selectedDef.name} left`, 'error');
               }}
             >

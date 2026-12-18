@@ -3,7 +3,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   ARMOR_SLOTS,
   type ArmorSlot,
-  type GamePort,
   type HudState,
   type OpenPanelState,
 } from '../../application/ports';
@@ -21,6 +20,7 @@ import {
   resolvePanel,
   signCharsLeft,
 } from './batch1-model';
+import { callOptional, type ShellGamePort } from './game-port';
 import { itemDetail, stackLabel } from './inventory-model';
 import { ItemIcon } from './ui';
 
@@ -35,25 +35,9 @@ import { ItemIcon } from './ui';
 
 export interface Batch1PanelProps {
   readonly hud: HudState;
-  readonly game: () => GamePort | null;
+  readonly game: () => ShellGamePort;
   readonly onClose: () => void;
   readonly toast: (message: string, kind: 'info' | 'success' | 'error') => void;
-}
-
-type Toast = Batch1PanelProps['toast'];
-
-/** Call an optional port method; toast instead of crashing pre-wiring. */
-function callPort(toast: Toast, refused: string, fn: () => boolean | undefined): boolean {
-  const result = fn();
-  if (result === undefined) {
-    toast('Not available yet', 'info');
-    return false;
-  }
-  if (!result) {
-    toast(refused, 'error');
-    return false;
-  }
-  return true;
 }
 
 function SlotButton({
@@ -126,7 +110,7 @@ function ChestPanel({ hud, game, toast, panel }: Batch1PanelProps & { panel: Ope
             stack={stack}
             label={`Chest slot ${index + 1}: ${stackLabel(stack)}${stack ? '. Tap to move to bag' : ''}`}
             onTap={() => {
-              if (stack) callPort(toast, 'Bag is full', () => game()?.quickTransferChest?.('chest', index));
+              if (stack) callOptional(toast, 'Bag is full', game().quickTransferChest, 'chest', index);
             }}
           />
         ))}
@@ -135,7 +119,7 @@ function ChestPanel({ hud, game, toast, panel }: Batch1PanelProps & { panel: Ope
         hud={hud}
         label="Your bag — tap to store"
         onTap={(index, stack) => {
-          if (stack) callPort(toast, 'Chest is full', () => game()?.quickTransferChest?.('inventory', index));
+          if (stack) callOptional(toast, 'Chest is full', game().quickTransferChest, 'inventory', index);
         }}
       />
     </>
@@ -148,7 +132,7 @@ function FurnacePanel({ hud, game, toast, panel }: Batch1PanelProps & { panel: O
   const progress = percent01(furnaceProgress01(furnace));
   const burn = percent01(furnaceBurn01(furnace));
   const take = (slot: 'input' | 'fuel' | 'output', stack: ItemStack | null): void => {
-    if (stack) callPort(toast, 'Bag is full', () => game()?.furnaceQuickMove?.(slot));
+    if (stack) callOptional(toast, 'Bag is full', game().furnaceQuickMove, slot, null);
   };
   return (
     <>
@@ -207,8 +191,12 @@ function FurnacePanel({ hud, game, toast, panel }: Batch1PanelProps & { panel: O
         label="Your bag — tap to smelt or add fuel"
         onTap={(index, stack) => {
           if (stack) {
-            callPort(toast, 'That cannot be smelted or burned, or the slot is full', () =>
-              game()?.furnaceQuickMove?.('inventory', index),
+            callOptional(
+              toast,
+              'That cannot be smelted or burned, or the slot is full',
+              game().furnaceQuickMove,
+              'inventory',
+              index,
             );
           }
         }}
@@ -229,9 +217,9 @@ function CraftingGridPanel({ hud, game, toast, panel }: Batch1PanelProps & { pan
 
   const tapCell = (cell: number, stack: ItemStack | null): void => {
     if (selected !== null) {
-      callPort(toast, 'Cannot place that there', () => game()?.placeCraftingGrid?.(cell, selected));
+      callOptional(toast, 'Cannot place that there', game().placeCraftingGrid, cell, selected);
     } else if (stack) {
-      callPort(toast, 'Bag is full', () => game()?.clearCraftingGridSlot?.(cell));
+      callOptional(toast, 'Bag is full', game().clearCraftingGridSlot, cell);
     }
   };
 
@@ -265,7 +253,7 @@ function CraftingGridPanel({ hud, game, toast, panel }: Batch1PanelProps & { pan
             className="btn btn--primary b1-craft-btn"
             disabled={!result}
             aria-label={result ? `Craft ${stackLabel(result)}` : 'Craft (no matching recipe)'}
-            onClick={() => callPort(toast, 'Cannot craft — bag may be full', () => game()?.craftFromGrid?.())}
+            onClick={() => callOptional(toast, 'Cannot craft — bag may be full', game().craftFromGrid)}
           >
             Craft
           </button>
@@ -304,7 +292,7 @@ function SignEditor({ game, toast, panel, onClose }: Batch1PanelProps & { panel:
           type="button"
           className="btn btn--primary btn--large"
           onClick={() => {
-            if (callPort(toast, 'Could not save the sign', () => game()?.saveSignText?.(text))) onClose();
+            if (callOptional(toast, 'Could not save the sign', game().saveSignText, text)) onClose();
           }}
         >
           Save sign
@@ -324,13 +312,13 @@ export function ArmorPanel({
   toast,
 }: {
   hud: HudState;
-  game: () => GamePort | null;
-  toast: Toast;
+  game: () => ShellGamePort;
+  toast: Batch1PanelProps['toast'];
 }): ReactNode {
   const points = hudArmorPoints(hud);
   const equippable = equippableArmor(hud.inventory);
   const unequip = (slot: ArmorSlot, stack: ItemStack | null): void => {
-    if (stack) callPort(toast, 'Bag is full', () => game()?.unequipArmor?.(slot));
+    if (stack) callOptional(toast, 'Bag is full', game().unequipArmor, slot);
   };
   return (
     <div className="b1-armor">
@@ -369,7 +357,7 @@ export function ArmorPanel({
                   type="button"
                   className="btn btn--primary b1-equip-btn"
                   aria-label={`Equip ${stackLabel(stack)} as ${ARMOR_SLOT_LABELS[slot]}`}
-                  onClick={() => callPort(toast, 'Cannot equip that', () => game()?.equipArmor?.(index))}
+                  onClick={() => callOptional(toast, 'Cannot equip that', game().equipArmor, index)}
                 >
                   Equip
                 </button>

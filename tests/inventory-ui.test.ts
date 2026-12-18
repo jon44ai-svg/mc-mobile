@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { RECIPES } from '../src/config/items';
 import { maxCrafts, recipeStatus, visibleRecipeStatuses } from '../src/presentation/react/crafting';
+import { capabilitiesForMode } from '../src/presentation/react/mode-capabilities';
 import {
   ALL_ITEMS,
   durabilityFraction,
@@ -59,7 +60,7 @@ describe('crafting status: missing, full, max', () => {
 
   it('reports exactly what is missing', () => {
     if (!pickaxe) throw new Error('recipe missing');
-    const status = recipeStatus(pickaxe, [{ itemId: 'block:planks', count: 5 }], 'survival');
+    const status = recipeStatus(pickaxe, [{ itemId: 'block:planks', count: 5 }], capabilitiesForMode('survival'));
     expect(status.canCraft).toBe(false);
     expect(status.blockedReason).toBe('missing');
     expect(status.blockedText).toBe('Need 2 more Stick');
@@ -69,7 +70,7 @@ describe('crafting status: missing, full, max', () => {
 
   it('distinguishes inventory-full from missing ingredients', () => {
     if (!planks) throw new Error('recipe missing');
-    const status = recipeStatus(planks, [{ itemId: 'block:log', count: 2 }], 'survival');
+    const status = recipeStatus(planks, [{ itemId: 'block:log', count: 2 }], capabilitiesForMode('survival'));
     expect(status.blockedReason).toBe('full');
     expect(status.blockedText).toContain('Inventory full');
   });
@@ -77,18 +78,18 @@ describe('crafting status: missing, full, max', () => {
   it('maxCrafts counts repeatable crafts', () => {
     if (!planks) throw new Error('recipe missing');
     const inventory = [{ itemId: 'block:log', count: 3 }, null, null];
-    expect(maxCrafts(planks, inventory, 'survival')).toBe(3);
-    expect(recipeStatus(planks, inventory, 'survival').blockedText).toBeNull();
+    expect(maxCrafts(planks, inventory, capabilitiesForMode('survival'))).toBe(3);
+    expect(recipeStatus(planks, inventory, capabilitiesForMode('survival')).blockedText).toBeNull();
   });
 
   it('visible recipes: craftable first, search and craftable-only filter', () => {
     const inventory = [{ itemId: 'block:log', count: 2 }, null, null, null];
-    const all = visibleRecipeStatuses(RECIPES, inventory, 'survival', '', false);
+    const all = visibleRecipeStatuses(RECIPES, inventory, capabilitiesForMode('survival'), '', false);
     expect(all[0]?.recipe.id).toBe('planks');
     expect(all[0]?.canCraft).toBe(true);
-    const only = visibleRecipeStatuses(RECIPES, inventory, 'survival', '', true);
+    const only = visibleRecipeStatuses(RECIPES, inventory, capabilitiesForMode('survival'), '', true);
     expect(only.every((s) => s.canCraft)).toBe(true);
-    const searched = visibleRecipeStatuses(RECIPES, inventory, 'survival', 'torch', false);
+    const searched = visibleRecipeStatuses(RECIPES, inventory, capabilitiesForMode('survival'), 'torch', false);
     expect(searched.map((s) => s.recipe.id)).toEqual(['torch']);
   });
 });
