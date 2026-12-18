@@ -665,36 +665,42 @@ async function captureScreenshots(
     await ctx.close();
   }
 
-  // Creative crafting session: chop logs, inventory + crafting shots.
-  // (Survival crafting from a fresh world is currently soft-locked —
-  // logs only drop with an axe, which itself needs planks — so crafting
-  // footage uses creative, the default mode, and is labelled as such.
-  // Survival is featured in the night shot below and the mobs video.)
+  // Survival crafting session: chop logs, inventory + crafting shots.
+  // Since the inventory overhaul, creative gets the All-items palette
+  // and crafting lives in survival; logs drop by hand (harvest rule),
+  // so a fresh survival world can craft planks/sticks for real.
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await ctx.newPage();
     await seedStorage(page, seed, 'balanced');
-    await enterWorld(page, baseUrl, 'creative');
+    await enterWorld(page, baseUrl, 'survival');
     await setTime(page, 0.42);
     await chopLogs(page, 2);
     await openInventory(page);
     await page.getByRole('heading', { name: 'Inventory', exact: true }).waitFor({ timeout: 30_000 });
     await sleep(600);
     // Craft first so the inventory grid actually holds items.
-    for (const name of ['Craft Planks', 'Craft Stick', 'Craft Torch']) {
-      await page.getByRole('button', { name }).click();
+    // (Torch needs coal, which a fresh world has not mined yet.)
+    await page.getByRole('tab', { name: 'Crafting' }).click();
+    await sleep(600);
+    for (const name of ['Craft Planks', 'Craft Planks', 'Craft Stick']) {
+      await page.getByRole('button', { name, exact: true }).click();
       await sleep(600);
     }
+    await page.getByRole('tab', { name: 'Bag' }).click();
+    await sleep(600);
     await takeShot(
       page,
       shotsDir,
       {
         file: '10-inventory.png',
-        description: 'Inventory after chopping logs and crafting (creative)',
+        description: 'Inventory after chopping logs and crafting planks/sticks (survival)',
         viewport: '1280x720 desktop',
       },
       records,
     );
+    await page.getByRole('tab', { name: 'Crafting' }).click();
+    await sleep(600);
     await page.evaluate(() => {
       const sheet = document.querySelector('.panel--sheet');
       if (sheet) sheet.scrollTop = sheet.scrollHeight;
@@ -703,7 +709,7 @@ async function captureScreenshots(
     await takeShot(
       page,
       shotsDir,
-      { file: '11-crafting.png', description: 'Crafting recipe list (creative)', viewport: '1280x720 desktop' },
+      { file: '11-crafting.png', description: 'Crafting recipe list (survival)', viewport: '1280x720 desktop' },
       records,
     );
     await page.getByRole('button', { name: 'Done' }).click();
@@ -764,7 +770,7 @@ async function captureScreenshots(
  * Chop tree-trunk logs through real input: stand in front of the
  * nearest trunk, aim at a log, click break (instant in creative).
  * Used by the inventory/crafting shots and the crafting video.
- * (In survival, logs only drop with an axe — see captureScreenshots.)
+ * (Survival logs drop by hand — see the harvest rule.)
  */
 async function chopLogs(page: Page, want: number): Promise<void> {
   const tree = await page.evaluate(() => {
@@ -1098,8 +1104,8 @@ function clipSpecs(): ClipSpec[] {
     },
     {
       name: '02-crafting',
-      description: 'Creative: chop logs, open inventory, craft planks/sticks/torch, place a plank',
-      mode: 'creative',
+      description: 'Survival: chop logs, open inventory, craft planks/sticks, place a plank',
+      mode: 'survival',
       speedup: 'auto',
       setup: async (page) => {
         await setTime(page, 0.42);
@@ -1109,19 +1115,28 @@ function clipSpecs(): ClipSpec[] {
         await openInventory(page);
         await page.getByRole('heading', { name: 'Inventory', exact: true }).waitFor({ timeout: 30_000 });
         await sleep(1500);
-        await page.getByRole('button', { name: 'Craft Planks' }).click();
+        await page.getByRole('tab', { name: 'Crafting' }).click();
         await sleep(1500);
-        await page.getByRole('button', { name: 'Craft Stick' }).click();
+        await page.getByRole('button', { name: 'Craft Planks', exact: true }).click();
         await sleep(1500);
-        await page.getByRole('button', { name: 'Craft Torch' }).click();
+        await page.getByRole('button', { name: 'Craft Planks', exact: true }).click();
         await sleep(1500);
+        await page.getByRole('button', { name: 'Craft Stick', exact: true }).click();
+        await sleep(1500);
+        // Assign planks to hotbar slot 3 so they can be placed below.
+        await page.getByRole('tab', { name: 'Bag' }).click();
+        await sleep(1000);
+        await page.getByRole('button', { name: /^Bag slot \d+: Planks/ }).click();
+        await sleep(1000);
+        await page.getByRole('button', { name: /^Hotbar slot 3:/ }).click();
+        await sleep(1000);
         const inventory = (await hud(page)).inventory;
         const sticks = inventory.reduce((sum, s) => sum + (s?.itemId === 'stick' ? s.count : 0), 0);
         if (sticks === 0) throw new Error('crafting clip produced no sticks');
         await page.getByRole('button', { name: 'Done' }).click();
         await waitFrames(page, 8);
         await lockPointer(page);
-        await page.keyboard.press('Digit4'); // planks slot
+        await page.keyboard.press('Digit3'); // planks slot (assigned above)
         await page.evaluate(() => {
           const game = window.__voxel;
           if (game?.player) game.player.pitch = -0.8;
