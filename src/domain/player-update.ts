@@ -1,65 +1,60 @@
+import { SWIM } from '../config/swim';
 import { CLIMB_SPEED, climbVelocity } from './climb';
 import type { Vec2, Vec3 } from './contracts';
 import type { MoveOptions, PlayerConfig } from './player';
+import { noteLiquidTransition, tickUnderwaterFactor, type SwimState } from './swim';
+import { horizontalStep, swimVerticalStep, type MoveAxisFn, type StepContext } from './swim-step';
+import { tickAir } from './swim-air';
 
 export interface PlayerState {
   readonly pos: Vec3;
   readonly vel: Vec3;
   readonly yawRadians: number;
+  readonly pitchRadians: number;
+  readonly swim: SwimState;
   onGround: boolean;
   lastLandingImpact: number;
   distanceTravelled: number;
 }
 
-export type MoveAxisFn = (axis: 'x' | 'y' | 'z', deltaBlocks: number) => boolean;
+export type { MoveAxisFn } from './swim-step';
 
 const MAX_FRAME_SECONDS = 0.05;
 const SUBSTEP_SECONDS = 0.0167;
 const DEFAULT_FLY_SPEED = 10;
-const DEFAULT_SWIM_SPEED = 3.2;
 const DEFAULT_SPRINT_MULTIPLIER = 1.65;
 const DEFAULT_TERMINAL_VELOCITY = -32;
 
-function horizontalSpeedBlocksPerSecond(config: PlayerConfig, options: MoveOptions): number {
+function horizontalSpeedBlocksPerSecond(config: PlayerConfig, options: MoveOptions, forward: number): number {
   if (options.fly) return config.flySpeed ?? DEFAULT_FLY_SPEED;
-  if (options.inLiquid) return config.swimSpeed ?? DEFAULT_SWIM_SPEED;
+  if (options.inLiquid) {
+    const swimSpeed = config.swimSpeed ?? SWIM.speedBlocksPerSecond;
+    return options.sprint && forward > 0.1 ? swimSpeed * SWIM.sprintMultiplier : swimSpeed;
+  }
   if (options.climbing) return config.speed * 0.7;
   return config.speed * (options.sprint ? (config.sprintMultiplier ?? DEFAULT_SPRINT_MULTIPLIER) : 1);
 }
 
-function verticalStep(
-  state: PlayerState,
-  config: PlayerConfig,
-  moveAxis: MoveAxisFn,
-  options: MoveOptions,
-  jumpHeld: boolean,
-  forward: number,
-  speed: number,
-  substepSeconds: number,
-): void {
+function verticalStep(ctx: StepContext, substepSeconds: number): void {
+  const { state, config, options } = ctx;
   if (options.fly) {
-    state.vel.y = (jumpHeld ? speed * 0.85 : 0) - (options.downHeld ? speed * 0.85 : 0);
+    state.vel.y = (ctx.jumpHeld ? ctx.speed * 0.85 : 0) - (options.downHeld ? ctx.speed * 0.85 : 0);
     state.onGround = false;
-    moveAxis('y', state.vel.y * substepSeconds);
+    ctx.moveAxis('y', state.vel.y * substepSeconds);
     state.onGround = false;
     state.lastLandingImpact = 0;
   } else if (options.climbing) {
     state.vel.y = climbVelocity(
-      { jump: jumpHeld, down: options.downHeld ?? false, forward: forward },
+      { jump: ctx.jumpHeld, down: options.downHeld ?? false, forward: ctx.forward },
       config.climbSpeed ?? CLIMB_SPEED,
     );
     state.onGround = false;
-    moveAxis('y', state.vel.y * substepSeconds);
+    ctx.moveAxis('y', state.vel.y * substepSeconds);
     state.lastLandingImpact = 0;
   } else if (options.inLiquid) {
-    const targetVelocity = jumpHeld ? 3.4 : options.downHeld ? -3.2 : -0.6;
-    state.vel.y += (targetVelocity - state.vel.y) * Math.min(1, substepSeconds * 7);
-    state.onGround = false;
-    moveAxis('y', state.vel.y * substepSeconds);
-    state.onGround = false;
-    state.lastLandingImpact = 0;
+    swimVerticalStep(ctx, substepSeconds);
   } else {
-    if (jumpHeld && state.onGround) {
+    if (ctx.jumpHeld && state.onGround) {
       state.vel.y = config.jump;
       state.onGround = false;
     }
@@ -68,7 +63,7 @@ function verticalStep(
       config.terminalVelocity ?? DEFAULT_TERMINAL_VELOCITY,
     );
     state.onGround = false;
-    moveAxis('y', state.vel.y * substepSeconds);
+    ctx.moveAxis('y', state.vel.y * substepSeconds);
   }
 }
 
@@ -88,6 +83,12 @@ export function updatePlayer(
   const dt = Math.max(0, Math.min(dtSeconds, MAX_FRAME_SECONDS));
   if (dt === 0) return;
   state.lastLandingImpact = 0;
+  const swimming = (options.inLiquid ?? false) && !options.fly;
+  noteLiquidTransition(state.swim, swimming, state.vel.y);
+  state.swim.headInLiquid = options.headInLiquid ?? false;
+  tickAir(state.swim, dt, state.swim.headInLiquid, options.takesDamage ?? true);
+  tickUnderwaterFactor(state.swim, dt, state.swim.headInLiquid);
+  state.swim.exitJumpCooldownSeconds = Math.max(0, state.swim.exitJumpCooldownSeconds - dt);
   const steps = Math.max(1, Math.ceil(dt / SUBSTEP_SECONDS));
   const substepSeconds = dt / steps;
   let forward = move.z;
@@ -97,17 +98,25 @@ export function updatePlayer(
     forward /= length;
     right /= length;
   }
-  const speed = horizontalSpeedBlocksPerSecond(config, options);
+  const speed = horizontalSpeedBlocksPerSecond(config, options, forward);
   const sinYaw = Math.sin(state.yawRadians);
   const cosYaw = Math.cos(state.yawRadians);
-  const velocityX = (forward * -sinYaw + right * cosYaw) * speed;
-  const velocityZ = (forward * -cosYaw + right * -sinYaw) * speed;
+  const ctx: StepContext = {
+    state,
+    config,
+    moveAxis,
+    options,
+    jumpHeld,
+    forward,
+    speed,
+    wishVelocityX: (forward * -sinYaw + right * cosYaw) * speed,
+    wishVelocityZ: (forward * -cosYaw + right * -sinYaw) * speed,
+  };
   const beforeX = state.pos.x;
   const beforeZ = state.pos.z;
   for (let i = 0; i < steps; i++) {
-    verticalStep(state, config, moveAxis, options, jumpHeld, forward, speed, substepSeconds);
-    moveAxis('x', velocityX * substepSeconds);
-    moveAxis('z', velocityZ * substepSeconds);
+    verticalStep(ctx, substepSeconds);
+    horizontalStep(ctx, substepSeconds);
   }
   state.distanceTravelled += Math.hypot(state.pos.x - beforeX, state.pos.z - beforeZ);
 }

@@ -2,6 +2,7 @@ import { WORLD_HEIGHT } from '../config/config';
 import { bodyCollides, bodyOverlapsBlock, moveBodyAxis, type Axis, type BodyDimensions } from './aabb';
 import type { ISolidityProbe, Vec2, Vec3 } from './contracts';
 import { updatePlayer } from './player-update';
+import { createSwimState, type SwimState } from './swim';
 
 export { CLIMB_SPEED, climbVelocity, type ClimbIntent } from './climb';
 
@@ -26,6 +27,10 @@ export interface MoveOptions {
   readonly downHeld?: boolean;
   readonly inLiquid?: boolean;
   readonly headInLiquid?: boolean;
+  /** Y of the liquid surface above the feet; enables true buoyancy. */
+  readonly liquidSurfaceY?: number | null;
+  /** False in creative: air never drains, no drowning. Default true. */
+  readonly takesDamage?: boolean;
   readonly climbing?: boolean;
 }
 
@@ -50,6 +55,8 @@ export class Player {
   onGround = false;
   lastLandingImpact = 0;
   distanceTravelled = 0;
+  /** Swimming/air state; updated every update() (domain/swim.ts). */
+  readonly swim: SwimState = createSwimState();
 
   readonly #config: PlayerConfig;
   readonly #isSolid: ISolidityProbe;
