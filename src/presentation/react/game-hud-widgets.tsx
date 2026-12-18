@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 
 import { compassLabel } from './crafting';
 
-export { Vitals, type VitalsProps } from './health-hud';
+export { DeathCauseLine, Vitals, type VitalsProps } from './health-hud';
+export { HealthOverlays, MobHealthBars } from './health-overlays';
 
 /** True on coarse pointers (touch); touch UI hides on fine pointers (mouse). */
 export function useCoarsePointer(): boolean {
