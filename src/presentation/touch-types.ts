@@ -99,4 +99,3 @@ export function joystickVector(dx: number, dy: number, radius: number, deadzone:
   // `+ 0` normalises -0 so consumers/tests never see negative zero.
   return { x: ux * magnitude + 0, z: uz * magnitude + 0, magnitude };
 }
-

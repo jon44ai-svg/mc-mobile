@@ -55,4 +55,3 @@ export interface DesktopControlsOptions {
   /** Clock in ms for silent lock-failure detection. Default: performance.now. */
   readonly now?: () => number;
 }
-

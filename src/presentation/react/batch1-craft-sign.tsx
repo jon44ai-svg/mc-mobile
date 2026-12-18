@@ -1,18 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import type { ItemStack } from '../../domain/inventory';
-import {
-  MAX_SIGN_CHARS,
-  craftingGridFilled,
-  signCharsLeft,
-  type ResolvedPanel,
-} from './batch1-model';
+import { MAX_SIGN_CHARS, craftingGridFilled, signCharsLeft, type ResolvedPanel } from './batch1-model';
 import { BagGrid, SlotButton, type Batch1PanelProps } from './batch1-shared';
 import { callOptional } from './game-port';
 import { stackLabel } from './inventory-model';
 import { ItemIcon } from './ui';
 
-export function CraftingGridPanel({ hud, game, toast, panel }: Batch1PanelProps & { panel: Extract<ResolvedPanel, { kind: 'crafting-table' }> }): ReactNode {
+export function CraftingGridPanel({
+  hud,
+  game,
+  toast,
+  panel,
+}: Batch1PanelProps & { panel: Extract<ResolvedPanel, { kind: 'crafting-table' }> }): ReactNode {
   const grid = panel.craftingGrid;
   const result = panel.craftingResult;
   const [selected, setSelected] = useState<number | null>(null);
@@ -76,7 +76,12 @@ export function CraftingGridPanel({ hud, game, toast, panel }: Batch1PanelProps 
   );
 }
 
-export function SignEditor({ game, toast, panel, onClose }: Batch1PanelProps & { panel: Extract<ResolvedPanel, { kind: 'sign' }> }): ReactNode {
+export function SignEditor({
+  game,
+  toast,
+  panel,
+  onClose,
+}: Batch1PanelProps & { panel: Extract<ResolvedPanel, { kind: 'sign' }> }): ReactNode {
   const [text, setText] = useState(panel.signText);
   return (
     <>

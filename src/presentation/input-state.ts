@@ -1,10 +1,5 @@
-import {
-  createInputState,
-  type InputSourceId,
-  type InputStateApi,
-  type SourceSlice,
-} from './input-state-core';
 import type { LookDelta, Vec2 } from '../domain/contracts';
+import { createInputState, type InputSourceId, type InputStateApi, type SourceSlice } from './input-state-core';
 
 export * from './input-state-core';
 

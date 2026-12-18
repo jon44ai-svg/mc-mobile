@@ -1,7 +1,7 @@
 import { ARMOR_SLOTS, type ArmorSlot, type ArmorState, type HudState } from '../../application/ports';
 import { itemDef } from '../../config/items';
-import type { ItemStack } from '../../domain/inventory';
 import { MAX_SIGN_CHARS } from '../../domain/block-entities';
+import type { ItemStack } from '../../domain/inventory';
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;

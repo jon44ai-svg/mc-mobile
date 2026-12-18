@@ -8,14 +8,14 @@ import { Batch1PanelOverlay } from './Batch1Panels';
 import { compassLabel, formatCoords } from './crafting';
 import { useShell } from './deps';
 import { FullscreenButton } from './fullscreen-button';
-import { stackLabel } from './inventory-model';
-import { InventorySheet } from './InventorySheet';
 import { createGameCallbacks } from './game-callbacks';
 import { Minimap, Vitals, useCoarsePointer } from './game-hud-widgets';
 import { GameOverlays } from './game-overlays';
-import { useLoadWorlds } from './screens';
 import { adaptGamePort } from './game-port';
+import { stackLabel } from './inventory-model';
+import { InventorySheet } from './InventorySheet';
 import { capabilitiesForMode } from './mode-capabilities';
+import { useLoadWorlds } from './screens';
 import { canSave, overlayOf, panelVisible, quitArmedOf, type OpenOverlay, type Overlay } from './shell-fsm';
 import { dispatchShell, TOAST_MS, pushToast, setHud, upsertWorld } from './stores';
 import { ItemIcon, itemName } from './ui';
@@ -62,10 +62,25 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   // Snapshot rebuilt for child sheets that take a whole HudState prop;
   // optional fields stay absent (not undefined) per exactOptionalPropertyTypes.
   const hud: HudState = {
-    mode: hudMode, selectedSlot, hotbar, inventory, health, hunger, fps,
-    backend: hudBackend, coords, yaw, timeOfDay: deps.hud.state.timeOfDay,
-    targetName, targetBreakable, crackProgress, flying, paused: ui.kind === 'paused',
-    dead: hudDead, saveFailed, objectives,
+    mode: hudMode,
+    selectedSlot,
+    hotbar,
+    inventory,
+    health,
+    hunger,
+    fps,
+    backend: hudBackend,
+    coords,
+    yaw,
+    timeOfDay: deps.hud.state.timeOfDay,
+    targetName,
+    targetBreakable,
+    crackProgress,
+    flying,
+    paused: ui.kind === 'paused',
+    dead: hudDead,
+    saveFailed,
+    objectives,
     ...(hudPanel === undefined ? {} : { panel: hudPanel }),
     ...(hudArmor === undefined ? {} : { armor: hudArmor }),
     ...(hudArmorPointsValue === undefined ? {} : { armorPoints: hudArmorPointsValue }),
@@ -270,7 +285,11 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       void navigate({ to: '/' });
       return;
     }
-    const saved = canSave(ui) ? await adaptGamePort(gameRef.current).saveNow().catch(() => false) : true;
+    const saved = canSave(ui)
+      ? await adaptGamePort(gameRef.current)
+          .saveNow()
+          .catch(() => false)
+      : true;
     if (saved) {
       void navigate({ to: '/' });
     } else {
@@ -420,10 +439,22 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
                 <span className="joystick-zone__label">Move</span>
               </div>
               <div className="action-cluster">
-                <button type="button" id="btnPlace" ref={btnPlaceRef} className="ctl ctl--place" aria-label="Place block">
+                <button
+                  type="button"
+                  id="btnPlace"
+                  ref={btnPlaceRef}
+                  className="ctl ctl--place"
+                  aria-label="Place block"
+                >
                   PLACE
                 </button>
-                <button type="button" id="btnBreak" ref={btnBreakRef} className="ctl ctl--break" aria-label="Break block">
+                <button
+                  type="button"
+                  id="btnBreak"
+                  ref={btnBreakRef}
+                  className="ctl ctl--break"
+                  aria-label="Break block"
+                >
                   BREAK
                 </button>
                 <button type="button" id="btnJump" ref={btnJumpRef} className="ctl ctl--jump" aria-label="Jump">
@@ -473,7 +504,10 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         onCloseOverlay={() => closeOverlay()}
         onRespawn={() => gameRef.current?.respawn()}
         onSaveNow={() => {
-          if (canSave(ui)) void adaptGamePort(gameRef.current).saveNow().catch(() => false);
+          if (canSave(ui))
+            void adaptGamePort(gameRef.current)
+              .saveNow()
+              .catch(() => false);
         }}
         onSaveAndQuit={() => void saveAndQuit()}
       />

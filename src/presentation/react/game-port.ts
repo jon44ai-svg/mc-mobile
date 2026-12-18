@@ -94,8 +94,7 @@ export function adaptGamePort(game: GamePort | null): ShellGamePort {
     moveInventory: (from, to, count) =>
       count === null ? game.moveInventory(from, to) : game.moveInventory(from, to, count),
     tidyInventory: () => game.tidyInventory(),
-    giveCreative: (itemId, slot) =>
-      slot === null ? game.giveCreative(itemId) : game.giveCreative(itemId, slot),
+    giveCreative: (itemId, slot) => (slot === null ? game.giveCreative(itemId) : game.giveCreative(itemId, slot)),
     craft: (recipeId) => game.craft(recipeId),
     craftMany: (recipeId, times) => game.craftMany(recipeId, times),
     eatSelected: () => game.eatSelected(),
@@ -104,19 +103,12 @@ export function adaptGamePort(game: GamePort | null): ShellGamePort {
     saveNow: () => game.saveNow(),
     openArmorPanel: openArmorPanel ? () => openArmorPanel.call(game) : null,
     closePanel: closePanel ? () => closePanel.call(game) : null,
-    quickTransferChest: quickTransferChest
-      ? (side, index) => quickTransferChest.call(game, side, index)
-      : null,
+    quickTransferChest: quickTransferChest ? (side, index) => quickTransferChest.call(game, side, index) : null,
     furnaceQuickMove: furnaceQuickMove
-      ? (from, index) =>
-          index === null ? furnaceQuickMove.call(game, from) : furnaceQuickMove.call(game, from, index)
+      ? (from, index) => (index === null ? furnaceQuickMove.call(game, from) : furnaceQuickMove.call(game, from, index))
       : null,
-    placeCraftingGrid: placeCraftingGrid
-      ? (grid, inv) => placeCraftingGrid.call(game, grid, inv)
-      : null,
-    clearCraftingGridSlot: clearCraftingGridSlot
-      ? (grid) => clearCraftingGridSlot.call(game, grid)
-      : null,
+    placeCraftingGrid: placeCraftingGrid ? (grid, inv) => placeCraftingGrid.call(game, grid, inv) : null,
+    clearCraftingGridSlot: clearCraftingGridSlot ? (grid) => clearCraftingGridSlot.call(game, grid) : null,
     craftFromGrid: craftFromGrid ? () => craftFromGrid.call(game) : null,
     saveSignText: saveSignText ? (text) => saveSignText.call(game, text) : null,
     equipArmor: equipArmor ? (index) => equipArmor.call(game, index) : null,

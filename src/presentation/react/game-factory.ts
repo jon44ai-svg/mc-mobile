@@ -42,4 +42,3 @@ export interface GameFactoryArgs {
 }
 
 export type GameFactory = (args: GameFactoryArgs) => Promise<GamePort>;
-

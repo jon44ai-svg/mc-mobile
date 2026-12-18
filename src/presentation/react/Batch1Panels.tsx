@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 
-import { resolvePanel, type ResolvedPanel } from './batch1-model';
 import { ArmorPanel } from './batch1-armor';
 import { ChestPanel, FurnacePanel } from './batch1-chest-furnace';
 import { CraftingGridPanel, SignEditor } from './batch1-craft-sign';
+import { resolvePanel, type ResolvedPanel } from './batch1-model';
 import type { Batch1PanelProps } from './batch1-shared';
 
 export { ArmorPanel } from './batch1-armor';

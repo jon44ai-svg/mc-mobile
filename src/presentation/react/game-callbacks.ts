@@ -16,88 +16,88 @@ export interface GameCallbackDeps {
 
 export function createGameCallbacks({ deps, isCancelled, currentUi, pauseGame }: GameCallbackDeps): GameCallbacks {
   return {
-      onEvent(event: GameEvent): void {
-        switch (event.type) {
-          case 'saved':
-            pushToast(deps.toasts, 'World saved', 'success', TOAST_MS.flash);
-            break;
-          case 'save-failed':
-            pushToast(
-              deps.toasts,
-              `Could not save world (${event.message}). Progress may be lost — free up storage and save again.`,
-              'error',
-              8000,
-            );
-            break;
-          case 'crafted': {
-            const name = itemDef(event.itemId)?.name ?? event.itemId;
-            pushToast(deps.toasts, `Crafted ${event.count} × ${name}`, 'success', TOAST_MS.info);
-            break;
-          }
-          case 'item-gained': {
-            const name = itemDef(event.itemId)?.name ?? event.itemId;
-            pushToast(deps.toasts, `+${event.count} ${name}`, 'info', TOAST_MS.flash);
-            break;
-          }
-          case 'objective':
-            pushToast(deps.toasts, `Objective: ${event.text}`, 'success', TOAST_MS.success);
-            break;
-          case 'died':
-            pushToast(deps.toasts, 'You died', 'error', TOAST_MS.success);
-            break;
-          case 'place-blocked': {
-            const name = event.itemId ? (itemDef(event.itemId)?.name ?? event.itemId) : null;
-            const message =
-              event.reason === 'out-of-stock'
-                ? `No ${name ?? 'blocks'} left — break blocks to collect more`
-                : event.reason === 'no-target'
-                  ? 'Aim at a block within reach to place'
-                  : event.reason === 'too-close'
-                    ? 'Too close to place there — step back'
-                    : event.reason === 'blocked'
-                      ? 'That space is occupied'
-                      : event.reason === 'out-of-bounds'
-                        ? "Can't place outside the world"
-                        : event.reason === 'not-placeable'
-                          ? `${name ?? 'That item'} can't be placed — select a block`
-                          : 'Select a block in the hotbar to place';
-            pushToast(deps.toasts, message, 'info', TOAST_MS.info);
-            break;
-          }
-          default:
-            break;
+    onEvent(event: GameEvent): void {
+      switch (event.type) {
+        case 'saved':
+          pushToast(deps.toasts, 'World saved', 'success', TOAST_MS.flash);
+          break;
+        case 'save-failed':
+          pushToast(
+            deps.toasts,
+            `Could not save world (${event.message}). Progress may be lost — free up storage and save again.`,
+            'error',
+            8000,
+          );
+          break;
+        case 'crafted': {
+          const name = itemDef(event.itemId)?.name ?? event.itemId;
+          pushToast(deps.toasts, `Crafted ${event.count} × ${name}`, 'success', TOAST_MS.info);
+          break;
         }
-      },
-      onHud(state): void {
-        if (isCancelled()) return;
-        setHud(deps.hud, state);
-        const panelOpen = resolvePanel(state) !== null;
-        if (state.dead) dispatchShell(deps.session, { type: 'HUD_DEAD' });
-        else if (currentUi().kind === 'dead') dispatchShell(deps.session, { type: 'HUD_ALIVE', panelOpen });
-        else dispatchShell(deps.session, { type: panelOpen ? 'PANEL_OPEN' : 'PANEL_CLOSE' });
-      },
-      onSettingsRestored(restored): void {
-        updateSettings(deps.settings, restored);
-      },
-      onSaveRecovery(info): void {
-        pushToast(
-          deps.toasts,
-          `This world's save could not be loaded (${info.reason}). It was quarantined, not overwritten — ` +
-            'export, delete or start fresh from the Worlds screen. Saving is paused until you choose.',
-          'error',
-          12_000,
-        );
-      },
-      onPauseRequest(): void {
-        if (isCancelled()) return;
-        dispatchShell(deps.session, { type: 'PAUSE_REQUEST' });
-        pauseGame();
-      },
-      onReady(backend): void {
-        setBackend(deps.session, backend);
-      },
-      onFatal(error): void {
-        setFatal(deps.session, error instanceof Error ? error.message : String(error));
-      },
-    };
+        case 'item-gained': {
+          const name = itemDef(event.itemId)?.name ?? event.itemId;
+          pushToast(deps.toasts, `+${event.count} ${name}`, 'info', TOAST_MS.flash);
+          break;
+        }
+        case 'objective':
+          pushToast(deps.toasts, `Objective: ${event.text}`, 'success', TOAST_MS.success);
+          break;
+        case 'died':
+          pushToast(deps.toasts, 'You died', 'error', TOAST_MS.success);
+          break;
+        case 'place-blocked': {
+          const name = event.itemId ? (itemDef(event.itemId)?.name ?? event.itemId) : null;
+          const message =
+            event.reason === 'out-of-stock'
+              ? `No ${name ?? 'blocks'} left — break blocks to collect more`
+              : event.reason === 'no-target'
+                ? 'Aim at a block within reach to place'
+                : event.reason === 'too-close'
+                  ? 'Too close to place there — step back'
+                  : event.reason === 'blocked'
+                    ? 'That space is occupied'
+                    : event.reason === 'out-of-bounds'
+                      ? "Can't place outside the world"
+                      : event.reason === 'not-placeable'
+                        ? `${name ?? 'That item'} can't be placed — select a block`
+                        : 'Select a block in the hotbar to place';
+          pushToast(deps.toasts, message, 'info', TOAST_MS.info);
+          break;
+        }
+        default:
+          break;
+      }
+    },
+    onHud(state): void {
+      if (isCancelled()) return;
+      setHud(deps.hud, state);
+      const panelOpen = resolvePanel(state) !== null;
+      if (state.dead) dispatchShell(deps.session, { type: 'HUD_DEAD' });
+      else if (currentUi().kind === 'dead') dispatchShell(deps.session, { type: 'HUD_ALIVE', panelOpen });
+      else dispatchShell(deps.session, { type: panelOpen ? 'PANEL_OPEN' : 'PANEL_CLOSE' });
+    },
+    onSettingsRestored(restored): void {
+      updateSettings(deps.settings, restored);
+    },
+    onSaveRecovery(info): void {
+      pushToast(
+        deps.toasts,
+        `This world's save could not be loaded (${info.reason}). It was quarantined, not overwritten — ` +
+          'export, delete or start fresh from the Worlds screen. Saving is paused until you choose.',
+        'error',
+        12_000,
+      );
+    },
+    onPauseRequest(): void {
+      if (isCancelled()) return;
+      dispatchShell(deps.session, { type: 'PAUSE_REQUEST' });
+      pauseGame();
+    },
+    onReady(backend): void {
+      setBackend(deps.session, backend);
+    },
+    onFatal(error): void {
+      setFatal(deps.session, error instanceof Error ? error.message : String(error));
+    },
+  };
 }

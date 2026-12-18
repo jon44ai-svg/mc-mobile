@@ -96,4 +96,3 @@ export function Minimap({ yaw }: { yaw: number }): ReactNode {
     />
   );
 }
-

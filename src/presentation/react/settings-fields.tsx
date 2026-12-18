@@ -52,4 +52,3 @@ export function ToggleField({
 }
 
 export const formatPercent = (v: number): string => `${Math.round(v * 100)}%`;
-

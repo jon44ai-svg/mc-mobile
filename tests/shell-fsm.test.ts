@@ -101,7 +101,11 @@ describe('generation guard', () => {
   it('runGuarded reports errors only while current', async () => {
     const guard = new GenerationGuard();
     const errors: unknown[] = [];
-    await runGuarded(guard, () => Promise.reject(new Error('x')), (e) => errors.push(e));
+    await runGuarded(
+      guard,
+      () => Promise.reject(new Error('x')),
+      (e) => errors.push(e),
+    );
     expect(errors).toHaveLength(1);
     const stale = runGuarded(
       guard,

@@ -6,8 +6,8 @@ import { RECIPES } from '../src/config/items';
 import { decodeSave, encodeSave, snapshotFromWorld } from '../src/domain/save';
 import { World } from '../src/domain/world';
 import { canCraftRecipe, compassLabel, countInInventory, recipeStatus } from '../src/presentation/react/crafting';
-import { capabilitiesForMode } from '../src/presentation/react/mode-capabilities';
 import { createShellDeps } from '../src/presentation/react/deps';
+import { capabilitiesForMode } from '../src/presentation/react/mode-capabilities';
 import { ROUTE_PATHS, createShellRouter } from '../src/presentation/react/router';
 import {
   createHudStore,
@@ -309,7 +309,12 @@ describe('stub game factory', () => {
       canvas,
       layer: {} as HTMLElement,
       controls: {
-        joystickBase: null, joystickKnob: null, place: null, break: null, jump: null, down: null,
+        joystickBase: null,
+        joystickKnob: null,
+        place: null,
+        break: null,
+        jump: null,
+        down: null,
       },
       log: deps.log,
       meta,

@@ -43,4 +43,3 @@ export function createHudStore(mode: GameMode = 'creative'): HudStore {
 export function setHud(store: HudStore, hud: HudState): void {
   store.setState(() => hud);
 }
-

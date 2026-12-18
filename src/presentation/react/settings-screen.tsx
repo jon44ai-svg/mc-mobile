@@ -6,12 +6,10 @@ import { resetSettings, updateSettings } from '../settings-store';
 import { useShell } from './deps';
 import { FullscreenButton } from './fullscreen-button';
 import { LogPanel } from './LogPanel';
-import { pushToast } from './stores';
-import { ScreenShell } from './ui';
-
-// ---------------------------------------------------------------- Settings
-
 import { RangeField, ToggleField, formatPercent } from './settings-fields';
+import { pushToast } from './stores';
+// ---------------------------------------------------------------- Settings
+import { ScreenShell } from './ui';
 
 /** All Settings fields; reused by the route and the in-game pause overlay. */
 export function SettingsPanel(): ReactNode {
@@ -100,7 +98,13 @@ export function SettingsPanel(): ReactNode {
         />
         <label className="field">
           <span>Quality</span>
-          <select value={quality} onChange={(e) => { const v = e.target.value; if (v === 'auto' || v === 'high' || v === 'balanced' || v === 'low') patch({ quality: v }); }}>
+          <select
+            value={quality}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === 'auto' || v === 'high' || v === 'balanced' || v === 'low') patch({ quality: v });
+            }}
+          >
             <option value="auto">Auto</option>
             <option value="high">High</option>
             <option value="balanced">Balanced</option>
@@ -109,7 +113,13 @@ export function SettingsPanel(): ReactNode {
         </label>
         <label className="field">
           <span>Renderer backend (applies next world load)</span>
-          <select value={backend} onChange={(e) => { const v = e.target.value; if (v === 'auto' || v === 'webgpu' || v === 'webgl') patch({ backend: v }); }}>
+          <select
+            value={backend}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === 'auto' || v === 'webgpu' || v === 'webgl') patch({ backend: v });
+            }}
+          >
             <option value="auto">Auto (WebGPU, WebGL fallback)</option>
             <option value="webgpu">WebGPU</option>
             <option value="webgl">WebGL</option>
@@ -175,4 +185,3 @@ export function SettingsScreen(): ReactNode {
     </ScreenShell>
   );
 }
-

@@ -27,9 +27,20 @@ export interface GameOverlaysProps {
 
 export function GameOverlays(props: GameOverlaysProps): ReactNode {
   const {
-    deps, worldName, loading, dead, overlay, quitArmed, saveFailed,
-    keepInventory, quitLabel, onOpenOverlay, onCloseOverlay,
-    onRespawn, onSaveNow, onSaveAndQuit,
+    deps,
+    worldName,
+    loading,
+    dead,
+    overlay,
+    quitArmed,
+    saveFailed,
+    keepInventory,
+    quitLabel,
+    onOpenOverlay,
+    onCloseOverlay,
+    onRespawn,
+    onSaveNow,
+    onSaveAndQuit,
   } = props;
   return (
     <>
@@ -79,11 +90,7 @@ export function GameOverlays(props: GameOverlaysProps): ReactNode {
               <button type="button" className="btn btn--large" onClick={() => onOpenOverlay('help')}>
                 Help
               </button>
-              <button
-                type="button"
-                className="btn btn--large"
-                onClick={onSaveNow}
-              >
+              <button type="button" className="btn btn--large" onClick={onSaveNow}>
                 Save now
               </button>
               <button
@@ -130,7 +137,6 @@ export function GameOverlays(props: GameOverlaysProps): ReactNode {
           </div>
         </div>
       ) : null}
-
     </>
   );
 }

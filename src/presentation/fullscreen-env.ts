@@ -38,4 +38,3 @@ export function fullscreenUnavailableHint(supported: boolean, standalone: boolea
   if (supported) return null;
   return standalone ? FULLSCREEN_STANDALONE_HINT : FULLSCREEN_UNSUPPORTED_HINT;
 }
-

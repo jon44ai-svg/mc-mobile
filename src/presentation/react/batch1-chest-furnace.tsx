@@ -1,13 +1,17 @@
 import type { ReactNode } from 'react';
 
 import type { ItemStack } from '../../domain/inventory';
-
 import { furnaceBurn01, furnaceProgress01, furnaceStatusText, percent01, type ResolvedPanel } from './batch1-model';
 import { BagGrid, SlotButton, type Batch1PanelProps } from './batch1-shared';
 import { callOptional } from './game-port';
 import { stackLabel } from './inventory-model';
 
-export function ChestPanel({ hud, game, toast, panel }: Batch1PanelProps & { panel: Extract<ResolvedPanel, { kind: 'chest' }> }): ReactNode {
+export function ChestPanel({
+  hud,
+  game,
+  toast,
+  panel,
+}: Batch1PanelProps & { panel: Extract<ResolvedPanel, { kind: 'chest' }> }): ReactNode {
   const slots = panel.chestSlots;
   const used = slots.filter((s) => s !== null && s.count > 0).length;
   return (
@@ -38,7 +42,12 @@ export function ChestPanel({ hud, game, toast, panel }: Batch1PanelProps & { pan
   );
 }
 
-export function FurnacePanel({ hud, game, toast, panel }: Batch1PanelProps & { panel: Extract<ResolvedPanel, { kind: 'furnace' }> }): ReactNode {
+export function FurnacePanel({
+  hud,
+  game,
+  toast,
+  panel,
+}: Batch1PanelProps & { panel: Extract<ResolvedPanel, { kind: 'furnace' }> }): ReactNode {
   const furnace = panel.furnace;
   if (!furnace) return <p className="b1-hint">Furnace unavailable.</p>;
   const progress = percent01(furnaceProgress01(furnace));
@@ -116,4 +125,3 @@ export function FurnacePanel({ hud, game, toast, panel }: Batch1PanelProps & { p
     </>
   );
 }
-

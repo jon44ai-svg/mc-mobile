@@ -64,9 +64,7 @@ export function transitionShell(state: ShellUiState, event: ShellEvent): ShellUi
       return { kind: 'playing', worldId: state.worldId, panelOpen: event.panelOpen };
     }
     case 'LOAD_FAILED':
-      return state.kind === 'loading'
-        ? { kind: 'error', worldId: state.worldId, message: event.message }
-        : state;
+      return state.kind === 'loading' ? { kind: 'error', worldId: state.worldId, message: event.message } : state;
     case 'OPEN_OVERLAY':
       if (state.kind === 'loading') return { ...state, overlay: event.overlay };
       if (state.kind === 'playing' || state.kind === 'paused') {
@@ -91,9 +89,7 @@ export function transitionShell(state: ShellUiState, event: ShellEvent): ShellUi
       }
       return state;
     case 'HUD_ALIVE':
-      return state.kind === 'dead'
-        ? { kind: 'playing', worldId: state.worldId, panelOpen: event.panelOpen }
-        : state;
+      return state.kind === 'dead' ? { kind: 'playing', worldId: state.worldId, panelOpen: event.panelOpen } : state;
     case 'PANEL_OPEN':
       return state.kind === 'playing' && !state.panelOpen ? { ...state, panelOpen: true } : state;
     case 'PANEL_CLOSE':

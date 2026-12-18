@@ -6,8 +6,8 @@ import { halfStackCount, type ItemStack } from '../../domain/inventory';
 import { ArmorPanel } from './Batch1Panels';
 import { countInInventory, visibleRecipeStatuses } from './crafting';
 import type { ShellGamePort } from './game-port';
-import { capabilitiesForMode } from './mode-capabilities';
 import { PALETTE_TABS, itemDetail, paletteItems, stackLabel, stackName, type PaletteTab } from './inventory-model';
+import { capabilitiesForMode } from './mode-capabilities';
 import { ItemIcon } from './ui';
 
 /**

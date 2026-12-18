@@ -33,8 +33,7 @@ export type FullscreenResult = 'entered' | 'exited' | 'unsupported' | 'rejected'
 export type FullscreenListener = (isFullscreen: boolean) => void;
 
 /** Typed lifecycle; entering/exiting guard concurrent toggle races. */
-export type FullscreenState =
-  | 'unsupported' | 'windowed' | 'entering' | 'fullscreen' | 'exiting' | 'disposed';
+export type FullscreenState = 'unsupported' | 'windowed' | 'entering' | 'fullscreen' | 'exiting' | 'disposed';
 
 export interface FullscreenControllerApi {
   readonly supported: boolean;
@@ -159,4 +158,3 @@ export function sharedFullscreen(): FullscreenController {
   shared ??= new FullscreenController();
   return shared;
 }
-

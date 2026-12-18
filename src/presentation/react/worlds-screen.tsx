@@ -85,63 +85,69 @@ export function WorldsScreen(): ReactNode {
     if (play) void navigate({ to: '/game/$worldId', params: { worldId: meta.id } });
   };
 
-  const deleteWorld = (meta: WorldMeta): Promise<void> => run(async (isCurrent) => {
-    await deps.worlds.deleteWorld(meta.id);
-    if (!isCurrent()) return;
-    removeWorldFromSession(deps.session, meta.id);
-    setConfirmDeleteId(null);
-    pushToast(deps.toasts, `Deleted ${meta.name}`);
-  });
-
-  const exportWorld = (meta: WorldMeta): Promise<void> => run(async (isCurrent) => {
-    try {
-      const code = await deps.worlds.exportWorld(meta);
+  const deleteWorld = (meta: WorldMeta): Promise<void> =>
+    run(async (isCurrent) => {
+      await deps.worlds.deleteWorld(meta.id);
       if (!isCurrent()) return;
-      setTransferCode(code);
-      pushToast(deps.toasts, `Export code for ${meta.name} is in the box below — copy it somewhere safe.`);
-    } catch (error) {
-      pushToast(deps.toasts, error instanceof Error ? error.message : 'Export failed.', 'error', 8000);
+      removeWorldFromSession(deps.session, meta.id);
+      setConfirmDeleteId(null);
+      pushToast(deps.toasts, `Deleted ${meta.name}`);
+    });
+
+  const exportWorld = (meta: WorldMeta): Promise<void> =>
+    run(async (isCurrent) => {
+      try {
+        const code = await deps.worlds.exportWorld(meta);
+        if (!isCurrent()) return;
+        setTransferCode(code);
+        pushToast(deps.toasts, `Export code for ${meta.name} is in the box below — copy it somewhere safe.`);
+      } catch (error) {
+        pushToast(deps.toasts, error instanceof Error ? error.message : 'Export failed.', 'error', 8000);
+        await refreshRecoveries(worlds);
+      }
+    });
+
+  const importWorld = (): Promise<void> =>
+    run(async (isCurrent) => {
+      const meta = await deps.worlds.importWorld(transferCode);
+      if (!isCurrent()) return;
+      if (!meta) {
+        pushToast(deps.toasts, 'That code is not a valid world export.', 'error');
+        return;
+      }
+      upsertWorld(deps.session, meta);
+      setTransferCode('');
+      pushToast(deps.toasts, `Imported ${meta.name}`, 'success');
+    });
+
+  const exportQuarantined = (meta: WorldMeta): Promise<void> =>
+    run(async (isCurrent) => {
+      const raw = await deps.worlds.exportQuarantinedWorld(meta);
+      if (!isCurrent()) return;
+      if (raw === null) {
+        pushToast(deps.toasts, 'No quarantined save copy for this world.', 'error');
+        return;
+      }
+      setTransferCode(raw);
+      pushToast(deps.toasts, `Quarantined save for ${meta.name} is in the box below — copy it somewhere safe.`);
+    });
+
+  const startFresh = (meta: WorldMeta): Promise<void> =>
+    run(async (isCurrent) => {
+      await deps.worlds.startFreshWorld(meta);
+      if (!isCurrent()) return;
+      setConfirmFreshId(null);
       await refreshRecoveries(worlds);
-    }
-  });
+      pushToast(deps.toasts, `${meta.name} will start fresh. The quarantined copy is kept until you delete it.`);
+    });
 
-  const importWorld = (): Promise<void> => run(async (isCurrent) => {
-    const meta = await deps.worlds.importWorld(transferCode);
-    if (!isCurrent()) return;
-    if (!meta) {
-      pushToast(deps.toasts, 'That code is not a valid world export.', 'error');
-      return;
-    }
-    upsertWorld(deps.session, meta);
-    setTransferCode('');
-    pushToast(deps.toasts, `Imported ${meta.name}`, 'success');
-  });
-
-  const exportQuarantined = (meta: WorldMeta): Promise<void> => run(async (isCurrent) => {
-    const raw = await deps.worlds.exportQuarantinedWorld(meta);
-    if (!isCurrent()) return;
-    if (raw === null) {
-      pushToast(deps.toasts, 'No quarantined save copy for this world.', 'error');
-      return;
-    }
-    setTransferCode(raw);
-    pushToast(deps.toasts, `Quarantined save for ${meta.name} is in the box below — copy it somewhere safe.`);
-  });
-
-  const startFresh = (meta: WorldMeta): Promise<void> => run(async (isCurrent) => {
-    await deps.worlds.startFreshWorld(meta);
-    if (!isCurrent()) return;
-    setConfirmFreshId(null);
-    await refreshRecoveries(worlds);
-    pushToast(deps.toasts, `${meta.name} will start fresh. The quarantined copy is kept until you delete it.`);
-  });
-
-  const deleteQuarantined = (meta: WorldMeta): Promise<void> => run(async (isCurrent) => {
-    await deps.worlds.deleteQuarantinedWorld(meta);
-    if (!isCurrent()) return;
-    await refreshRecoveries(worlds);
-    pushToast(deps.toasts, `Deleted the quarantined save copy for ${meta.name}.`);
-  });
+  const deleteQuarantined = (meta: WorldMeta): Promise<void> =>
+    run(async (isCurrent) => {
+      await deps.worlds.deleteQuarantinedWorld(meta);
+      if (!isCurrent()) return;
+      await refreshRecoveries(worlds);
+      pushToast(deps.toasts, `Deleted the quarantined save copy for ${meta.name}.`);
+    });
 
   return (
     <ScreenShell title="Worlds">
@@ -273,4 +279,3 @@ export function WorldsScreen(): ReactNode {
     </ScreenShell>
   );
 }
-

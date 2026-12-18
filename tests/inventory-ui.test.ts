@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { RECIPES } from '../src/config/items';
 import { maxCrafts, recipeStatus, visibleRecipeStatuses } from '../src/presentation/react/crafting';
-import { capabilitiesForMode } from '../src/presentation/react/mode-capabilities';
 import {
   ALL_ITEMS,
   durabilityFraction,
@@ -10,6 +9,7 @@ import {
   paletteItems,
   stackLabel,
 } from '../src/presentation/react/inventory-model';
+import { capabilitiesForMode } from '../src/presentation/react/mode-capabilities';
 
 describe('creative palette model', () => {
   it('contains every item exactly once, grouped blocks first', () => {
