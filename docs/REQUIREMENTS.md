@@ -67,3 +67,8 @@ requirement changes, append a new entry that supersedes the old one.
   durations. Maintain a live kanban (space slug `mc-mobile-kanban`) with
   all requirements and their data, updated whenever status, fields or
   tasks change.
+- `2026-12-18T01:21+02:00` — Release media (wave 2): as part of
+  releasing, create screenshots and version-recording feature videos
+  from actual gameplay footage only — do not use AI-generated imagery.
+  Implemented as `bun run media:capture` + `docs/RELEASING.md` manual
+  step; see `docs/DECISIONS.md` 2026-12-18T02:20+02:00.

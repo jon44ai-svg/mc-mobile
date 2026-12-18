@@ -540,3 +540,32 @@ Status (decided/open), Who (Jo/Jewel).
   watch main CI/React Doctor/Pages and verify the Pages URL.
 - **Next wave (00:37 IST):** React Native Android app after merge;
   plan first + grill Jo (Expo vs bare, APK vs Play, WebView vs native).
+
+## 2026-12-18T02:20+02:00 — Release media: scripted actual footage, manual step
+
+- **Requirement (Jo, wave 2):** every release ships screenshots and
+  feature videos of actual gameplay — no AI-generated imagery.
+- **Decision:** `bun run media:capture` (`scripts/capture-media.ts`)
+  builds/serves the production bundle and drives headless Chromium
+  through a deterministic seeded world (seed 12345). Time of day, mob
+  placement and camera are staged via additive `window.__voxel` hooks
+  (not part of GamePort); walking/breaking/placing/crafting/fighting
+  are real input. Staging is disclosed in the generated
+  `release-assets/<version>/manifest.json` + README, which are
+  committed; media binaries are gitignored and distributed via the
+  GitHub Release + `~/workspace/your_files/mc-mobile/media/<version>/`.
+- **Backend:** capture forces `?webgl` (headless WebGPU is a black
+  canvas under SwiftShader); disclosed in the manifest. Software
+  rendering dilates game time, so clips are sped up by a measured
+  per-clip factor recorded in the manifest. Video frames come from CDP
+  screencast (Playwright's bundled ffmpeg is unavailable in this VM).
+- **Not in the tag workflow:** media capture stays a manual,
+  human-reviewed step in `docs/RELEASING.md` — the first capture run
+  caught the sky rendering black at noon (dome vertex colours never
+  filled; fixed in e3943a9 with a regression test), exactly the defect
+  class auto-attached unreviewed media would ship. Safe upgrade if
+  routine: `workflow_dispatch` job uploading a review artifact.
+- **0.1.0 delivered:** 12 screenshots + 4 feature clips
+  (place/break, crafting, survival mobs, day–night timelapse;
+  mp4/webm/gif each), manifest commit c7a41ed, clean tree.
+- **Who:** Jo (requirement), Jewel (implementation + capture).
