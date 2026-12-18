@@ -204,3 +204,14 @@ requirement changes, append a new entry that supersedes the old one.
 - `2026-12-19T00:34+02:00` — Jo: "Log export should have option
   to copy to clipboard. Also include setting to view realtime fps
   and fps over time graph"
+- `2026-12-19T00:50+02:00` — Jo sent a screen-recording video:
+  "There's a bug in mc (Minecraft voxel sandbox) rendering".
+  Fast eastward fly (-6,14,20 to 20,17,20) with hole chunks,
+  floating slices, transparent chunk-box outlines, black masses,
+  and the "World saved" toast overlapping the objective banner.
+- `2026-12-19T00:59+02:00` — Jo: "B pinch to zoom doesn't work.
+  Both launched. I should have a button to export metrics like
+  memory, gpu, cpu usage and fps". Native spike B on Jo's realme:
+  60 fps, frame 16.6ms, render 11.6ms, 720x1608 @dpr2.00, mesh
+  9 chunks 468.0ms (max chunk 117.6ms), 9177 quads, adapter
+  arm valhall Mali-G68 MC4 Vulkan. Both spike APKs launched.

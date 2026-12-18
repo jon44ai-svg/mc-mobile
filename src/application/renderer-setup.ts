@@ -10,10 +10,12 @@ import { claimWebglFallback, reloadWithWebgl } from './browser-seams';
 import { logEvent } from './events';
 import type { GameState } from './game-state';
 import { CAMERA_FAR_BLOCKS, CAMERA_NEAR_BLOCKS, HIGHLIGHT_BOX_SIZE, HIGHLIGHT_OPACITY } from './game-tuning';
+import { registerWorldMetricsProvider } from './metrics-world-port';
 import { AdaptiveDpr, createRenderer } from './renderer-factory';
 import { saveNow } from './save-game';
 
 const GPU_ERROR_FALLBACK_THRESHOLD = 3;
+const TRIANGLES_PER_QUAD = 2;
 
 /** Create renderer + scene graph. False = disposed while creating. */
 export async function setupRenderer(state: GameState, world: World): Promise<boolean> {
@@ -77,5 +79,19 @@ export async function setupRenderer(state: GameState, world: World): Promise<boo
     highlight,
     adaptiveDpr: new AdaptiveDpr(rendererHandle.renderer, state.settings.quality),
   };
+  registerWorldMetricsProvider(() => {
+    const stats = worldRenderer.stats;
+    const quads = stats.quadsOpaque + stats.quadsTranslucent;
+    return {
+      chunksLoaded: stats.chunks,
+      chunksMeshed: stats.meshedChunks,
+      chunksPending: stats.dirtyChunks + stats.pendingJobs,
+      quads,
+      triangles: quads * TRIANGLES_PER_QUAD,
+      meshMsAverage: stats.meshMsAverage,
+      meshMsMaximum: stats.meshMsMaximum,
+      entityCount: state.mobs?.count() ?? null,
+    };
+  });
   return true;
 }

@@ -55,6 +55,10 @@ export interface WorldRendererStats {
   readonly usingWorkers: boolean;
   /** Duration of the most recent chunk mesh (worker or sync), ms. */
   readonly lastMeshMs: number;
+  /** Mean chunk mesh duration this session, ms (0 before first mesh). */
+  readonly meshMsAverage: number;
+  /** Slowest chunk mesh this session, ms. */
+  readonly meshMsMaximum: number;
   /** Duration of the most recent whole-world lighting recompute, ms. */
   readonly lightingMs: number;
 }
@@ -86,6 +90,9 @@ export class WorldRenderer {
   #pool: MesherPool | null = null;
   #jobSeq = 0;
   #lastMeshMs = 0;
+  #meshMsTotal = 0;
+  #meshCount = 0;
+  #meshMsMaximum = 0;
   #daylight = 1;
   #disposed = false;
 
@@ -142,6 +149,8 @@ export class WorldRenderer {
       workerCount: this.#pool?.size ?? 0,
       usingWorkers: (this.#pool?.size ?? 0) > 0,
       lastMeshMs: this.#lastMeshMs,
+      meshMsAverage: this.#meshCount === 0 ? 0 : this.#meshMsTotal / this.#meshCount,
+      meshMsMaximum: this.#meshMsMaximum,
       lightingMs: this.#lightingMs,
     };
   }
@@ -338,6 +347,9 @@ export class WorldRenderer {
     chunk.currentJobId = 0;
     chunk.inFlight = false;
     this.#lastMeshMs = result.meshMs;
+    this.#meshMsTotal += result.meshMs;
+    this.#meshCount++;
+    this.#meshMsMaximum = Math.max(this.#meshMsMaximum, result.meshMs);
     if (result.version !== chunk.version) {
       // A newer edit landed while meshing; remesh with fresh data.
       chunk.dirty = true;

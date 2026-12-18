@@ -2,6 +2,7 @@ import { viewportSize } from './browser-seams';
 import { emitEvent, emitHud, logAction, logEvent, teleportToSpawn } from './events';
 import type { GameState } from './game-state';
 import { PORTRAIT_FOV_GAIN_DEGREES, PORTRAIT_FOV_MAX_DEGREES } from './game-tuning';
+import { registerWorldMetricsProvider } from './metrics-world-port';
 import type { Settings } from './ports';
 import { saveNow } from './save-game';
 
@@ -44,6 +45,7 @@ export function disposeGame(state: GameState): void {
   state.controls?.touch.dispose();
   state.controls?.desktop.dispose();
   for (const dispose of state.disposers.splice(0)) dispose();
+  registerWorldMetricsProvider(null);
   state.rendering?.worldRenderer.dispose();
   state.rendering?.sky.dispose();
   state.rendering?.particles.dispose();

@@ -1183,3 +1183,11 @@ Status (decided/open), Who (Jo/Jewel).
 - **Who:** Jewel streams, Jo's reports. Status: landed locally on
   `fix/screenshot-bugs-2026-12-19` off `cb57a8f`; no push/PR;
   awaiting Jo on-device retest.
+- **Native spike pinch:** dead code — pinch baseline seeded only
+  on PanResponder grant with two touches, but grant fires on the
+  first finger. Fixed locally on `spike/rn-webgpu` (`46311aa`,
+  pure pinch state machine + tests, no APK rebuild; CI on push is
+  the build path). Main game pinch is a guard by design (second
+  look finger cancels look/break), no conflict. Native mesh time
+  red flag: 117.6ms max chunk on Hermes JS thread vs web worker
+  meshing — native streaming needs budgeted/worklet/native mesher.
