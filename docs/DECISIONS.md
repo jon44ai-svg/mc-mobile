@@ -562,6 +562,7 @@ Status (decided/open), Who (Jo/Jewel).
   and dimension/redstone/settings pages, Java 26.4 game-file counts;
   full URLs in the catalogue.
 - **Who:** Jewel (wave-2 workstream agent, branch `feat/w2-vanilla`)
+
 ## 2026-12-18T01:23+02:00 — Wave-2 plan written; Dependabot triage (recommendation, pending Jo/coordinator)
 
 - **Artifact:** `docs/NEXT-WAVE-PLAN.md` (branch `feat/w2-plan`, from main
@@ -587,6 +588,7 @@ Status (decided/open), Who (Jo/Jewel).
 - **Status:** plan + recommendation only; no Jo decision recorded here.
   Open questions for Jo are listed in NEXT-WAVE-PLAN.md section 10.
 - **Who:** Jewel (planning agent), Jo (decisions pending)
+
 ## 2026-12-18T01:23+02:00 — Diagnostic logging: local-by-default, export opt-in (Jo)
 
 - **Requirement (Jo):** "record and consume logs from users so we can
@@ -613,6 +615,7 @@ Status (decided/open), Who (Jo/Jewel).
   (export before reloading). Persisting a capped tail behind the same
   `DiagnosticLogPort` is the seam if crash reports become a need.
 - **Who:** Jo (requirement), Jewel wave-2 `feat/w2-logging`.
+
 ## 2026-12-18T01:33+02:00 — Fullscreen toggle (wave 2)
 
 - **Requirement:** Jo: "Also add full screen".
@@ -653,6 +656,7 @@ Status (decided/open), Who (Jo/Jewel).
   enlarges the window and exit doesn't shrink it — spec restores the
   project viewport.
 - **Who:** Jo (requirement), Jewel (implementation, wave-2 agent).
+
 ## 2026-12-18T01:33+02:00 — Wave-2 residuals group A (domain/save/world)
 
 - **Ambient mob spawn:** root cause was float spawn candidates fed into
@@ -697,6 +701,7 @@ Status (decided/open), Who (Jo/Jewel).
   on re-encode so existing saves keep loading.
 - **Who:** Jewel (wave-2 residuals group A agent), branch
   `feat/w2-residuals-a`, no push.
+
 ## 2026-12-18T01:23+02:00 — Wave-2 residuals group B (shell/PWA/HUD)
 
 - **Question/Dilemma:** Close the M8 residuals in the shell/PWA/HUD
@@ -750,3 +755,60 @@ Status (decided/open), Who (Jo/Jewel).
   with legacy-save compatibility preserved.
 - **Status:** decided (implemented, one commit per item; not pushed)
 - **Who:** Jewel (wave-2 workstream agent, Jo's tasking)
+
+## 2026-12-18T01:23+02:00 — Inventory overhaul (Jo: "Inventory isn't ideal")
+
+- **Audit vs Minecraft (pre-change):** no creative palette at all
+  (creative bag started empty; only the 9 default hotbar blocks plus
+  craft outputs were reachable, despite help text promising unlimited
+  blocks); bag taps only assigned a hotbar slot — no move/split/merge/
+  swap/drag, empty slots inert; hotbar allowed duplicate assignments
+  and showed exhausted survival items as if stocked (count 0 hidden);
+  tool durability invisible everywhere; crafting showed have/need but
+  not what was missing, no craft-max, disabled buttons unexplained,
+  and creative crafting added finite stacks while reporting success
+  even when nothing fit; no search/categories/tooltips; number keys
+  worked in-game (and wheel) but did nothing inside the sheet.
+- **Decision — hotbar stays shortcuts, made legible:** the hotbar is
+  item-id shortcuts with counts from the bag aggregate (unlimited in
+  creative), NOT Minecraft's first-inventory-row. Migrating to the
+  Minecraft layout is a save-format + place/eat/tool-damage semantics
+  change and collides with parallel place-block work, so this wave
+  instead guarantees: no duplicate assignments (assigning an
+  already-assigned item swaps slots), explicit dimmed "0" for
+  exhausted shortcuts, selected-item name above the hotbar, durability
+  bars, and copy in the sheet explaining the model. Revisit the full
+  migration only if Jo still finds the model confusing on-device.
+- **Implemented:** domain `moveSlot` (whole/partial move, same-item
+  merge with remainder, whole-stack swap), `insertAt`, `tidy`
+  (merge+compact), `cleanup` (zero/unknown stacks dropped on
+  serialize), `maxCraft`/`craftMany`, `domain/hotbar` assign/swap/
+  clear, derived `ItemDef.category`. UI (`InventorySheet.tsx`):
+  tap-to-pick-up/tap-to-place with All/Half/One held bar, pointer drag
+  with ghost (mouse+touch on bag/hotbar; palette list scrolls on touch
+  so palette touch path is tap-to-pick, drag is mouse/pen),
+  right-click half, Shift+click assign, keys 1-9 assign/swap inside
+  the sheet, Esc cancels pick-up, arrow-key roving focus, aria labels
+  - tooltips + inspector line, pinned hotbar with slot numbers,
+    Bag | All items (creative: search + Blocks/Tools/Food/Materials
+    tabs, owned counts, in-hotbar marker) or Crafting (survival: search,
+    can-craft-only, craftable-first, missing-ingredient lines,
+    missing-vs-full blocked reason, Craft + Max xN). Creative crafting
+    removed — the palette replaces it.
+- **Shared-file footprint (parallel agents):** `game.ts` delegation
+  only (new GamePort methods + HUD durability/zero counts), GameScreen
+  overlay block replaced by the sheet component; touch-controls
+  untouched.
+- **Deferred, with rationale:** (1) hotbar-as-inventory-row migration
+  (above); (2) drop/throw items + death drops + chests/containers +
+  armor/offhand — no item-entity/container systems exist yet;
+  (3) drag crafting grid — tap-to-craft is the deliberate mobile
+  model, now with recipe search/max; (4) creative saved hotbars,
+  middle-click pick-block, double-click gather, right-drag
+  distribute-one — desktop power features, split controls cover the
+  phone need; (5) bag-full pickup feedback: block/mob drops still
+  ignore `Inventory.add` overflow silently (game.ts break/mob paths,
+  owned by parallel work this wave) — needs a toast/leave-drop design;
+  (6) real item sprites — icons remain procedural colour swatches
+  (art rule), names/counts/durability now carry the information.
+- **Who:** Jo (requirement), Jewel (audit + implementation, w2-inventory).

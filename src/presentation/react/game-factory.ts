@@ -1,8 +1,9 @@
 import type { GameCallbacks, GamePort, HudState, Settings, WorldMeta } from '../../application/ports';
 import { RECIPES, itemDef } from '../../config/items';
-import type { ItemStack } from '../../domain/inventory';
+import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../../domain/hotbar';
+import { Inventory, type ItemStack } from '../../domain/inventory';
 import type { DiagnosticLogPort } from '../../domain/logging';
-import { canCraftRecipe, countInInventory } from './crafting';
+import { countInInventory } from './crafting';
 import { defaultHud } from './stores';
 
 /**
@@ -75,9 +76,12 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
     inventory[i] = { itemId, count };
   });
 
+  const hotbarStacks = (ids: readonly (string | null)[], inv: readonly (ItemStack | null)[]): (ItemStack | null)[] =>
+    ids.map((id) => (id ? stack(id, meta.mode === 'creative' ? 64 : countInInventory(inv, id)) : null));
+
   let hud: HudState = {
     ...defaultHud(meta.mode),
-    hotbar: STUB_HOTBAR.map((id) => stack(id)),
+    hotbar: hotbarStacks(STUB_HOTBAR, inventory),
     inventory,
     backend: 'stub',
     coords: { x: meta.size / 2, y: 24, z: meta.size / 2 },
@@ -143,45 +147,106 @@ export function createStubGame(args: GameFactoryArgs): Promise<GamePort> {
     },
     assignHotbar(slot: number, itemId: string): void {
       if (slot < 0 || slot >= 9 || !itemDef(itemId)) return;
-      const hotbar = [...hud.hotbar];
-      hotbar[slot] = stack(itemId, Math.max(1, countInInventory(hud.inventory, itemId)));
-      patch({ hotbar, selectedSlot: slot });
+      const ids = assignHotbarItem(
+        hud.hotbar.map((s) => s?.itemId ?? null),
+        slot,
+        itemId,
+      );
+      patch({ hotbar: hotbarStacks(ids, hud.inventory), selectedSlot: slot });
+    },
+    swapHotbar(a: number, b: number): void {
+      const ids = swapHotbarSlots(
+        hud.hotbar.map((s) => s?.itemId ?? null),
+        a,
+        b,
+      );
+      patch({ hotbar: hotbarStacks(ids, hud.inventory) });
+    },
+    clearHotbar(slot: number): void {
+      const ids = clearHotbarSlot(
+        hud.hotbar.map((s) => s?.itemId ?? null),
+        slot,
+      );
+      patch({ hotbar: hotbarStacks(ids, hud.inventory) });
+    },
+    moveInventory(from: number, to: number, count?: number): boolean {
+      const inv = Inventory.deserialize(hud.inventory, 36);
+      if (!inv.moveSlot(from, to, count)) return false;
+      const nextInventory = inv.serialize();
+      patch({
+        inventory: nextInventory,
+        hotbar: hotbarStacks(
+          hud.hotbar.map((s) => s?.itemId ?? null),
+          nextInventory,
+        ),
+      });
+      return true;
+    },
+    tidyInventory(): void {
+      const inv = Inventory.deserialize(hud.inventory, 36);
+      if (!inv.tidy()) return;
+      patch({ inventory: inv.serialize() });
+    },
+    giveCreative(itemId: string, inventorySlot?: number): boolean {
+      if (hud.mode !== 'creative') return false;
+      const def = itemDef(itemId);
+      if (!def) return false;
+      const inv = Inventory.deserialize(hud.inventory, 36);
+      const placed =
+        inventorySlot === undefined
+          ? def.stack - inv.add(itemId, def.stack)
+          : inv.insertAt(inventorySlot, itemId, def.stack);
+      if (placed <= 0) return false;
+      const nextInventory = inv.serialize();
+      patch({
+        inventory: nextInventory,
+        hotbar: hotbarStacks(
+          hud.hotbar.map((s) => s?.itemId ?? null),
+          nextInventory,
+        ),
+      });
+      return true;
     },
     craft(recipeId: string): boolean {
+      return game.craftMany(recipeId, 1) === 1;
+    },
+    craftMany(recipeId: string, times: number): number {
       const recipe = RECIPES.find((r) => r.id === recipeId);
-      if (!recipe || !canCraftRecipe(recipe, hud.inventory, hud.mode)) return false;
-      const next = hud.inventory.map((s) => (s ? { ...s } : null));
-      if (hud.mode === 'survival') {
-        for (const [itemId, need] of Object.entries(recipe.inputs)) {
-          let remaining = need;
-          for (let i = next.length - 1; i >= 0 && remaining > 0; i--) {
-            const slot = next[i];
-            if (slot?.itemId !== itemId) continue;
-            const take = Math.min(slot.count, remaining);
-            slot.count -= take;
-            remaining -= take;
-            if (slot.count <= 0) next[i] = null;
-          }
-        }
-      }
-      const existing = next.find((s) => s?.itemId === recipe.output);
-      if (existing) existing.count += recipe.count;
-      else {
-        const empty = next.findIndex((s) => s === null);
-        if (empty >= 0) next[empty] = { itemId: recipe.output, count: recipe.count };
-      }
+      if (!recipe || hud.mode === 'creative' || !Number.isInteger(times) || times <= 0) return 0;
+      const inv = Inventory.deserialize(hud.inventory, 36);
+      const done = inv.craftMany(recipe.inputs, recipe.output, recipe.count, times);
+      if (done === 0) return 0;
+      const nextInventory = inv.serialize();
       patch({
-        inventory: next,
+        inventory: nextInventory,
+        hotbar: hotbarStacks(
+          hud.hotbar.map((s) => s?.itemId ?? null),
+          nextInventory,
+        ),
         objectives: hud.objectives.map((o) => (o.id === 'craft' ? { ...o, done: true } : o)),
       });
-      callbacks.onEvent({ type: 'crafted', itemId: recipe.output, count: recipe.count });
-      return true;
+      callbacks.onEvent({ type: 'crafted', itemId: recipe.output, count: recipe.count * done });
+      return done;
     },
     eatSelected(): boolean {
       const selected = hud.hotbar[hud.selectedSlot];
       const def = selected ? itemDef(selected.itemId) : undefined;
       if (!selected || !def || def.food <= 0) return false;
-      patch({ hunger: Math.min(20, hud.hunger + def.food) });
+      if (hud.mode === 'survival') {
+        const inv = Inventory.deserialize(hud.inventory, 36);
+        if (!inv.remove(selected.itemId, 1)) return false;
+        const nextInventory = inv.serialize();
+        patch({
+          hunger: Math.min(20, hud.hunger + def.food),
+          inventory: nextInventory,
+          hotbar: hotbarStacks(
+            hud.hotbar.map((s) => s?.itemId ?? null),
+            nextInventory,
+          ),
+        });
+      } else {
+        patch({ hunger: Math.min(20, hud.hunger + def.food) });
+      }
       return true;
     },
     respawn(): void {

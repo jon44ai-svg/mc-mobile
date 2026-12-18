@@ -123,3 +123,11 @@ requirement changes, append a new entry that supersedes the old one.
   must be visibly surfaced and quit must warn before discarding
   progress. Verify `bun run check` + e2e; logical commits per item;
   do not push.
+- `2026-12-18T01:23+02:00` — Jo: "Inventory isn't ideal." Wave-2
+  inventory workstream: audit inventory/crafting/hotbar/creative
+  palette vs Minecraft UX; implement tap-to-move, drag-and-drop,
+  stack split/merge, hotbar swap, creative palette search+categories,
+  crafting missing-ingredients/craft-max, tooltips/counts/durability,
+  zero-count cleanup; domain logic unit-tested, UI accessible;
+  record deferred remainder in `docs/DECISIONS.md`. Branch
+  `feat/w2-inventory`, no push (coordinator integrates).

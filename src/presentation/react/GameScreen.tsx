@@ -3,13 +3,15 @@ import { useSelector } from '@tanstack/react-store';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { GameCallbacks, GamePort, WorldMeta } from '../../application/ports';
-import { RECIPES, itemDef } from '../../config/items';
+import { itemDef } from '../../config/items';
 import type { GameEvent } from '../../domain/contracts';
 import { downloadLogExport } from '../../infrastructure/logging/browser';
 import { updateSettings } from '../settings-store';
-import { compassLabel, formatCoords, recipeStatus } from './crafting';
+import { compassLabel, formatCoords } from './crafting';
 import { useShell } from './deps';
 import { FullscreenButton } from './fullscreen-button';
+import { stackLabel } from './inventory-model';
+import { InventorySheet } from './InventorySheet';
 import { HelpPanel, SettingsPanel, useLoadWorlds } from './screens';
 import { pushToast, setBackend, setFatal, setHud, setPhase, upsertWorld } from './stores';
 import { ItemIcon, itemName } from './ui';
@@ -129,7 +131,6 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const gameRef = useRef<GamePort | null>(null);
   const [overlay, setOverlay] = useState<Overlay>('none');
   const [loading, setLoading] = useState(true);
-  const [assignSlot, setAssignSlot] = useState(0);
   const [quitArmed, setQuitArmed] = useState(false);
   const overlayRef = useRef<Overlay>('none');
   overlayRef.current = overlay;
@@ -375,7 +376,6 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
   const quitLabel = quitArmed ? 'Quit without saving' : 'Save & quit to title';
 
   const selectedStack = hud.hotbar[hud.selectedSlot] ?? null;
-  const selectedDef = selectedStack ? itemDef(selectedStack.itemId) : undefined;
   const objective = hud.objectives.find((o) => !o.done);
   const crosshairClass = hud.targetName
     ? hud.targetBreakable
@@ -492,13 +492,19 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
             </div>
           ) : null}
 
+          {selectedStack ? (
+            <p className="hud__selected-name" aria-hidden="true">
+              {itemName(selectedStack)}
+              {selectedStack.count <= 0 ? ' (none left)' : ''}
+            </p>
+          ) : null}
           <div className="hotbar" role="toolbar" aria-label="Hotbar">
             {hud.hotbar.map((stack, index) => (
               <button
                 key={index}
                 type="button"
                 className={`hotbar__slot${index === hud.selectedSlot ? ' hotbar__slot--selected' : ''}`}
-                aria-label={`Slot ${index + 1}: ${itemName(stack)}${stack && stack.count > 1 ? `, ${stack.count}` : ''}`}
+                aria-label={`Slot ${index + 1}: ${stackLabel(stack)}`}
                 aria-pressed={index === hud.selectedSlot}
                 onClick={() => gameRef.current?.selectSlot(index)}
               >
@@ -609,96 +615,12 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
       ) : null}
 
       {overlay === 'inventory' ? (
-        <div className="overlay overlay--sheet" role="dialog" aria-modal="true" aria-label="Inventory and crafting">
-          <div className="panel panel--sheet">
-            <div className="sheet__header">
-              <h2>Inventory</h2>
-              {selectedDef && selectedDef.food > 0 ? (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    if (gameRef.current?.eatSelected())
-                      pushToast(deps.toasts, `Ate ${selectedDef.name}`, 'success', 2000);
-                  }}
-                >
-                  Eat {selectedDef.name}
-                </button>
-              ) : null}
-              <button type="button" className="btn btn--primary" onClick={() => closeOverlay()}>
-                Done
-              </button>
-            </div>
-
-            <p className="notice">Tap an item to assign it to hotbar slot {assignSlot + 1}. Choose the slot first:</p>
-            <div className="hotbar hotbar--assign" role="toolbar" aria-label="Choose hotbar slot to assign">
-              {hud.hotbar.map((stack, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  className={`hotbar__slot${index === assignSlot ? ' hotbar__slot--selected' : ''}`}
-                  aria-label={`Assign to slot ${index + 1}: currently ${itemName(stack)}`}
-                  aria-pressed={index === assignSlot}
-                  onClick={() => setAssignSlot(index)}
-                >
-                  <ItemIcon stack={stack} />
-                </button>
-              ))}
-            </div>
-
-            <div className="inventory-grid" role="list" aria-label="Inventory items">
-              {hud.inventory.map((stack, index) =>
-                stack ? (
-                  <button
-                    key={index}
-                    type="button"
-                    className="inventory-grid__slot"
-                    aria-label={`Assign ${itemName(stack)}${stack.count > 1 ? `, ${stack.count}` : ''} to hotbar slot ${assignSlot + 1}`}
-                    onClick={() => {
-                      gameRef.current?.assignHotbar(assignSlot, stack.itemId);
-                      pushToast(deps.toasts, `${itemName(stack)} → slot ${assignSlot + 1}`, 'success', 2000);
-                    }}
-                  >
-                    <ItemIcon stack={stack} />
-                  </button>
-                ) : (
-                  <span key={index} className="inventory-grid__slot inventory-grid__slot--empty" aria-hidden="true" />
-                ),
-              )}
-            </div>
-
-            <h3>Crafting</h3>
-            <ul className="recipe-list">
-              {RECIPES.map((recipe) => {
-                const status = recipeStatus(recipe, hud.inventory, hud.mode);
-                return (
-                  <li key={recipe.id} className="recipe">
-                    <span className="recipe__output">
-                      <span className="item-icon__swatch" style={{ background: status.outputUi }} aria-hidden="true" />
-                      <span>
-                        {status.outputName} ×{recipe.count}
-                        <small>{status.ingredients.map((i) => `${i.name} ${i.have}/${i.need}`).join(' · ')}</small>
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn--primary"
-                      disabled={!status.canCraft}
-                      aria-label={`Craft ${status.outputName}`}
-                      onClick={() => {
-                        if (!gameRef.current?.craft(recipe.id)) {
-                          pushToast(deps.toasts, `Cannot craft ${status.outputName} yet`, 'error');
-                        }
-                      }}
-                    >
-                      Craft
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
+        <InventorySheet
+          hud={hud}
+          game={() => gameRef.current}
+          onClose={() => closeOverlay()}
+          toast={(message, kind) => pushToast(deps.toasts, message, kind, 2200)}
+        />
       ) : null}
     </div>
   );

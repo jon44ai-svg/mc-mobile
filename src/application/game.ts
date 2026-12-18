@@ -6,6 +6,7 @@ import { RECIPES, itemDef } from '../config/items';
 import { WorldClock } from '../domain/clock';
 import type { ActionHooks, GameEvent, IWorldStore } from '../domain/contracts';
 import { MobSystem, type Mob } from '../domain/entities';
+import { assignHotbarItem, clearHotbarSlot, swapHotbarSlots } from '../domain/hotbar';
 import { Inventory } from '../domain/inventory';
 import type { ActionOutcome, DiagnosticLogPort, LogAction, LogEventInput } from '../domain/logging';
 import { ObjectiveTracker } from '../domain/objectives';
@@ -270,6 +271,9 @@ export class Game implements GamePort {
     if (!loaded && meta.mode === 'survival') {
       this.#inventory.add('apple', 3);
       this.#inventory.add('wood-pickaxe', 1);
+      // Starter kit on the hotbar, not nine zero-count block shortcuts.
+      this.#hotbar = ['wood-pickaxe', 'apple', null, null, null, null, null, null, null];
+      this.#selectedSlot = 0;
     }
     if (meta.mode === 'creative') this.#flying = false;
 
@@ -462,30 +466,89 @@ export class Game implements GamePort {
 
   assignHotbar(slot: number, itemId: string): void {
     if (slot < 0 || slot > 8 || !itemDef(itemId)) return;
-    this.#hotbar[slot] = itemId;
+    this.#hotbar = [...assignHotbarItem(this.#hotbar, slot, itemId)];
     this.#selectedSlot = slot;
     this.#syncViewModel();
     this.#dirtySave = true;
     this.#emitHud(true);
   }
 
+  swapHotbar(a: number, b: number): void {
+    const next = swapHotbarSlots(this.#hotbar, a, b);
+    if (next === this.#hotbar) return;
+    this.#hotbar = [...next];
+    this.#syncViewModel();
+    this.#dirtySave = true;
+    this.#emitHud(true);
+  }
+
+  clearHotbar(slot: number): void {
+    const next = clearHotbarSlot(this.#hotbar, slot);
+    if (next === this.#hotbar) return;
+    this.#hotbar = [...next];
+    this.#syncViewModel();
+    this.#dirtySave = true;
+    this.#emitHud(true);
+  }
+
+  moveInventory(from: number, to: number, count?: number): boolean {
+    if (!this.#inventory.moveSlot(from, to, count)) return false;
+    this.#dirtySave = true;
+    this.#emitHud(true);
+    return true;
+  }
+
+  tidyInventory(): void {
+    if (!this.#inventory.tidy()) return;
+    this.#dirtySave = true;
+    this.#emitHud(true);
+  }
+
+  giveCreative(itemId: string, inventorySlot?: number): boolean {
+    if (this.#args.meta.mode !== 'creative') return false;
+    const def = itemDef(itemId);
+    if (!def) return false;
+    const placed =
+      inventorySlot === undefined
+        ? def.stack - this.#inventory.add(itemId, def.stack)
+        : this.#inventory.insertAt(inventorySlot, itemId, def.stack);
+    if (placed <= 0) return false;
+    this.#dirtySave = true;
+    this.#emitHud(true);
+    return true;
+  }
+
   craft(recipeId: string): boolean {
+    return this.craftMany(recipeId, 1) === 1;
+  }
+
+  craftMany(recipeId: string, times: number): number {
     const recipe = RECIPES.find((r) => r.id === recipeId);
     if (!recipe) {
       this.#logAction('craft', 'unknown-recipe', recipeId);
-      return false;
+      return 0;
     }
-    const ok =
+    if (!Number.isInteger(times) || times <= 0) {
+      this.#logAction('craft', 'blocked', `${recipeId} invalid-times`);
+      return 0;
+    }
+    // Creative gets items from the palette now; crafting there used to
+    // add finite stacks and report success even when nothing fit.
+    const done =
       this.#args.meta.mode === 'creative'
-        ? (this.#inventory.add(recipe.output, recipe.count), true)
-        : this.#inventory.craft(recipe.inputs, recipe.output, recipe.count);
-    this.#logAction('craft', ok ? 'success' : 'missing-ingredients', recipeId);
-    if (ok) {
-      this.#emit({ type: 'crafted', itemId: recipe.output, count: recipe.count });
+        ? 0
+        : this.#inventory.craftMany(recipe.inputs, recipe.output, recipe.count, times);
+    this.#logAction(
+      'craft',
+      done > 0 ? 'success' : this.#args.meta.mode === 'creative' ? 'wrong-mode' : 'missing-ingredients',
+      recipeId,
+    );
+    if (done > 0) {
+      this.#emit({ type: 'crafted', itemId: recipe.output, count: recipe.count * done });
       this.#dirtySave = true;
       this.#emitHud(true);
     }
-    return ok;
+    return done;
   }
 
   eatSelected(): boolean {
@@ -1205,8 +1268,12 @@ export class Game implements GamePort {
       selectedSlot: this.#selectedSlot,
       hotbar: this.#hotbar.map((itemId) => {
         if (!itemId) return null;
+        // Survival count can be 0: the shortcut stays, UI shows "0" dimmed
+        // instead of pretending the stack is still there. Tools surface
+        // the durability of the stack that would be used first.
         const count = creative ? 64 : this.#inventory.count(itemId);
-        return { itemId, count };
+        const tool = this.#inventory.slots.find((s) => s?.itemId === itemId && s.durability !== undefined);
+        return { itemId, count, ...(tool?.durability !== undefined ? { durability: tool.durability } : {}) };
       }),
       inventory: this.#inventory.serialize(),
       health: this.#vitals.health,
