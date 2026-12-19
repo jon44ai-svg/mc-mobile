@@ -1319,3 +1319,47 @@ Status (decided/open), Who (Jo/Jewel).
 - Log schema v2 (fps pos + chunk counts); SW update prompt.
 - Streams A core, B terrain, C save/log, D shell/SW, F renderer
   integrated by coordinator; flicker wave feat/fd-* must rebase.
+
+## 2026-12-19 11:31 IST — v0.4.1 fix wave approved (Jo)
+
+- **Approval:** Jo approved the v0.4.1 fix wave 2026-12-19
+  11:31 IST: five parallel streams from origin/main `23db115`
+  (v0.4.0) — migration recovery, toast, metrics, compass +
+  changelog/docs, and integration/test-APK. Local commits per
+  stream; no push/PR/merge without separate approval.
+- **Migration bug:** the v0.4.0 legacy-save migration can strand
+  a save; v0.4.1 adds migration recovery. Root-cause detail is
+  owned by the migration stream — coordinator appends it here on
+  integration rather than this stream guessing at it.
+- **Compass (stream 4/5, branch `fix/v041-compass`):** reported
+  needle mirrored east/west (heading SE, needle SW in Jo's
+  v0.3.2 video). Audit finding: label and needle already agreed
+  in code — `compassLabel` used bearing `-yaw` and the minimap
+  arrow rotated by `-yaw` (canvas clockwise-positive, north up),
+  and facing is `(-sin yaw, -cos yaw)` with north=-Z, east=+X,
+  so SE (yaw -3PI/4) already pointed down-right; the two could
+  not disagree for the same yaw. Possible explanations for the
+  video: movement direction vs facing while strafing/flying
+  sideways, or a misread of the small needle. Decision: make
+  disagreement structurally impossible anyway — one shared
+  bearing in `src/presentation/react/compass.ts`
+  (`compassBearingRadians`/`compassLabel`/`compassNeedleVector`)
+  feeds both the HUD label and the minimap needle, and
+  `tests/compass.test.ts` pins label + needle vector for all
+  eight headings plus the invariant needle = (forward.x,
+  forward.z). No sign flip: flipping would mirror the needle
+  against the world. Jo's on-device retest is the final check.
+- **VersionCode 401:** the v0.4.1 test APK uses versionCode 401
+  to clear the 301 trap — the v0.3.1 test APK shipped
+  versionCode 301, higher than v0.4.0's 40, so v0.4.0 could not
+  install over it in place (uninstalling wipes saves). 401 >
+  301 restores in-place upgrade keeping saves, same throwaway
+  package/debug signing.
+- **Version/changelog:** `package.json` bumped to 0.4.1
+  (single source; `APP_VERSION` in `src/config/config.ts` reads
+  it). CHANGELOG backfilled for 0.4.0 (1024×96×1024 world,
+  render distance, migration, log schema v2, SW update prompt,
+  test APK) and added for 0.4.1 (migration recovery, toast,
+  metrics, compass, versionCode 401).
+- **Status:** decided; compass/changelog/docs stream implemented
+  locally, not pushed.
