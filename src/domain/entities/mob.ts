@@ -85,6 +85,11 @@ export class Mob {
     return this.#hurtTimer;
   }
 
+  /** 1 at the instant of the hit, decaying to 0; drives flash tint + pulse. */
+  get hurtFlashFraction(): number {
+    return Math.min(1, Math.max(0, this.#hurtTimer / HURT_FLASH_SECONDS));
+  }
+
   get attackCooldown(): number {
     return this.#attackCooldown;
   }

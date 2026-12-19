@@ -245,3 +245,8 @@ requirement changes, append a new entry that supersedes the old one.
   versionCode 401 so it installs over the v0.3.1 test APK
   (versionCode 301) and v0.4.0 (40) keeping saves. Local commits
   per stream, no push without separate approval.
+- `2026-12-19T12:03+02:00` — Jo (v0.4.0 new-world survival video):
+  "Mob hit should be more verbose and play sound." Hit feedback must
+  be unmissable on a phone: big damage number, hit flash, visible
+  knockback, bigger/contrast health bar, procedural hit sound plus a
+  distinct kill sound, respecting the sfx volume setting.

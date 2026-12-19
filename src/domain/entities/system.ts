@@ -100,7 +100,7 @@ export class MobSystem {
       fleeYaw: yawToward(mob.pos.x - fromPos.x, mob.pos.z - fromPos.z),
       fleeSeconds: FLEE_SECONDS,
     });
-    return { mob, died: false, drops: [], events: [{ type: 'mob-sound', kind: mob.kind }] };
+    return { mob, died: false, drops: [], events: [{ type: 'mob-hit', kind: mob.kind, amount }] };
   }
 
   update(dtRaw: number, ctx: MobUpdateContext): GameEvent[] {

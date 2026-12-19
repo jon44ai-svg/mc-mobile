@@ -20,22 +20,39 @@ export interface KeyValueStorage {
 }
 
 export const SETTINGS_STORAGE_KEY = 'voxel-sandbox:settings';
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
 
 export type SettingsStore = Store<Settings>;
 
 /**
  * Migrate a persisted payload to current Settings.
- * v1: `{ version: 1, settings: {...} }`; v0/legacy: the flat settings object.
- * Anything else (including a future version we do not understand, whose
- * nested `settings` we still best-effort sanitize) yields valid settings.
+ * v2: `{ version: 2, settings: {...} }`; v1 same shape, older version;
+ * v0/legacy: the flat settings object. Anything else (including a
+ * future version we do not understand, whose nested `settings` we
+ * still best-effort sanitize) yields valid settings.
+ *
+ * v1 -> v2 heal: a legacy payload with sfxVolume exactly 0 is raised
+ * to the audible default once. The default was never 0 (0.8 since
+ * settings shipped), hit feedback was silent, and the mute toggle is
+ * the intended silence control — a persisted legacy 0 is
+ * indistinguishable from an accidental slider drag, and Jo's metrics
+ * export showed exactly that state. From v2 on, an explicit 0 is
+ * recorded under the new version and preserved as-is.
  */
 export function migrateSettings(raw: unknown): Settings {
   if (raw !== null && typeof raw === 'object') {
     const obj = raw as Record<string, unknown>;
-    if ('settings' in obj) return sanitizeSettings(obj['settings']);
+    if ('settings' in obj) {
+      const settings = sanitizeSettings(obj['settings']);
+      const version = typeof obj['version'] === 'number' ? obj['version'] : 0;
+      return version >= SETTINGS_VERSION ? settings : healLegacySilentSfx(settings);
+    }
   }
-  return sanitizeSettings(raw);
+  return healLegacySilentSfx(sanitizeSettings(raw));
+}
+
+function healLegacySilentSfx(settings: Settings): Settings {
+  return settings.sfxVolume === 0 ? { ...settings, sfxVolume: DEFAULT_SETTINGS.sfxVolume } : settings;
 }
 
 export function serializeSettings(settings: Settings): string {

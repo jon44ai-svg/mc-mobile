@@ -67,6 +67,8 @@ export {
   mobDisplayName,
   mobHealthBarVisible,
   type MobHealthVisibilityInput,
+  mobDamageNumberVisible,
+  type MobDamageNumberInput,
   mobHealthFraction,
   projectToScreen,
   type ScreenPoint,

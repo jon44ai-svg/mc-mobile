@@ -487,6 +487,8 @@ describe('ProceduralAudio event voicing', () => {
       { type: 'died', cause: 'fall' },
       { type: 'respawned' },
       { type: 'mob-spawned', kind: 'pig' },
+      { type: 'mob-hit', kind: 'zombie', amount: 5 },
+      { type: 'mob-hit', kind: 'pig', amount: 2 },
       { type: 'mob-died', kind: 'zombie' },
       { type: 'mob-sound', kind: 'pig' },
       { type: 'day-phase', phase: 'dawn' },

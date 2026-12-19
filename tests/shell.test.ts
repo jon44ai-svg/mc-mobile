@@ -32,6 +32,7 @@ import {
 } from '../src/presentation/react/worlds';
 import {
   SETTINGS_STORAGE_KEY,
+  SETTINGS_VERSION,
   createSettingsStore,
   loadSettings,
   migrateSettings,
@@ -68,7 +69,10 @@ describe('settings store', () => {
     updateSettings(store, { fov: 90, leftHanded: true, muted: true });
     const raw = storage.data.get(SETTINGS_STORAGE_KEY);
     expect(raw).toBeDefined();
-    expect(JSON.parse(raw ?? '{}')).toMatchObject({ version: 1, settings: { fov: 90, leftHanded: true } });
+    expect(JSON.parse(raw ?? '{}')).toMatchObject({
+      version: SETTINGS_VERSION,
+      settings: { fov: 90, leftHanded: true },
+    });
     expect(createSettingsStore(storage).get()).toMatchObject({ fov: 90, leftHanded: true, muted: true });
   });
 

@@ -16,6 +16,8 @@ import type { MobRig } from './mob-rig';
  */
 
 const MAX_POOLED_RIGS_PER_KIND = 8;
+/** Extra scale at the instant of a hit, decaying with the flash. */
+const HURT_PULSE_SCALE = 0.16;
 
 export class MobRenderer {
   /** Add to the scene once; sync() manages children. */
@@ -34,6 +36,7 @@ export class MobRenderer {
   setDaylight(factor: number): void {
     if (this.#disposed) return;
     this.#resources.setDaylight(factor);
+    for (const rig of this.#active.values()) this.#resources.applyTint(rig.material, 0);
   }
 
   /**
@@ -76,6 +79,7 @@ export class MobRenderer {
     this.group.remove(rig.group);
     const pool = this.#pool.get(rig.kind) ?? [];
     if (pool.length < MAX_POOLED_RIGS_PER_KIND) pool.push(rig);
+    else rig.material.dispose();
     this.#pool.set(rig.kind, pool);
   }
 
@@ -87,7 +91,10 @@ export class MobRenderer {
 
     const spec = MOB_MODELS[mob.kind];
     const bob = Math.abs(Math.sin(rig.phase)) * spec.bob * rig.blend;
-    const hurtPulse = mob.hurtTimer > 0 ? 1.08 : 1;
+    // Red flash + scale pop, both decaying with the hurt timer.
+    const flash = mob.hurtFlashFraction;
+    const hurtPulse = 1 + HURT_PULSE_SCALE * flash;
+    this.#resources.applyTint(rig.material, flash);
 
     rig.group.position.set(mob.pos.x, mob.pos.y + bob, mob.pos.z);
     rig.group.rotation.y = mob.yaw + Math.PI;
@@ -111,6 +118,8 @@ export class MobRenderer {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    for (const rig of this.#active.values()) rig.material.dispose();
+    for (const pool of this.#pool.values()) for (const rig of pool) rig.material.dispose();
     this.#active.clear();
     this.#pool.clear();
     this.group.clear();

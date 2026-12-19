@@ -106,6 +106,7 @@ export type GameEvent =
   | { readonly type: 'died'; readonly cause: string }
   | { readonly type: 'respawned' }
   | { readonly type: 'mob-spawned'; readonly kind: string }
+  | { readonly type: 'mob-hit'; readonly kind: string; readonly amount: number }
   | { readonly type: 'mob-died'; readonly kind: string }
   | { readonly type: 'mob-sound'; readonly kind: string }
   | { readonly type: 'day-phase'; readonly phase: 'dawn' | 'day' | 'dusk' | 'night' }

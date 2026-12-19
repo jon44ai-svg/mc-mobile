@@ -152,7 +152,8 @@
   animation: health-flash-fade 500ms ease-out forwards;
 }
 
-/* Mob health bars (DOM overlay at projected screen coords). */
+/* Mob health bars (DOM overlay at projected screen coords).
+   Sized for a 360px portrait phone: readable at arm's length. */
 .health-mob-bars {
   position: fixed;
   inset: 0;
@@ -163,57 +164,89 @@
 .health-mob-bar {
   position: absolute;
   transform: translate(-50%, -100%);
-  min-width: 76px;
+  min-width: 108px;
+  padding: 3px 8px 5px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.55);
   text-align: center;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.95),
+    0 0 6px rgba(0, 0, 0, 0.8);
 }
 
 .health-mob-bar--stacked {
   position: static;
   transform: none;
   margin: 4px auto;
+  width: fit-content;
 }
 
 .health-mob-bar__track {
-  height: 7px;
-  border: 1px solid rgba(0, 0, 0, 0.8);
-  border-radius: 4px;
-  background: rgba(15, 23, 42, 0.75);
+  height: 11px;
+  margin-top: 2px;
+  border: 2px solid rgba(0, 0, 0, 0.9);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
   overflow: hidden;
 }
 
 .health-mob-bar__fill {
   height: 100%;
-  background: #22c55e;
+  background: linear-gradient(180deg, #86efac 0%, #22c55e 55%, #15803d 100%);
   transition: width 160ms ease-out;
 }
 
 .health-mob-bar--hostile .health-mob-bar__fill {
-  background: #ef4444;
+  background: linear-gradient(180deg, #fca5a5 0%, #ef4444 55%, #b91c1c 100%);
 }
 
 .health-mob-bar--aimed .health-mob-bar__track {
-  outline: 1px solid rgba(255, 255, 255, 0.8);
+  outline: 2px solid rgba(255, 255, 255, 0.9);
+}
+
+/* Fresh hit: white-hot outline so the eye lands on the bar. */
+.health-mob-bar--hit .health-mob-bar__track {
+  outline: 2px solid #fde047;
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.9);
 }
 
 .health-damage-number {
   display: block;
   color: #fde047;
-  font-size: 14px;
-  animation: health-damage-rise 900ms ease-out forwards;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: 0.5px;
+  -webkit-text-stroke: 1.5px rgba(69, 26, 3, 0.95);
+  text-shadow:
+    0 2px 0 rgba(69, 26, 3, 0.95),
+    0 3px 8px rgba(0, 0, 0, 0.9),
+    0 0 14px rgba(220, 38, 38, 0.75);
+  animation: health-damage-pop 1150ms ease-out forwards;
 }
 
-@keyframes health-damage-rise {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
+@keyframes health-damage-pop {
+  0% {
     opacity: 0;
-    transform: translateY(-18px);
+    transform: translateY(6px) scale(0.5);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.45);
+  }
+  30% {
+    transform: translateY(-10px) scale(1.1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-30px) scale(1);
   }
 }
 
@@ -228,7 +261,8 @@
   .vitals--blocked .vitals__row--hunger .health-pips,
   .vitals--starving .vitals__row--hunger .health-pips,
   .vitals--hurt .vitals__row--health .health-pips,
-  .health-low-vignette {
+  .health-low-vignette,
+  .health-damage-number {
     animation: none;
   }
 }
