@@ -6,6 +6,55 @@ Media for each release is actual gameplay footage (see
 `release-assets/<version>/manifest.json` for provenance; capture forces the
 WebGL2 backend via `?webgl`, disclosed there).
 
+## [0.4.1] — 2026-12-19 (fix wave: migration recovery / toast / metrics / compass)
+
+### Fixed
+
+- Legacy-save migration second-entry bug: v0.4.0 migrated a
+  legacy world but left shell metadata at the legacy size, so
+  the first autosave wrote legacy size + chunkEdits v2 and the
+  next load was not-migratable (save blocked, fresh world).
+  Migrated 1024x96 metadata now propagates into session/shell,
+  already-broken legacy-size + v2 saves recover in place, a
+  pre-migration backup copy is kept, and edits dropped beyond
+  the ±512 border are reported with a count instead of silently.
+- "World saved" toast: autosave is now a small quiet corner
+  pill (was ~92% width centred every 5s); manual save keeps a
+  clear confirmation; all toasts are corner-anchored.
+- Metrics export from title Settings no longer exports silent
+  defaults: it binds the last game session's readings (labelled
+  with capture time) or reports explicit nulls; render/CPU ms
+  are measured (main-thread phase timing).
+- Compass: HUD label and minimap needle now share one bearing
+  calculation (`src/presentation/react/compass.ts`, single source
+  of truth), pinned by unit tests over all eight headings
+  (N NE E SE S SW W NW) so east/west cannot mirror between the
+  label and the needle.
+
+### Changed
+
+- Test APK versionCode is now 401, clearing the v0.3.1 trap
+  (its versionCode 301 was higher than v0.4.0's 40 and blocked
+  in-place upgrade); the v0.4.1 test APK installs over earlier
+  test builds keeping saves.
+
+## [0.4.0] — 2026-12-19 (world size 1024×96×1024)
+
+### Added
+
+- **Bigger world:** playable extent 1024×96×1024 with a hard
+  border at [-512, 512), decoupled from render distance. Terrain
+  surface ~y32, water at y26, caves below.
+- **Render distance setting:** 64/96/128/192 (default 128),
+  applied on next world load, with fog matched to the distance.
+- **Legacy save migration:** pre-0.4.0 saves migrate into the new
+  extent with player edits preserved.
+- **Log schema v2** (fps, position, chunk counts) and a
+  **service-worker update prompt** when a new version is ready.
+- **Test APK** shipped for on-device testing (WebView wrapper,
+  same throwaway package/debug signing as earlier test builds,
+  installs in place keeping saves).
+
 ## [0.3.2] — 2026-12-19 (flicker / mob / health / swim detail)
 
 ### Fixed

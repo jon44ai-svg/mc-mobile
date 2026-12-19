@@ -1334,16 +1334,25 @@ textarea {
 .toast-viewport {
   position: fixed;
   z-index: 50;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Corner-anchored, shrink-to-fit (v0.4.1): the old centred viewport was
+     min(440px, 100dvw - 24px) wide, so even "World saved" rendered as a
+     ~92%-of-screen bar across the portrait view every 5s autosave.
+     Now each toast is only as wide as its message (capped), stacked
+     against the right edge — the view centre/crosshair stays clear. */
+  right: calc(12px + var(--safe-right));
   /* Stacked below the measured HUD top block (status/buttons/objective)
      via --hud-toast-top, published by useToastBelowHudTop while the game
      screen is mounted. The fallback covers non-game screens. A fixed
      offset overlapped the objective row on portrait phones. */
   top: var(--hud-toast-top, calc(112px + var(--safe-top)));
-  width: min(440px, calc(100dvw - 24px));
+  width: fit-content;
+  /* Cap leaves a clear strip on the opposite side even for long errors
+     (304px of 360px portrait), so a toast always reads as a corner card,
+     never a full-width bar. */
+  max-width: min(320px, calc(100dvw - 56px));
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
   pointer-events: none;
 }
@@ -1352,6 +1361,8 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: fit-content;
+  max-width: 100%;
   padding: 10px 12px;
   border-radius: 12px;
   border: 2px solid var(--shell-border);
@@ -1373,6 +1384,23 @@ textarea {
 
 .toast--error {
   border-color: rgba(248, 113, 113, 0.8);
+}
+
+/* Quiet variant: autosave pill. Deliberately small, translucent and
+   brief (TOAST_MS.autosave) — peripheral confirmation that saving works,
+   not an announcement. No dismiss button (see ToastViewport). */
+.toast--quiet {
+  padding: 4px 10px;
+  border-width: 1px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  font-size: 13px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.toast--quiet.toast--success .toast__message::before {
+  content: '✓ ';
+  color: rgba(163, 230, 53, 0.95);
 }
 
 .toast__message {

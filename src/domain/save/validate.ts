@@ -3,6 +3,7 @@ import { checksumOf } from './checksum';
 import { validateChunkEdits } from './chunk-edits';
 import { decodeRle } from './rle';
 import {
+  CHUNK_EDITS_VERSION,
   CURRENT_WORLD_SIZE,
   DEFAULT_TIME_OF_DAY,
   MAX_VITAL_POINTS,
@@ -28,12 +29,15 @@ import {
 // Decoded must imply applicable, else fresh-world autosave overwrites it
 // (quarantine bypass). Normal: chunkEdits/legacy dataRle. Bounded legacy:
 // dataRle/edits; bounded migrated to the 1024 extent: chunkEdits (the stamp
-// diff). Empty edits = never-played export, accepted everywhere.
+// diff) — including the v0.4.0 broken shape (legacy meta size + chunkEdits
+// v2), which must decode so migration can repair the meta instead of the
+// save quarantining as corrupt. Empty edits = never-played export.
 function hasApplicablePayload(
   meta: SaveMeta,
   payload: { dataRle: string | undefined; edits: readonly unknown[] | undefined; chunkEdits: ChunkEdits | undefined },
 ): boolean {
   if (payload.edits !== undefined && payload.edits.length === 0) return true;
+  if (payload.chunkEdits?.version === CHUNK_EDITS_VERSION) return true;
   if (meta.preset === STREAMING_PRESET) return payload.chunkEdits !== undefined || payload.dataRle !== undefined;
   if (meta.size === CURRENT_WORLD_SIZE) return payload.chunkEdits !== undefined || payload.dataRle !== undefined;
   return payload.dataRle !== undefined || payload.edits !== undefined;

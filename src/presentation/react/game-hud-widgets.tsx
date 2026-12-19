@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
-import { compassLabel } from './crafting';
+import { compassBearingRadians, compassLabel } from './compass';
 
 export { DeathCauseLine, Vitals, type VitalsProps } from './health-hud';
 export { HealthOverlays, MobHealthBars } from './health-overlays';
@@ -77,10 +77,12 @@ export function Minimap({ yaw }: { yaw: number }): ReactNode {
     ctx.font = `700 ${Math.round(size * 0.2)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText('N', center, size * 0.22);
-    // Player arrow, rotated by yaw (0 = north = up).
+    // Player arrow: canvas rotation is clockwise-positive with north
+    // up, so rotate by compass bearing (shared with the HUD label via
+    // compass.ts) — heading SE points down-right, not mirrored SW.
     ctx.save();
     ctx.translate(center, center);
-    ctx.rotate(-yaw);
+    ctx.rotate(compassBearingRadians(yaw));
     ctx.fillStyle = '#ffd94d';
     ctx.beginPath();
     ctx.moveTo(0, -center * 0.42);

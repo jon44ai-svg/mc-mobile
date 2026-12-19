@@ -13,6 +13,7 @@ import type { ItemStack } from '../domain/inventory';
 import type { DiagnosticLogPort } from '../domain/logging';
 import { ObjectiveTracker } from '../domain/objectives';
 import type { Player } from '../domain/player';
+import type { SaveMeta } from '../domain/save';
 import { Vitals } from '../domain/vitals';
 import type { World } from '../domain/world';
 import { ProceduralAudio } from '../infrastructure/audio/procedural-audio';
@@ -89,6 +90,12 @@ export interface ControlsBundle {
  */
 export interface GameState {
   readonly args: GameArgs;
+  /**
+   * Meta saves are written under. Starts as args.meta; load replaces it
+   * with the migrated/repaired 1024x96 meta so autosaves never write a
+   * legacy size alongside chunkEdits v2 (the v0.4.0 breakage).
+   */
+  worldMeta: SaveMeta;
   settings: Settings;
   readonly policy: GameModePolicy;
   readonly rng: GameRng;
@@ -153,6 +160,7 @@ export interface GameState {
 export function createGameState(args: GameArgs): GameState {
   return {
     args,
+    worldMeta: { ...args.meta },
     settings: args.settings,
     policy: gameModePolicy(args.meta.mode),
     rng: createGameRng(args.meta.seed),

@@ -11,7 +11,13 @@ export interface MigrationPorts {
   readonly log?: (message: string) => void;
 }
 
-export type MigrationSource = 'streaming-chunk-edits' | 'bounded-data-rle' | 'bounded-edits' | 'already-current';
+export type MigrationSource =
+  | 'streaming-chunk-edits'
+  | 'bounded-data-rle'
+  | 'bounded-edits'
+  /** Legacy meta.size with chunkEdits v2 (v0.4.0 autosave): meta repair only. */
+  | 'legacy-meta-current-edits'
+  | 'already-current';
 
 export interface MigrationReport {
   readonly fromSize: number;

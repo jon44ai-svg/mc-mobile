@@ -81,3 +81,14 @@ export function sanitizeWorldMeta(raw: unknown): WorldMeta | null {
   const size = KNOWN_WORLD_SIZES.includes(raw.size) ? raw.size : clean.size;
   return { ...clean, size, updatedAt: raw.updatedAt };
 }
+
+/**
+ * A stale shell meta (captured before migration adopted 1024) must never
+ * downgrade a migrated world's size back to legacy: that mismatch is
+ * what re-broke saves in v0.4.0. Other fields still update.
+ */
+export function keepMigratedSize(existing: WorldMeta | undefined, incoming: WorldMeta): WorldMeta {
+  return existing?.size === CURRENT_WORLD_SIZE && incoming.size !== CURRENT_WORLD_SIZE
+    ? { ...incoming, size: CURRENT_WORLD_SIZE }
+    : incoming;
+}

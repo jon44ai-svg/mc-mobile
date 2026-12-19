@@ -1,6 +1,6 @@
 import type { GameEvent } from '../../domain/contracts';
 import type { ArmorSlot, HudState } from './hud';
-import type { Settings } from './settings';
+import type { Settings, WorldMeta } from './settings';
 
 /** A stored save could not be loaded and was quarantined, not overwritten. */
 export interface SaveRecoveryInfo {
@@ -9,10 +9,27 @@ export interface SaveRecoveryInfo {
   readonly detail: string;
 }
 
+/**
+ * The loaded world now lives at the current extent (legacy save migrated,
+ * broken v0.4.0 meta repaired, or shell meta was stale): the shell must
+ * adopt `meta` into its index/session or the next save re-breaks the save.
+ */
+export interface WorldMigrationInfo {
+  readonly meta: WorldMeta;
+  readonly fromSize: number;
+  /** Edits dropped for landing outside the +/-512 border (warn the user). */
+  readonly droppedEdits: number;
+  readonly droppedChunks: number;
+  /** A pre-migration backup copy of the original save is kept. */
+  readonly backupKept: boolean;
+}
+
 export interface GameCallbacks {
   onEvent(event: GameEvent): void;
   /** Settings restored from the loaded save snapshot (shell should adopt). */
   onSettingsRestored?(settings: Settings): void;
+  /** World migrated/repaired to the current extent (shell should adopt meta). */
+  onWorldMigrated?(info: WorldMigrationInfo): void;
   /** Save was corrupt/incompatible: quarantined, saving blocked until choice. */
   onSaveRecovery?(info: SaveRecoveryInfo): void;
   onHud(state: HudState): void;

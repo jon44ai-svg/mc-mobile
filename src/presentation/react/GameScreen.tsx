@@ -6,7 +6,8 @@ import type { GamePort, HudState, WorldMeta } from '../../application/ports';
 import { gameModePolicy } from '../../config/game-mode';
 import { bowDraw01, hudArmorPoints, resolvePanel } from './batch1-model';
 import { Batch1PanelOverlay } from './Batch1Panels';
-import { compassLabel, formatCoords } from './crafting';
+import { compassLabel } from './compass';
+import { formatCoords } from './crafting';
 import { useShell } from './deps';
 import { FpsGraph } from './fps-graph';
 import { FullscreenButton } from './fullscreen-button';
@@ -511,10 +512,18 @@ export function GameScreen({ worldId }: { worldId: string }): ReactNode {
         onCloseOverlay={() => closeOverlay()}
         onRespawn={() => gameRef.current?.respawn()}
         onSaveNow={() => {
-          if (canSave(ui))
-            void adaptGamePort(gameRef.current)
-              .saveNow()
-              .catch(() => false);
+          if (!canSave(ui)) return;
+          // Manual save keeps a clear standard confirmation (the 'saved'
+          // event alone only raises the quiet autosave pill, and a clean
+          // world emits no event at all). Failure surfaces via the
+          // save-failed error toast, so no confirmation on false.
+          void adaptGamePort(gameRef.current)
+            .saveNow()
+            .then((saved) => {
+              if (saved) pushToast(deps.toasts, 'World saved', 'success', TOAST_MS.confirm);
+              return saved;
+            })
+            .catch(() => false);
         }}
         onSaveAndQuit={() => void saveAndQuit()}
       />

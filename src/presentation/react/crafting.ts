@@ -96,21 +96,6 @@ export function recipeStatus(
   };
 }
 
-/**
- * Compass label for a yaw in radians. Game facing is
- * forward = (-sin yaw, -cos yaw) in (x, z), north = -Z, east = +X, so
- * yaw 0 = N, yaw -PI/2 = E, yaw +PI/2 = W: bearing runs opposite to yaw.
- * (The minimap arrow rotates by -yaw for the same reason; the two must
- * agree — labelling by +yaw mirrored east/west against the arrow.)
- */
-export function compassLabel(yaw: number): string {
-  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
-  const bearing = -yaw;
-  const normalized = ((bearing % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-  const index = Math.round(normalized / (Math.PI / 4)) % 8;
-  return dirs[index] ?? 'N';
-}
-
 export function formatCoords(coords: { readonly x: number; readonly y: number; readonly z: number }): string {
   return `${Math.floor(coords.x)}, ${Math.floor(coords.y)}, ${Math.floor(coords.z)}`;
 }

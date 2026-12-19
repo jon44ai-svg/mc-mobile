@@ -5,7 +5,16 @@ import { updateSettings } from '../settings-store';
 import { resolvePanel } from './batch1-model';
 import type { ShellDeps } from './deps';
 import type { ShellUiState } from './shell-fsm';
-import { TOAST_MS, dispatchShell, pushToast, setBackend, setFatal, setHud } from './stores';
+import {
+  TOAST_MS,
+  dispatchShell,
+  pushQuietToast,
+  pushToast,
+  setBackend,
+  setFatal,
+  setHud,
+  upsertWorld,
+} from './stores';
 
 export interface GameCallbackDeps {
   readonly deps: ShellDeps;
@@ -19,14 +28,18 @@ export function createGameCallbacks({ deps, isCancelled, currentUi, pauseGame }:
     onEvent(event: GameEvent): void {
       switch (event.type) {
         case 'saved':
-          pushToast(deps.toasts, 'World saved', 'success', TOAST_MS.flash);
+          // Every save path emits 'saved' (5s autosave, pause, quit,
+          // manual), so this is the quiet corner pill, not an
+          // announcement. Manual "Save now" pushes its own standard
+          // confirmation in GameScreen, which replaces this pill.
+          pushQuietToast(deps.toasts, 'World saved');
           break;
         case 'save-failed':
           pushToast(
             deps.toasts,
             `Could not save world (${event.message}). Progress may be lost — free up storage and save again.`,
             'error',
-            8000,
+            TOAST_MS.error,
           );
           break;
         case 'crafted': {
@@ -79,13 +92,29 @@ export function createGameCallbacks({ deps, isCancelled, currentUi, pauseGame }:
     onSettingsRestored(restored): void {
       updateSettings(deps.settings, restored);
     },
+    onWorldMigrated(info): void {
+      // Adopt the migrated extent into index + session; leaving the
+      // legacy size there re-breaks the save on the next autosave.
+      deps.worlds.upsert(info.meta);
+      upsertWorld(deps.session, info.meta);
+      if (info.droppedEdits > 0) {
+        pushToast(
+          deps.toasts,
+          `World upgraded to 1024×96: ${info.droppedEdits} block edit${info.droppedEdits === 1 ? '' : 's'} ` +
+            'outside the new border were removed.' +
+            (info.backupKept ? ' A backup of the original save is kept.' : ''),
+          'error',
+          TOAST_MS.recovery,
+        );
+      }
+    },
     onSaveRecovery(info): void {
       pushToast(
         deps.toasts,
         `This world's save could not be loaded (${info.reason}). It was quarantined, not overwritten — ` +
           'export, delete or start fresh from the Worlds screen. Saving is paused until you choose.',
         'error',
-        12_000,
+        TOAST_MS.recovery,
       );
     },
     onPauseRequest(): void {

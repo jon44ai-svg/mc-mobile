@@ -5,9 +5,12 @@ import {
   HOTBAR_SLOT_COUNT,
   INVENTORY_SLOT_COUNT,
   MAX_VITAL_POINTS,
+  CHUNK_EDITS_VERSION,
   classifySave,
   encodeSave,
   exportCode,
+  isLegacyWorldSize,
+  migrateSnapshot,
   quarantineKey,
   quarantineSave,
   type SaveClassification,
@@ -52,8 +55,15 @@ export async function exportWorld(state: RepoState, meta: WorldMeta): Promise<st
     return exportCode(snapshot);
   }
   const classification = classifySave(data, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
-  // Legacy saves export as-is; importing/loading migrates them.
-  if (classification.status === 'migratable') return exportCode({ ...classification.snapshot, meta });
+  // Legacy saves export as-is; importing/loading migrates them. The
+  // snapshot meta wins on size/sizeY: overwriting it with a stale legacy
+  // shell meta manufactures the broken legacy-size + chunkEdits-v2 shape.
+  if (classification.status === 'migratable') {
+    return exportCode({
+      ...classification.snapshot,
+      meta: { ...classification.snapshot.meta, name: meta.name, updatedAt: meta.updatedAt },
+    });
+  }
   if (classification.status !== 'ok') {
     if (classification.status === 'invalid') {
       try {
@@ -67,17 +77,35 @@ export async function exportWorld(state: RepoState, meta: WorldMeta): Promise<st
     }
     throw new Error("This world's save could not be read.");
   }
-  return exportCode({ ...classification.snapshot, meta });
+  return exportCode({
+    ...classification.snapshot,
+    meta: { ...classification.snapshot.meta, name: meta.name, updatedAt: meta.updatedAt },
+  });
 }
 
 export async function importWorld(state: RepoState, code: string, now: number): Promise<WorldMeta | null> {
   const parsed = parseWorldImport(code);
   if (!parsed) return null;
   const existing = new Set(listWorlds(state).map((w) => w.id));
-  const meta: WorldMeta = existing.has(parsed.meta.id)
+  let meta: WorldMeta = existing.has(parsed.meta.id)
     ? { ...parsed.meta, id: newWorldId(now), name: `${parsed.meta.name} (imported)`, updatedAt: now }
     : { ...parsed.meta, updatedAt: now };
-  if (parsed.snapshot) await state.worldStore.save(meta.id, encodeSave({ ...parsed.snapshot, meta }));
+  let snapshot = parsed.snapshot;
+  if (snapshot?.chunkEdits?.version === CHUNK_EDITS_VERSION && isLegacyWorldSize(meta.size)) {
+    // Broken v0.4.0 export (legacy size + v2): repair the meta on import
+    // instead of storing the shape that used to brick the world.
+    const repaired = migrateSnapshot(snapshot);
+    if (repaired.status === 'migrated') {
+      snapshot = repaired.snapshot;
+      meta = { ...meta, size: repaired.snapshot.meta.size };
+    }
+  }
+  if (snapshot) {
+    await state.worldStore.save(
+      meta.id,
+      encodeSave({ ...snapshot, meta: { ...snapshot.meta, id: meta.id, name: meta.name, updatedAt: now } }),
+    );
+  }
   upsert(state, meta);
   return meta;
 }

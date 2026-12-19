@@ -3,6 +3,7 @@ import { viewportSize } from './browser-seams';
 import { emitEvent, emitHud, logAction, logEvent, teleportToSpawn } from './events';
 import type { GameState } from './game-state';
 import { PORTRAIT_FOV_GAIN_DEGREES, PORTRAIT_FOV_MAX_DEGREES } from './game-tuning';
+import { captureLastSessionMetrics } from './metrics-session';
 import { registerWorldMetricsProvider } from './metrics-world-port';
 import type { Settings } from './ports';
 import { saveNow } from './save-game';
@@ -19,6 +20,8 @@ export function pauseGame(state: GameState): void {
   state.audio.pause();
   void saveNow(state);
   emitHud(state);
+  // Bind last-session metrics so title-screen export reports this game.
+  if (state.settings.diagnosticsEnabled) captureLastSessionMetrics(state.hud);
 }
 
 export function resumeGame(state: GameState): void {
@@ -48,6 +51,8 @@ export function disposeGame(state: GameState): void {
   state.swimOverlay?.dispose();
   state.swimOverlay = null;
   for (const dispose of state.disposers.splice(0)) dispose();
+  // Capture before unregistering: afterwards world readings read null.
+  if (state.settings.diagnosticsEnabled) captureLastSessionMetrics(state.hud);
   registerWorldMetricsProvider(null);
   disposeRendering(state);
   state.audio.dispose();

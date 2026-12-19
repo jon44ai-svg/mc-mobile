@@ -234,3 +234,14 @@ requirement changes, append a new entry that supersedes the old one.
   (title screen, seed 42 creative spawn 0,20,8, chicken/pig/sheep/
   cows, water pond) and said: "Theres a flicker and mob textures
   and health and swimming details aren't detailed enough".
+- `2026-12-19T11:31+02:00` — Jo approved the v0.4.1 fix wave
+  (5 parallel streams from origin/main `23db115`, v0.4.0):
+  legacy-save migration recovery, toast fix, metrics fix, compass
+  needle east/west mirroring (reported from Jo's v0.3.2 video:
+  heading SE, needle points SW; untouched in v0.4.0), and
+  changelog/docs + version bump to 0.4.1. Compass label and
+  minimap needle must agree on all eight headings
+  (N NE E SE S SW W NW), pinned by unit tests. Test APK
+  versionCode 401 so it installs over the v0.3.1 test APK
+  (versionCode 301) and v0.4.0 (40) keeping saves. Local commits
+  per stream, no push without separate approval.
