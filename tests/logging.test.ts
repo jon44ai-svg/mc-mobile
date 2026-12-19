@@ -28,7 +28,7 @@ describe('RingBuffer', () => {
 });
 
 describe('EventLog', () => {
-  it('stamps seq + relative t, exports a v1 envelope', () => {
+  it('stamps seq + relative t, exports a v2 envelope', () => {
     let now = 1_000_000;
     const log = new EventLog({ now: () => now, sessionId: 'test1234' });
     log.record({ kind: 'note', message: 'hello' });
@@ -36,7 +36,7 @@ describe('EventLog', () => {
     log.record({ kind: 'fps', fps: 60 });
     const envelope = log.exportEnvelope('0.1.0');
     expect(envelope.schema).toBe('voxel-sandbox-log');
-    expect(envelope.version).toBe(1);
+    expect(envelope.version).toBe(2);
     expect(envelope.sessionId).toBe('test1234');
     expect(envelope.eventCount).toBe(2);
     expect(envelope.droppedCount).toBe(0);
