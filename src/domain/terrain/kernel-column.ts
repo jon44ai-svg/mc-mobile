@@ -4,16 +4,16 @@ import type { Biome, TerrainPreset } from './kernel-height';
 import {
   COAL_ORE_CHANCE,
   DESERT_BOULDER_CHANCE,
-  DIAMOND_MAX_Y,
+  DIAMOND_MAX_HEIGHT_FRACTION,
   DIAMOND_ORE_CHANCE,
   FLOWER_CHANCE_DEFAULT,
   FLOWER_CHANCE_FOREST,
   FLOWER_CHANCE_JUNGLE,
   FLOWER_CHANCE_SAVANNA,
-  GOLD_MAX_Y,
+  GOLD_MAX_HEIGHT_FRACTION,
   GOLD_ORE_CHANCE,
   GRAVEL_POCKET_CHANCE,
-  IRON_MAX_Y,
+  IRON_MAX_HEIGHT_FRACTION,
   IRON_ORE_CHANCE,
   ROCKY_ABOVE_WATER_BLOCKS,
   ROCKY_GRAVEL_CHANCE,
@@ -21,6 +21,7 @@ import {
   SAVANNA_SAND_PATCH_CHANCE,
   SURFACE_ROCK_CHANCE,
   SWAMP_LILY_CHANCE,
+  oreMaxY,
 } from './tuning';
 
 export interface ColumnParams {
@@ -67,6 +68,32 @@ export function columnBlockId(p: ColumnParams, x: number, y: number, z: number, 
   return BLOCK.stone;
 }
 
+/**
+ * Write one terrain column (bedrock..surface, then water to waterLevel)
+ * into a strided voxel buffer: index = base + y * stride. The deep
+ * stone run skips per-voxel kernel calls; edge rows (rough bedrock,
+ * subsurface, surface, desert sandstone) go through columnBlockId, so
+ * output is identical to filling voxel-by-voxel with it.
+ */
+export function writeColumn(
+  data: Uint8Array,
+  base: number,
+  stride: number,
+  p: ColumnParams,
+  x: number,
+  z: number,
+  h: number,
+  biome: Biome,
+  ceilingY: number,
+): void {
+  data[base] = BLOCK.bedrock;
+  for (let y = 1; y <= h; y++) {
+    const deepStone = y >= 2 && y <= h - 4 && !(biome === 'desert' && y >= h - 5);
+    data[base + y * stride] = deepStone ? BLOCK.stone : columnBlockId(p, x, y, z, h, biome);
+  }
+  for (let y = h + 1; y <= Math.min(p.waterLevel, ceilingY); y++) data[base + y * stride] = BLOCK.water;
+}
+
 export interface OreCell {
   readonly id: number;
   readonly maxY: number;
@@ -75,9 +102,12 @@ export interface OreCell {
 /** 2x2x2-cell ore roll; priority diamond>gold>iron>coal>gravel, depth-banded. */
 export function oreCell(seed: number, cx: number, cy: number, cz: number, sy: number): OreCell | null {
   const oreSeed = saltedSeed(seed, SALT.ore);
-  if (hash3(cx, cy, cz, oreSeed + 4) < DIAMOND_ORE_CHANCE) return { id: BLOCK.diamondOre, maxY: DIAMOND_MAX_Y };
-  if (hash3(cx, cy, cz, oreSeed + 3) < GOLD_ORE_CHANCE) return { id: BLOCK.goldOre, maxY: GOLD_MAX_Y };
-  if (hash3(cx, cy, cz, oreSeed + 2) < IRON_ORE_CHANCE) return { id: BLOCK.ironOre, maxY: IRON_MAX_Y };
+  if (hash3(cx, cy, cz, oreSeed + 4) < DIAMOND_ORE_CHANCE)
+    return { id: BLOCK.diamondOre, maxY: oreMaxY(DIAMOND_MAX_HEIGHT_FRACTION, sy) };
+  if (hash3(cx, cy, cz, oreSeed + 3) < GOLD_ORE_CHANCE)
+    return { id: BLOCK.goldOre, maxY: oreMaxY(GOLD_MAX_HEIGHT_FRACTION, sy) };
+  if (hash3(cx, cy, cz, oreSeed + 2) < IRON_ORE_CHANCE)
+    return { id: BLOCK.ironOre, maxY: oreMaxY(IRON_MAX_HEIGHT_FRACTION, sy) };
   if (hash3(cx, cy, cz, oreSeed + 1) < COAL_ORE_CHANCE) return { id: BLOCK.coalOre, maxY: sy };
   if (hash3(cx, cy, cz, saltedSeed(seed, SALT.gravel)) < GRAVEL_POCKET_CHANCE) return { id: BLOCK.gravel, maxY: sy };
   return null;

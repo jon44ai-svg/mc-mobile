@@ -14,10 +14,13 @@ import {
   FOREST_MIN_MOISTURE,
   JUNGLE_MIN_MOISTURE,
   JUNGLE_MIN_TEMP,
+  ISLAND_OCEAN_FLOOR_BELOW_WATER_BLOCKS,
   LAKE_THRESHOLD,
   MOUNTAIN_HEIGHT_AMPLITUDE_BLOCKS,
   MOUNTAIN_RIDGE_HEIGHT_BLOCKS,
+  MOUNTAIN_SURFACE_ABOVE_WATER_BLOCKS,
   NORMAL_HEIGHT_AMPLITUDE_BLOCKS,
+  NORMAL_SURFACE_ABOVE_WATER_BLOCKS,
   RIVER_CORE_WIDTH,
   RIVER_HALF_WIDTH,
   SAVANNA_MAX_MOISTURE,
@@ -70,7 +73,7 @@ export interface HeightParams {
 function shapeWaterFeatures(p: HeightParams, x: number, z: number, baseH: number, climate?: Climate): number {
   const wl = p.waterLevel;
   let h = baseH;
-  if (h <= wl + 5) {
+  if (h <= wl + 8) {
     const c = climate ?? climateAt(p.seed, x, z);
     if (isSwampClimate(c.temp, c.moist)) {
       const pool = fbm2(x, z, saltedSeed(p.seed, SALT.lake + 7), POOL_OCTAVES);
@@ -107,16 +110,19 @@ export function heightKernel(p: HeightParams, x: number, z: number, climate?: Cl
     const r = fbm2(x, z, saltedSeed(p.seed, SALT.height + 16), RIDGE_OCTAVES);
     const ridge = 1 - Math.abs(2 * r - 1);
     h = Math.round(
-      wl + 1 + (n - 0.5) * 2 * MOUNTAIN_HEIGHT_AMPLITUDE_BLOCKS + ridge * ridge * MOUNTAIN_RIDGE_HEIGHT_BLOCKS,
+      wl +
+        MOUNTAIN_SURFACE_ABOVE_WATER_BLOCKS +
+        (n - 0.5) * 2 * MOUNTAIN_HEIGHT_AMPLITUDE_BLOCKS +
+        ridge * ridge * MOUNTAIN_RIDGE_HEIGHT_BLOCKS,
     );
   } else {
-    h = Math.round(wl + 3 + (n - 0.5) * 2 * NORMAL_HEIGHT_AMPLITUDE_BLOCKS);
+    h = Math.round(wl + NORMAL_SURFACE_ABOVE_WATER_BLOCKS + (n - 0.5) * 2 * NORMAL_HEIGHT_AMPLITUDE_BLOCKS);
   }
   if (p.preset === 'island' && p.island !== undefined) {
     const dx = (x - p.island.sx / 2) / (p.island.sx / 2);
     const dz = (z - p.island.sz / 2) / (p.island.sz / 2);
     const falloff = clamp(1.35 - 1.5 * (dx * dx + dz * dz), 0, 1);
-    const floor = wl - 5;
+    const floor = wl - ISLAND_OCEAN_FLOOR_BELOW_WATER_BLOCKS;
     return clamp(Math.floor(floor + (h + 1 - floor) * falloff), 3, p.cap);
   }
   return clamp(shapeWaterFeatures(p, x, z, h, climate), 3, p.cap);
@@ -130,7 +136,7 @@ export function biomeKernel(p: HeightParams, x: number, z: number, h: number, kn
   const temp = climate.temp - Math.max(0, h - wl) * ALTITUDE_LAPSE_PER_BLOCK;
   const moist = climate.moist;
   // Swamp claims its pools (h down to wl-1), so it precedes beach/ocean.
-  if (h >= wl - 2 && h <= wl + 4 && isSwampClimate(climate.temp, moist)) return 'swamp';
+  if (h >= wl - 2 && h <= wl + 6 && isSwampClimate(climate.temp, moist)) return 'swamp';
   if (h < wl) return 'ocean';
   if (h <= wl + 1) return 'beach';
   if (temp < SNOW_MAX_TEMP) return 'snow';

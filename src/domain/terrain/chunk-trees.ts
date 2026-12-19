@@ -9,6 +9,7 @@ import {
   type TerrainPreset,
 } from './kernel-height';
 import { stampCanopy, stampTrunk, treeDensity, treeKindForBiome, treeShape, type TreeOrigin } from './kernel-tree';
+import { TREE_MAX_ABOVE_WATER_BLOCKS } from './tuning';
 
 export const TREE_CANOPY_RADIUS = 3;
 export const CHUNK_Y = WORLD_HEIGHT;
@@ -38,7 +39,8 @@ function originAt(
   if (density === 0 || densityRoll >= density) return null;
   if (h <= params.waterLevel + 1) return null;
   const savannaSand = biome === 'savanna' && hash2(x, z, saltedSeed(params.seed, SALT.decor + 11)) < 0.35;
-  const surfaceOk = biome === 'snow' || biome === 'swamp' || savannaSand || h < params.waterLevel + 10;
+  const surfaceOk =
+    biome === 'snow' || biome === 'swamp' || savannaSand || h < params.waterLevel + TREE_MAX_ABOVE_WATER_BLOCKS;
   if (!surfaceOk) return null;
   const maxSlope = biome === 'jungle' ? 2 : 1;
   for (const [nx, nz] of [

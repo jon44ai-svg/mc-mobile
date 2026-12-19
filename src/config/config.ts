@@ -12,9 +12,9 @@ export const APP_VERSION: string = version;
 
 export const DEFAULT_SEED = 1337;
 export const DEFAULT_WORLD_SIZE = 48;
-export const WORLD_HEIGHT = 40;
+export const WORLD_HEIGHT = 96;
 export const CHUNK_SIZE = 16;
-export const WATER_LEVEL = 11;
+export const WATER_LEVEL = 26;
 
 export const INVENTORY_CAPACITY = 36;
 export const HOTBAR_SIZE = 9;

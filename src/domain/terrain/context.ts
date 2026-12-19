@@ -15,6 +15,8 @@ export interface GenContext {
   readonly dims: Dims;
   readonly heights: Int16Array;
   readonly biomes: Biome[];
+  /** Voxel buffer, index (y * sz + z) * sx + x; get/set wrap it. */
+  readonly data: Uint8Array;
   readonly get: VoxelGet;
   readonly set: VoxelSet;
 }

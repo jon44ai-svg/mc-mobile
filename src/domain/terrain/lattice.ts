@@ -1,14 +1,36 @@
 import { hash3, lerp, smooth } from './hash';
 
-/** Precomputed coarse 3D lattice: cave sampling without 8 hashes/voxel. */
+/** Lattice-cell origin offset, so a chunk can precompute only its window. */
+export interface LatticeOrigin {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/**
+ * Precomputed coarse 3D lattice: cave sampling without 8 hashes/voxel.
+ * Sample coordinates are world coordinates; `origin` (in lattice cells)
+ * shifts which window of the infinite hash lattice is materialised, so
+ * chunk-local and bounded sampling agree at the same world column.
+ * Callers must size the window to cover every sampled cell plus one.
+ */
 export class Lattice3 {
   readonly #values: Float32Array;
   readonly #nx: number;
   readonly #ny: number;
   readonly #spacing: number;
+  readonly #origin: LatticeOrigin;
 
-  constructor(seed: number, spacing: number, sizeX: number, sizeY: number, sizeZ: number) {
+  constructor(
+    seed: number,
+    spacing: number,
+    sizeX: number,
+    sizeY: number,
+    sizeZ: number,
+    origin: LatticeOrigin = { x: 0, y: 0, z: 0 },
+  ) {
     this.#spacing = Math.max(1, spacing);
+    this.#origin = origin;
     this.#nx = Math.floor(sizeX / this.#spacing) + 2;
     this.#ny = Math.floor(sizeY / this.#spacing) + 2;
     const nz = Math.floor(sizeZ / this.#spacing) + 2;
@@ -16,7 +38,7 @@ export class Lattice3 {
     for (let iz = 0; iz < nz; iz++) {
       for (let iy = 0; iy < this.#ny; iy++) {
         for (let ix = 0; ix < this.#nx; ix++) {
-          this.#values[(iz * this.#ny + iy) * this.#nx + ix] = hash3(ix, iy, iz, seed);
+          this.#values[(iz * this.#ny + iy) * this.#nx + ix] = hash3(ix + origin.x, iy + origin.y, iz + origin.z, seed);
         }
       }
     }
@@ -26,16 +48,16 @@ export class Lattice3 {
     const gx = x / this.#spacing;
     const gy = y / this.#spacing;
     const gz = z / this.#spacing;
-    const xi = Math.floor(gx);
-    const yi = Math.floor(gy);
-    const zi = Math.floor(gz);
-    const fx = smooth(gx - xi);
-    const fy = smooth(gy - yi);
-    const fz = smooth(gz - zi);
+    const cellX = Math.floor(gx);
+    const cellY = Math.floor(gy);
+    const cellZ = Math.floor(gz);
+    const fx = smooth(gx - cellX);
+    const fy = smooth(gy - cellY);
+    const fz = smooth(gz - cellZ);
     const nx = this.#nx;
     const layer = this.#ny * nx;
     const v = this.#values;
-    const base = zi * layer + yi * nx + xi;
+    const base = (cellZ - this.#origin.z) * layer + (cellY - this.#origin.y) * nx + (cellX - this.#origin.x);
     const c000 = v[base] ?? 0;
     const c100 = v[base + 1] ?? 0;
     const c010 = v[base + nx] ?? 0;
