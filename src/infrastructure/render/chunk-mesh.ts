@@ -72,8 +72,22 @@ export function installChunkMesh(
 }
 
 export function disposeChunkMesh(slots: ChunkMeshSlots): void {
+  slots.opaqueMesh?.removeFromParent();
+  slots.translucentMesh?.removeFromParent();
   slots.opaqueMesh?.geometry.dispose();
   slots.translucentMesh?.geometry.dispose();
   slots.opaqueMesh = null;
   slots.translucentMesh = null;
+}
+
+/** Move kept meshes to a new section origin (window shift remap). */
+export function repositionChunkMesh(
+  slots: ChunkMeshSlots,
+  origin: { readonly x: number; readonly y: number; readonly z: number },
+): void {
+  for (const mesh of [slots.opaqueMesh, slots.translucentMesh]) {
+    if (!mesh) continue;
+    mesh.position.set(origin.x, origin.y, origin.z);
+    mesh.updateMatrix();
+  }
 }

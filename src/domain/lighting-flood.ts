@@ -1,4 +1,4 @@
-import { MAX_LIGHT, type LightingInput, type LightingResult } from './lighting';
+import { MAX_LIGHT, type LightingInput, type LightingResult, type LightTable } from './lighting';
 
 /** BFS flood over a voxel snapshot; index `(y*sz+z)*sx+x`. */
 interface Flood {
@@ -50,9 +50,7 @@ function spread(f: Flood, light: Uint8Array, idx: number, skyMode: boolean): voi
 }
 
 function flood(f: Flood, light: Uint8Array, skyMode: boolean): void {
-  // `size`, not head===tail, decides emptiness: a queue holding every
-  // voxel is full, and head===tail would read it as empty and drop
-  // the whole flood (regression: alternating bright/dim emitters).
+  // `size`, not head===tail, decides emptiness (full queue regression).
   while (f.size > 0) {
     const idx = f.queue[f.head] ?? 0;
     f.inQueue[idx] = 0;
@@ -110,6 +108,18 @@ function seedSkyBoundary(f: Flood, sky: Uint8Array): void {
 
 const clampLight = (v: number): number => Math.min(MAX_LIGHT, Math.max(0, Math.floor(v) || 0));
 
+export function flattenLightTable(table: LightTable): { emissive: Uint8Array; opacity: Uint8Array } {
+  const emissive = new Uint8Array(256);
+  const opacity = new Uint8Array(256);
+  for (let id = 0; id < table.length && id < 256; id++) {
+    const info = table[id];
+    if (info === undefined) continue;
+    emissive[id] = clampLight(info.emissive);
+    opacity[id] = clampLight(info.opacity);
+  }
+  return { emissive, opacity };
+}
+
 export function computeLighting(input: LightingInput): LightingResult {
   const sx = Math.max(0, Math.floor(input.sx) || 0);
   const sy = Math.max(0, Math.floor(input.sy) || 0);
@@ -118,14 +128,7 @@ export function computeLighting(input: LightingInput): LightingResult {
   const block = new Uint8Array(n);
   const sky = new Uint8Array(n);
   if (n === 0 || input.data.length < n) return { block, sky };
-  const emissive = new Uint8Array(256);
-  const opacity = new Uint8Array(256);
-  for (let id = 0; id < input.table.length && id < 256; id++) {
-    const info = input.table[id];
-    if (info === undefined) continue;
-    emissive[id] = clampLight(info.emissive);
-    opacity[id] = clampLight(info.opacity);
-  }
+  const { emissive, opacity } = flattenLightTable(input.table);
   const f: Flood = {
     data: input.data,
     opacity,

@@ -98,7 +98,9 @@ describe('WorldRenderer dispatch guards', () => {
     renderer.update();
     const first = worker.jobs[0];
     if (!first) throw new Error('job not dispatched');
-    const torchIndex = (9 * world.sz + 8) * world.sx + 8;
+    // Jobs carry section+halo snapshots: torch at world (8,9,8) is at
+    // halo coords (9,10,9) in the 18^3 volume of chunk (0,0,0).
+    const torchIndex = (10 * 18 + 9) * 18 + 9;
     expect(first.blockLight?.[torchIndex] ?? 0).toBe(0);
     world.set(8, 9, 8, BLOCK.torch); // edit while job in flight
     worker.emit(resultFor(first)); // finishing worker dispatches next job
