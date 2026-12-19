@@ -1,38 +1,18 @@
 import { WORLD_HEIGHT } from '../config/config';
 import { bodyCollides, bodyOverlapsBlock, moveBodyAxis, type Axis, type BodyDimensions } from './aabb';
 import type { ISolidityProbe, Vec2, Vec3 } from './contracts';
+import type { MoveOptions, PlayerConfig } from './player-config';
 import { updatePlayer } from './player-update';
+import { advanceStepEye, createStepEyeState, type StepEyeState } from './step-smoothing';
 import { createSwimState, type SwimState } from './swim';
 
 export { CLIMB_SPEED, climbVelocity, type ClimbIntent } from './climb';
+export type { MoveOptions, PlayerConfig } from './player-config';
 
-export interface PlayerConfig {
-  readonly width: number;
-  readonly height: number;
-  readonly eye: number;
-  readonly speed: number;
-  readonly jump: number;
-  readonly gravity: number;
-  readonly sprintMultiplier?: number;
-  readonly flySpeed?: number;
-  readonly swimSpeed?: number;
-  readonly terminalVelocity?: number;
-  readonly stepHeight?: number;
-  readonly climbSpeed?: number;
-}
-
-export interface MoveOptions {
-  readonly sprint?: boolean;
-  readonly fly?: boolean;
-  readonly downHeld?: boolean;
-  readonly inLiquid?: boolean;
-  readonly headInLiquid?: boolean;
-  /** Y of the liquid surface above the feet; enables true buoyancy. */
-  readonly liquidSurfaceY?: number | null;
-  /** False in creative: air never drains, no drowning. Default true. */
-  readonly takesDamage?: boolean;
-  readonly climbing?: boolean;
-}
+const DEFAULT_STEP_EYE_SMOOTH_SECONDS = 0.12;
+const DEFAULT_STEP_DOWN_MAX_DESCENT_BLOCKS_PER_SECOND = 3.6;
+const MAX_FRAME_SECONDS = 0.05;
+const MOVE_INPUT_EPSILON = 0.01;
 
 function validateConfig(config: PlayerConfig): PlayerConfig {
   for (const [name, value] of Object.entries(config)) {
@@ -61,6 +41,8 @@ export class Player {
   readonly #config: PlayerConfig;
   readonly #isSolid: ISolidityProbe;
   readonly #dimensions: BodyDimensions;
+  readonly #stepEye: StepEyeState = createStepEyeState();
+  #pendingStepRiseBlocks = 0;
 
   constructor(config: PlayerConfig, isSolid: ISolidityProbe) {
     this.#config = validateConfig(config);
@@ -106,7 +88,17 @@ export class Player {
   }
 
   moveAxis(axis: Axis, deltaBlocks: number): boolean {
-    return moveBodyAxis(this, this.#dimensions, this.#isSolid, axis, deltaBlocks, this.#config.stepHeight ?? 0);
+    return moveBodyAxis(
+      this,
+      this.#dimensions,
+      this.#isSolid,
+      axis,
+      deltaBlocks,
+      this.#config.stepHeight ?? 0,
+      (rise) => {
+        this.#pendingStepRiseBlocks += rise;
+      },
+    );
   }
 
   update(dtSeconds: number, move: Vec2, jumpHeld: boolean, options: MoveOptions = {}): void {
@@ -116,10 +108,33 @@ export class Player {
     // unaided. Push up to the first free position, up to the world
     // top; normal play is never embedded, so this is inert then.
     if (this.embedded) this.depenetrate(WORLD_HEIGHT);
+    const startFeetY = this.pos.y;
+    this.#pendingStepRiseBlocks = 0;
     updatePlayer(this, this.#config, (axis, delta) => this.moveAxis(axis, delta), dtSeconds, move, jumpHeld, options);
+    const dt = Number.isFinite(dtSeconds) ? Math.max(0, Math.min(dtSeconds, MAX_FRAME_SECONDS)) : 0;
+    advanceStepEye(
+      this.#stepEye,
+      {
+        dtSeconds: dt,
+        autoStepRiseBlocks: this.#pendingStepRiseBlocks,
+        feetY: this.pos.y,
+        feetDeltaYBlocks: this.pos.y - startFeetY,
+        onGround: this.onGround,
+        verticalVelocityBlocksPerSecond: this.vel.y,
+        wantsHorizontalMove: Math.hypot(move.x, move.z) > MOVE_INPUT_EPSILON,
+        freeMovement: (options.fly ?? false) || (options.inLiquid ?? false) || (options.climbing ?? false),
+      },
+      {
+        smoothSeconds: this.#config.stepEyeSmoothSeconds ?? DEFAULT_STEP_EYE_SMOOTH_SECONDS,
+        stepDownMaxDescentBlocksPerSecond:
+          this.#config.stepDownMaxDescentBlocksPerSecond ?? DEFAULT_STEP_DOWN_MAX_DESCENT_BLOCKS_PER_SECOND,
+        maxStepBlocks: this.#config.stepHeight ?? 0,
+      },
+    );
   }
 
+  /** Eye position including the auto-step smoothing offset. */
   get eyePosition(): Vec3 {
-    return { x: this.pos.x, y: this.pos.y + this.#config.eye, z: this.pos.z };
+    return { x: this.pos.x, y: this.pos.y + this.#config.eye + this.#stepEye.offsetBlocks, z: this.pos.z };
   }
 }
