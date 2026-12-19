@@ -1,4 +1,4 @@
-import { MOB_HEALTH_BAR_VISIBLE_MS } from '../../config/health';
+import { MOB_DAMAGE_NUMBER_MS, MOB_HEALTH_BAR_VISIBLE_MS } from '../../config/health';
 import type { Vec3 } from '../contracts';
 
 /**
@@ -74,4 +74,18 @@ export function projectToScreen(point: Vec3, view: CameraView): ScreenPoint | nu
     y: 0.5 - up / forward / (2 * tanHalfFov),
     distanceBlocks: Math.hypot(dx, dy, dz),
   };
+}
+
+export interface MobDamageNumberInput {
+  readonly lastDamageAmount: number | null;
+  readonly lastDamagedAtMs: number | null;
+  readonly nowMs: number;
+}
+
+/** Floating "-N" shows for MOB_DAMAGE_NUMBER_MS after a landed hit. */
+export function mobDamageNumberVisible(input: MobDamageNumberInput): boolean {
+  if (input.lastDamageAmount === null || input.lastDamageAmount <= 0) return false;
+  if (input.lastDamagedAtMs === null) return false;
+  const ageMs = input.nowMs - input.lastDamagedAtMs;
+  return ageMs >= 0 && ageMs <= MOB_DAMAGE_NUMBER_MS;
 }

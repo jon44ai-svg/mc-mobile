@@ -54,7 +54,6 @@ export function attackOrStartBreak(state: GameState, source = 'unknown'): void {
       recordMobDamage(state.mobDamageById, { mobId: mob.id, amount: damage, nowMs: performance.now() });
       for (const event of result.events) emitEvent(state, event);
       if (result.died) {
-        emitEvent(state, { type: 'mob-died', kind: mob.kind });
         if (state.policy.collectsDrops) {
           for (const drop of result.drops) {
             state.bag.inventory.add(drop.itemId, drop.count);

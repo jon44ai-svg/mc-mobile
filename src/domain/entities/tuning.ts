@@ -1,8 +1,8 @@
 /** Mob AI/physics tuning. Interim home: these belong in src/config (not owned here). */
-export const HURT_FLASH_SECONDS = 0.25;
-export const KNOCKBACK_STRENGTH_HOSTILE = 5;
-export const KNOCKBACK_STRENGTH_PASSIVE = 6.5;
-export const KNOCKBACK_POP_UP_SPEED = 3.5;
+export const HURT_FLASH_SECONDS = 0.35;
+export const KNOCKBACK_STRENGTH_HOSTILE = 6.5;
+export const KNOCKBACK_STRENGTH_PASSIVE = 8;
+export const KNOCKBACK_POP_UP_SPEED = 4.2;
 export const FLEE_SPEED_MULTIPLIER = 1.6;
 export const FLEE_SECONDS = 3;
 export const CHASE_SPEED_MULTIPLIER = 1.15;
