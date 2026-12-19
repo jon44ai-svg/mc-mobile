@@ -4,12 +4,19 @@ import { createStore, type Store } from '@tanstack/react-store';
 
 export type ToastKind = 'info' | 'success' | 'error';
 
+export interface ToastAction {
+  readonly label: string;
+  readonly onAction: () => void;
+}
+
 export interface Toast {
   readonly id: string;
   readonly kind: ToastKind;
   readonly message: string;
   readonly createdAt: number;
+  /** 0 = persistent until dismissed or acted on (pruneToasts keeps it). */
   readonly timeoutMs: number;
+  readonly action: ToastAction | null;
 }
 
 export interface ToastsState {
@@ -38,6 +45,18 @@ export function createToastsStore(): ToastsStore {
 
 let toastSeq = 0;
 
+function push(store: ToastsStore, toast: Omit<Toast, 'id' | 'createdAt'>, now: number): string {
+  toastSeq += 1;
+  const id = `toast-${now}-${toastSeq}`;
+  store.setState((prev) => {
+    // Collapse an identical still-visible toast instead of stacking dupes
+    // (e.g. repeated "Saved" from autosave).
+    const withoutDupe = prev.toasts.filter((t) => !(t.message === toast.message && t.kind === toast.kind));
+    return { toasts: [...withoutDupe, { ...toast, id, createdAt: now }].slice(-MAX_TOASTS) };
+  });
+  return id;
+}
+
 export function pushToast(
   store: ToastsStore,
   message: string,
@@ -45,15 +64,16 @@ export function pushToast(
   timeoutMs = 4000,
   now: number = Date.now(),
 ): string {
-  toastSeq += 1;
-  const id = `toast-${now}-${toastSeq}`;
-  store.setState((prev) => {
-    // Collapse an identical still-visible toast instead of stacking dupes
-    // (e.g. repeated "Saved" from autosave).
-    const withoutDupe = prev.toasts.filter((t) => !(t.message === message && t.kind === kind));
-    return { toasts: [...withoutDupe, { id, kind, message, createdAt: now, timeoutMs }].slice(-MAX_TOASTS) };
-  });
-  return id;
+  return push(store, { message, kind, timeoutMs, action: null }, now);
+}
+
+/**
+ * Persistent toast with one tappable action (e.g. "Update available" ->
+ * Reload). Never auto-expires: the user dismisses it or taps the action,
+ * which also dismisses it (see ToastViewport).
+ */
+export function pushActionToast(store: ToastsStore, message: string, action: ToastAction): string {
+  return push(store, { message, kind: 'info', timeoutMs: 0, action }, Date.now());
 }
 
 export function dismissToast(store: ToastsStore, id: string): void {

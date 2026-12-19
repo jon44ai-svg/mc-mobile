@@ -1,5 +1,11 @@
 import type { GameMode } from '../../domain/contracts';
 
+/** Rendered/streamed window edge in blocks; world extent is independent. */
+export type RenderDistance = 64 | 96 | 128 | 192;
+
+// oxlint-disable-next-line eslint/no-magic-numbers -- these literals are the named config itself
+export const RENDER_DISTANCES: readonly RenderDistance[] = [64, 96, 128, 192];
+
 /** User settings layered over CONFIG defaults; persisted by the shell. */
 export interface Settings {
   sensitivity: number;
@@ -21,6 +27,8 @@ export interface Settings {
   diagnosticsEnabled: boolean;
   /** Death rule: true = keep inventory/armor, false = drop (vanilla). */
   keepInventory: boolean;
+  /** Render distance in blocks; applies on next world load. */
+  renderDistance: RenderDistance;
 }
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
@@ -40,6 +48,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   backend: 'auto',
   diagnosticsEnabled: true,
   keepInventory: false,
+  renderDistance: 128,
 });
 
 const QUALITIES: readonly Settings['quality'][] = ['auto', 'high', 'balanced', 'low'];
@@ -53,7 +62,7 @@ function boolSetting(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
-function oneOfSetting<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+function oneOfSetting<T>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.find((candidate) => candidate === value) ?? fallback;
 }
 
@@ -81,6 +90,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     backend: oneOfSetting(src.get('backend'), BACKENDS, d.backend),
     diagnosticsEnabled: boolSetting(src.get('diagnosticsEnabled'), d.diagnosticsEnabled),
     keepInventory: boolSetting(src.get('keepInventory'), d.keepInventory),
+    renderDistance: oneOfSetting(src.get('renderDistance'), RENDER_DISTANCES, d.renderDistance),
   };
 }
 

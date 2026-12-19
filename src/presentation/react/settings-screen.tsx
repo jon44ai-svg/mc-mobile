@@ -1,12 +1,12 @@
 import { useSelector } from '@tanstack/react-store';
 import type { ReactNode } from 'react';
 
-import type { Settings } from '../../application/ports';
+import { RENDER_DISTANCES, type Settings } from '../../application/ports';
 import { resetSettings, updateSettings } from '../settings-store';
 import { useShell } from './deps';
 import { FullscreenButton } from './fullscreen-button';
 import { LogPanel } from './LogPanel';
-import { RangeField, ToggleField, formatPercent } from './settings-fields';
+import { RangeField, SegmentedField, ToggleField, formatPercent } from './settings-fields';
 import { pushToast } from './stores';
 // ---------------------------------------------------------------- Settings
 import { ScreenShell } from './ui';
@@ -23,6 +23,7 @@ export function SettingsPanel(): ReactNode {
   const fov = useSelector(deps.settings, (s) => s.fov);
   const quality = useSelector(deps.settings, (s) => s.quality);
   const backend = useSelector(deps.settings, (s) => s.backend);
+  const renderDistance = useSelector(deps.settings, (s) => s.renderDistance);
   const showFps = useSelector(deps.settings, (s) => s.showFps);
   const showFpsGraph = useSelector(deps.settings, (s) => s.showFpsGraph);
   const sfxVolume = useSelector(deps.settings, (s) => s.sfxVolume);
@@ -126,6 +127,12 @@ export function SettingsPanel(): ReactNode {
             <option value="webgl">WebGL</option>
           </select>
         </label>
+        <SegmentedField
+          label="Render distance (blocks, applies next world load)"
+          value={renderDistance}
+          options={RENDER_DISTANCES.map((blocks) => ({ value: blocks, label: `${blocks} blocks` }))}
+          onChange={(v) => patch({ renderDistance: v })}
+        />
         <ToggleField label="Show realtime FPS" checked={showFps} onChange={(v) => patch({ showFps: v })} />
         <ToggleField
           label="Show FPS graph (last 60 seconds)"
