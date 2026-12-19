@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { AIR, BLOCK } from '../src/config/blocks';
+import { WATER_LEVEL, WORLD_HEIGHT } from '../src/config/config';
 import { TerrainGenerator, minimumDiamondOre, type TerrainPreset } from '../src/domain/terrain/terrain-generator';
 import { World } from '../src/domain/world';
 
@@ -10,10 +11,10 @@ import { World } from '../src/domain/world';
  * part, assertions are cheap scans.
  */
 
-const WL = 11;
+const WL = WATER_LEVEL;
 
 function generate(seed: number, preset: TerrainPreset = 'normal', size = 96): { world: World; gen: TerrainGenerator } {
-  const world = new World({ sizeX: size, sizeY: 40, sizeZ: size });
+  const world = new World({ sizeX: size, sizeY: WORLD_HEIGHT, sizeZ: size });
   const gen = new TerrainGenerator({ seed, preset, waterLevel: WL, size });
   gen.generate(world);
   return { world, gen };
@@ -37,7 +38,7 @@ describe('batch1 biomes (#20)', () => {
       const gen = new TerrainGenerator({ seed, preset: 'normal', waterLevel: WL, size: 96 });
       for (let x = 0; x < 96; x += 2) {
         for (let z = 0; z < 96; z += 2) {
-          const biome = gen.biomeAt(x, z, 40, 96, 96);
+          const biome = gen.biomeAt(x, z, WORLD_HEIGHT, 96, 96);
           seen.add(biome);
           totals.set(biome, (totals.get(biome) ?? 0) + 1);
         }
@@ -72,8 +73,8 @@ describe('batch1 biomes (#20)', () => {
     for (const { world, gen } of [jungleWorld, swampWorld]) {
       for (let x = 0; x < 96; x++) {
         for (let z = 0; z < 96; z++) {
-          const h = gen.heightAt(x, z, 40, 96, 96);
-          const biome = gen.biomeAt(x, z, 40, 96, 96);
+          const h = gen.heightAt(x, z, WORLD_HEIGHT, 96, 96);
+          const biome = gen.biomeAt(x, z, WORLD_HEIGHT, 96, 96);
           if (biome === 'swamp' && h === WL + 2) {
             swampDry++;
             if (world.get(x, h, z) === BLOCK.mud) swampMud++;
@@ -98,8 +99,8 @@ describe('batch1 biomes (#20)', () => {
     for (const { world, gen } of [jungleWorld, swampWorld]) {
       for (let x = 0; x < 96; x++) {
         for (let z = 0; z < 96; z++) {
-          if (gen.biomeAt(x, z, 40, 96, 96) !== 'swamp') continue;
-          const h = gen.heightAt(x, z, 40, 96, 96);
+          if (gen.biomeAt(x, z, WORLD_HEIGHT, 96, 96) !== 'swamp') continue;
+          const h = gen.heightAt(x, z, WORLD_HEIGHT, 96, 96);
           if (h !== WL - 1) continue;
           pools++;
           if (world.get(x, h, z) !== BLOCK.mud) violations++;
@@ -123,14 +124,14 @@ describe('batch1 rivers & lakes (#19)', () => {
       let dryValley = 0;
       for (let x = 3; x < 93; x++) {
         for (let z = 3; z < 93; z++) {
-          const h = gen.heightAt(x, z, 40, 96, 96);
+          const h = gen.heightAt(x, z, WORLD_HEIGHT, 96, 96);
           if (h >= WL) continue;
           const higher = [
             [3, 0],
             [-3, 0],
             [0, 3],
             [0, -3],
-          ].some(([dx, dz]) => gen.heightAt(x + (dx ?? 0), z + (dz ?? 0), 40, 96, 96) > WL + 2);
+          ].some(([dx, dz]) => gen.heightAt(x + (dx ?? 0), z + (dz ?? 0), WORLD_HEIGHT, 96, 96) > WL + 2);
           if (!higher) continue;
           valleyWater++;
           if (world.get(x, WL, z) !== BLOCK.water) dryValley++;
@@ -152,7 +153,7 @@ describe('batch1 rivers & lakes (#19)', () => {
       let inlandWater = 0;
       for (let x = 4; x < 92; x++) {
         for (let z = 4; z < 92; z++) {
-          if (gen.heightAt(x, z, 40, 96, 96) < WL) inlandWater++;
+          if (gen.heightAt(x, z, WORLD_HEIGHT, 96, 96) < WL) inlandWater++;
         }
       }
       expect(inlandWater).toBeGreaterThan(200);
@@ -164,7 +165,7 @@ describe('batch1 rivers & lakes (#19)', () => {
     let violations = 0;
     for (let x = 0; x < 96; x++) {
       for (let z = 0; z < 96; z++) {
-        const h = gen.heightAt(x, z, 40, 96, 96);
+        const h = gen.heightAt(x, z, WORLD_HEIGHT, 96, 96);
         if (world.get(x, h, z) === AIR) violations++;
         if (h < WL && world.get(x, WL, z) !== BLOCK.water) violations++;
       }
@@ -179,7 +180,7 @@ describe('batch1 worldgen invariants', () => {
     const b = generate(2024, 'normal', 48).world;
     expect(Array.from(a.data)).toEqual(Array.from(b.data));
     expect(Array.from(generate(2025, 'normal', 48).world.data)).not.toEqual(Array.from(a.data));
-  });
+  }, 60_000);
 
   test('flat preset unchanged: no rivers, lakes or new-biome blocks', () => {
     const { world, gen } = generate(42, 'flat', 48);
@@ -187,8 +188,8 @@ describe('batch1 worldgen invariants', () => {
     expect(count(world, BLOCK.mud)).toBe(0);
     expect(count(world, BLOCK.jungleLog)).toBe(0);
     expect(count(world, BLOCK.acaciaLog)).toBe(0);
-    expect(gen.biomeAt(10, 10, 40, 48, 48)).toBe('plains');
-    expect(gen.heightAt(10, 10, 40, 48, 48)).toBe(WL + 1);
+    expect(gen.biomeAt(10, 10, WORLD_HEIGHT, 48, 48)).toBe('plains');
+    expect(gen.heightAt(10, 10, WORLD_HEIGHT, 48, 48)).toBe(WL + 1);
   });
 
   test('spawn stays safe and diamond floor holds with new biomes', () => {

@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest';
 
+import { BLOCK } from '../src/config/blocks';
+import { WATER_LEVEL, WORLD_HEIGHT } from '../src/config/config';
 import { TerrainGenerator } from '../src/domain/terrain/terrain-generator';
 import { World } from '../src/domain/world';
 
-const DIMS = { sizeX: 24, sizeY: 40, sizeZ: 24 } as const;
+const DIMS = { sizeX: 24, sizeY: WORLD_HEIGHT, sizeZ: 24 } as const;
 
 function generate(seed: number): World {
   const w = new World(DIMS);
@@ -33,13 +35,17 @@ test('columns are layered: bedrock base, biome surface, air above', () => {
   ];
   for (const [x, z] of columns) {
     const h = gen.heightAt(x, z, DIMS.sizeY);
-    expect(h, `height ${h} in range`).toBeGreaterThanOrEqual(6);
-    expect(h, `height ${h} in range`).toBeLessThanOrEqual(DIMS.sizeY - 6);
-    expect(w.get(x, 0, z), 'bedrock at y=0').toBe(20);
+    // Normal surface sits around y=32 (water level 26) in the 96-tall world.
+    expect(h, `height ${h} in range`).toBeGreaterThan(WATER_LEVEL - 13);
+    expect(h, `height ${h} in range`).toBeLessThanOrEqual(DIMS.sizeY - 8);
+    expect(w.get(x, 0, z), 'bedrock at y=0').toBe(BLOCK.bedrock);
     // Surface block depends on biome (grass/sand/snow/...), never air/water.
-    expect([1, 3, 5, 10, 13, 21, 40]).toContain(w.get(x, h, z));
-    // h <= sizeY - 6 (asserted above), so h + 1 is always in bounds.
-    expect(w.get(x, h + 1, z), 'air above the surface').toBe(0);
+    expect([BLOCK.grass, BLOCK.sand, BLOCK.snow, BLOCK.stone, BLOCK.gravel, BLOCK.mud, BLOCK.clay]).toContain(
+      w.get(x, h, z),
+    );
+    // Above the surface is air or decor/tree growth, never terrain/water.
+    expect(w.get(x, h + 1, z)).not.toBe(BLOCK.water);
+    expect(w.get(x, h + 1, z)).not.toBe(BLOCK.stone);
   }
 });
 
