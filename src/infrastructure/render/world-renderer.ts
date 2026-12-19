@@ -299,11 +299,9 @@ export class WorldRenderer {
       return target;
     };
     this.#lighting = { block: shifted(this.#lighting.block), sky: shifted(this.#lighting.sky) };
-    relightColumns(
-      { data: this.#world.data, sx, sy, sz, table: this.#lightTable },
-      this.#lighting,
-      columns,
-    );
+    relightColumns({ data: this.#world.data, sx, sy, sz, table: this.#lightTable }, this.#lighting, columns, {
+      reportChanged: false,
+    });
     this.#lightingMs = performance.now() - t0;
   }
 

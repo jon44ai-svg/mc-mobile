@@ -52,25 +52,37 @@ export function countColumns(columns: Uint8Array): number {
   return count;
 }
 
+export interface RelightOptions {
+  /** False skips snapshot/changed scan (window shift: strips remesh anyway). */
+  readonly reportChanged?: boolean;
+}
+
 /**
  * Recompute block+sky light inside `columns` in place; returns cells
  * whose light changed. Caller guarantees outside light is correct.
  */
-export function relightColumns(input: LightingInput, lighting: LightingResult, columns: Uint8Array): ChangedCell[] {
+export function relightColumns(
+  input: LightingInput,
+  lighting: LightingResult,
+  columns: Uint8Array,
+  options: RelightOptions = {},
+): ChangedCell[] {
   const { sx, sy, sz } = input;
   const columnIndices: number[] = [];
   for (let column = 0; column < columns.length; column++) if (columns[column] === 1) columnIndices.push(column);
   if (columnIndices.length === 0 || sx * sy * sz === 0) return [];
   const layer = sx * sz;
-  const snapshot = (light: Uint8Array): Uint8Array => {
-    const old = new Uint8Array(columnIndices.length * sy);
+  const reportChanged = options.reportChanged !== false;
+  const oldBlock = new Uint8Array(reportChanged ? columnIndices.length * sy : 0);
+  const oldSky = new Uint8Array(reportChanged ? columnIndices.length * sy : 0);
+  if (reportChanged) {
     columnIndices.forEach((column, i) => {
-      for (let y = 0; y < sy; y++) old[i * sy + y] = light[y * layer + column] ?? 0;
+      for (let y = 0; y < sy; y++) {
+        oldBlock[i * sy + y] = lighting.block[y * layer + column] ?? 0;
+        oldSky[i * sy + y] = lighting.sky[y * layer + column] ?? 0;
+      }
     });
-    return old;
-  };
-  const oldBlock = snapshot(lighting.block);
-  const oldSky = snapshot(lighting.sky);
+  }
   const { emissive, opacity } = flattenLightTable(input.table);
   const region: Region = {
     data: input.data,
@@ -118,6 +130,7 @@ export function relightColumns(input: LightingInput, lighting: LightingResult, c
     true,
   );
   const changed: ChangedCell[] = [];
+  if (!reportChanged) return changed;
   columnIndices.forEach((column, i) => {
     for (let y = 0; y < sy; y++) {
       const idx = y * layer + column;

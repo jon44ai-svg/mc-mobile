@@ -81,15 +81,38 @@ export function relightChannel(
     if (x < r.sx - 1 && r.columns[column + 1] !== 1) outside.push(1);
     if (z > 0 && r.columns[column - r.sx] !== 1) outside.push(-r.sx);
     if (z < r.sz - 1 && r.columns[column + r.sx] !== 1) outside.push(r.sx);
-    for (let y = 0; y < r.sy && outside.length > 0; y++) {
+    // Boundary entries + frontier enqueue in one pass. Enqueue only
+    // cells that can raise a neighbour: enqueueing every lit cell
+    // (open sky is level 15) churns the queue for no change. Neighbour
+    // values read here are seeded but maybe not yet boundary-raised,
+    // i.e. darker-or-equal, so the filter only over-enqueues.
+    for (let y = 0; y < r.sy; y++) {
       const idx = y * layer + column;
-      const attenuation = Math.max(1, r.opacity[r.data[idx] ?? 0] ?? 0);
-      for (const offset of outside) {
-        const candidate = (light[idx + offset] ?? 0) - attenuation;
-        if (candidate > (light[idx] ?? 0)) light[idx] = candidate;
+      if (outside.length > 0) {
+        const attenuation = Math.max(1, r.opacity[r.data[idx] ?? 0] ?? 0);
+        for (const offset of outside) {
+          const candidate = (light[idx + offset] ?? 0) - attenuation;
+          if (candidate > (light[idx] ?? 0)) light[idx] = candidate;
+        }
       }
+      const level = light[idx] ?? 0;
+      if (level <= 1) continue;
+      const threshold = level - 1;
+      const darker =
+        (x > 0 && r.columns[column - 1] === 1 && (light[idx - 1] ?? 0) < threshold) ||
+        (x < r.sx - 1 && r.columns[column + 1] === 1 && (light[idx + 1] ?? 0) < threshold) ||
+        (z > 0 && r.columns[column - r.sx] === 1 && (light[idx - r.sx] ?? 0) < threshold) ||
+        (z < r.sz - 1 && r.columns[column + r.sx] === 1 && (light[idx + r.sx] ?? 0) < threshold) ||
+        (y > 0 && (light[idx - layer] ?? 0) < threshold) ||
+        (y < r.sy - 1 && (light[idx + layer] ?? 0) < threshold) ||
+        // Free downward sky step can raise a level-14 cell below.
+        (skyMode &&
+          level === MAX_LIGHT &&
+          y > 0 &&
+          (r.opacity[r.data[idx - layer] ?? 0] ?? 0) === 0 &&
+          (light[idx - layer] ?? 0) < MAX_LIGHT);
+      if (darker) enqueue(r, idx);
     }
-    for (let y = 0; y < r.sy; y++) if ((light[y * layer + column] ?? 0) > 1) enqueue(r, y * layer + column);
   }
   flood(r, light, skyMode);
 }
