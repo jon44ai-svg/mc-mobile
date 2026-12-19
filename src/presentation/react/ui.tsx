@@ -65,6 +65,18 @@ export function ToastViewport(): ReactNode {
       {toasts.map((toast) => (
         <div key={toast.id} className={`toast toast--${toast.kind}`} role="status">
           <span className="toast__message">{toast.message}</span>
+          {toast.action ? (
+            <button
+              type="button"
+              className="toast__action"
+              onClick={() => {
+                dismissToast(deps.toasts, toast.id);
+                toast.action?.onAction();
+              }}
+            >
+              {toast.action.label}
+            </button>
+          ) : null}
           <button
             type="button"
             className="toast__dismiss"

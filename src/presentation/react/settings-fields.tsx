@@ -52,3 +52,41 @@ export function ToggleField({
 }
 
 export const formatPercent = (v: number): string => `${Math.round(v * 100)}%`;
+
+export interface SegmentedOption<T extends string | number> {
+  readonly value: T;
+  readonly label: string;
+}
+
+/** Single-choice segmented control; the selected segment is aria-pressed. */
+export function SegmentedField<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly SegmentedOption<T>[];
+  onChange: (v: T) => void;
+}): ReactNode {
+  const labelId = `segmented-${label.replaceAll(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
+  return (
+    <div className="field">
+      <span id={labelId}>{label}</span>
+      <div className="segmented" role="group" aria-labelledby={labelId}>
+        {options.map((option) => (
+          <button
+            key={String(option.value)}
+            type="button"
+            className={`segmented__option${option.value === value ? ' segmented__option--selected' : ''}`}
+            aria-pressed={option.value === value}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -8,7 +8,8 @@ import { createWorldStore } from './infrastructure/storage/world-store';
 import { installFullscreenShortcut, sharedFullscreen } from './presentation/fullscreen';
 import { createShellDeps, type ShellDeps } from './presentation/react/deps';
 import { createShellRouter } from './presentation/react/router';
-import { pushToast } from './presentation/react/stores';
+import { pushActionToast, pushToast } from './presentation/react/stores';
+import { applyServiceWorkerUpdate, watchForServiceWorkerUpdate } from './presentation/sw-update';
 
 // oxlint-disable-next-line import/no-unassigned-import -- stylesheet side effect
 import './presentation/react/shell.css';
@@ -80,25 +81,40 @@ export function mountShell(deps: ShellDeps = createShellDeps()): () => void {
 }
 
 const worldStore = createWorldStore();
-mountShell(
-  createShellDeps({
-    // Lazy game chunk: shell/title load without Three.js; game loads on Play.
-    gameFactory: async (args) => {
-      const { createRealGame } = await import('./application/game');
-      return createRealGame(worldStore)(args);
-    },
-    worldStore,
-  }),
-);
+const shellDeps = createShellDeps({
+  // Lazy game chunk: shell/title load without Three.js; game loads on Play.
+  gameFactory: async (args) => {
+    const { createRealGame } = await import('./application/game');
+    return createRealGame(worldStore)(args);
+  },
+  worldStore,
+});
+mountShell(shellDeps);
 
 // Alt+Enter fullscreen toggle, live on title/settings/game alike.
 installFullscreenShortcut(sharedFullscreen());
 
 // Single-file build (scripts/build-single-file.ts) has no sibling sw.js.
+// A waiting update only ever surfaces as a tap-to-reload prompt: the page
+// never auto-reloads, and applying it touches Cache Storage only — saved
+// worlds in IndexedDB are untouched.
 if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.VITE_SINGLE_FILE !== '1') {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((err: unknown) => {
-      console.warn('service worker registration failed', err);
-    });
+    navigator.serviceWorker
+      .register(`${import.meta.env.BASE_URL}sw.js`)
+      .then((registration) => {
+        const ports = { registration, container: navigator.serviceWorker };
+        return watchForServiceWorkerUpdate({
+          ...ports,
+          onUpdateAvailable: () =>
+            pushActionToast(shellDeps.toasts, 'Update available — your saved worlds stay as they are.', {
+              label: 'Reload',
+              onAction: () => applyServiceWorkerUpdate({ ...ports, reload: () => window.location.reload() }),
+            }),
+        });
+      })
+      .catch((err: unknown) => {
+        console.warn('service worker registration failed', err);
+      });
   });
 }

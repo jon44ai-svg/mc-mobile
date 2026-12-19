@@ -1,6 +1,7 @@
 import { DEFAULT_RENDER_DISTANCE, RENDER_DISTANCES, type RenderDistance } from '../../config/config';
 import type { GameMode } from '../../domain/contracts';
 
+export { RENDER_DISTANCES };
 export type { RenderDistance };
 
 /** User settings layered over CONFIG defaults; persisted by the shell. */
@@ -59,7 +60,7 @@ function boolSetting(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
-function oneOfSetting<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+function oneOfSetting<T>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.find((candidate) => candidate === value) ?? fallback;
 }
 
