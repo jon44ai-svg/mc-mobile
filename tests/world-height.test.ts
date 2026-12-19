@@ -35,6 +35,7 @@ function sampleHeights(preset: 'normal' | 'mountains' | 'flat'): number[] {
   const heights: number[] = [];
   for (let x = -256; x < 256; x += 2)
     for (let z = -256; z < 256; z += 2) heights.push(chunkHeightAt(1337, x, z, preset));
+  // oxlint-disable-next-line unicorn/no-array-sort -- local scratch array; toSorted is ES2023, lib is ES2022
   return heights.sort((a, b) => a - b);
 }
 
