@@ -108,6 +108,10 @@ export const CONFIG = deepFreeze({
     gravity: 24,
     terminalVelocity: -32,
     stepHeight: 1.01,
+    stepEyeSmoothSeconds: 0.12,
+    stepDownMaxDescentBlocksPerSecond: 3.6,
+    groundAccelRatePerSecond: 14,
+    airAccelRatePerSecond: 3,
   },
   interact: {
     reach: 6,

@@ -55,18 +55,32 @@ export function bodyOverlapsBlock(dimensions: BodyDimensions, pos: Vec3, bx: num
   );
 }
 
+const HALF_STEP_RISE_BLOCKS = 0.51;
+const FULL_STEP_RISE_BLOCKS = 1.01;
+const STEP_HEIGHT_TOLERANCE_BLOCKS = 0.02;
+
+/**
+ * Auto-step onto a half/full block while grounded. The body rises in
+ * one tick (collision correctness); `onAutoStep` reports the rise so
+ * the caller can smooth the camera eye over it (step-smoothing.ts).
+ * Never fires airborne, so deliberate jumps, swimming and flying —
+ * all of which clear onGround before the horizontal move — are
+ * unaffected, and a wall taller than the step height still blocks.
+ */
 function tryAutoStep(
   body: BodyState,
   dimensions: BodyDimensions,
   isSolid: ISolidityProbe,
   axis: Axis,
   stepHeightBlocks: number,
+  onAutoStep: ((riseBlocks: number) => void) | undefined,
 ): boolean {
   if (axis === 'y' || stepHeightBlocks <= 0 || !body.onGround) return false;
-  for (const riseBlocks of [0.51, 1.01]) {
-    if (riseBlocks > stepHeightBlocks + 0.02) continue;
+  for (const riseBlocks of [HALF_STEP_RISE_BLOCKS, FULL_STEP_RISE_BLOCKS]) {
+    if (riseBlocks > stepHeightBlocks + STEP_HEIGHT_TOLERANCE_BLOCKS) continue;
     if (!bodyCollides(dimensions, isSolid, body.pos.x, body.pos.y + riseBlocks, body.pos.z)) {
       body.pos.y += riseBlocks;
+      onAutoStep?.(riseBlocks);
       return true;
     }
   }
@@ -81,12 +95,13 @@ export function moveBodyAxis(
   axis: Axis,
   deltaBlocks: number,
   stepHeightBlocks: number,
+  onAutoStep?: (riseBlocks: number) => void,
 ): boolean {
   if (deltaBlocks === 0) return true;
   const start = body.pos[axis];
   body.pos[axis] += deltaBlocks;
   if (!bodyCollides(dimensions, isSolid, body.pos.x, body.pos.y, body.pos.z)) return true;
-  if (tryAutoStep(body, dimensions, isSolid, axis, stepHeightBlocks)) return true;
+  if (tryAutoStep(body, dimensions, isSolid, axis, stepHeightBlocks, onAutoStep)) return true;
   let freeFraction = 0;
   let blockedFraction = 1;
   for (let i = 0; i < SNAP_ITERATIONS; i++) {

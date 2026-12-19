@@ -99,7 +99,10 @@ afterEach(() => {
 test('joystickVector: deadzone, rescale, clamp, direction', () => {
   expect(joystickVector(3, 0, 52, 0.12)).toEqual({ x: 0, z: 0, magnitude: 0 }); // inside deadzone
   const half = joystickVector(26, 0, 52, 0.12);
-  expect(half.x).toBeCloseTo((0.5 - 0.12) / 0.88);
+  // Response curve: half deflection maps below the linear rescale,
+  // giving fine walk control; full deflection still reaches 1.
+  expect(half.x).toBeCloseTo(((0.5 - 0.12) / 0.88) ** 1.4);
+  expect(half.x).toBeLessThan((0.5 - 0.12) / 0.88);
   expect(half.z).toBe(0);
   expect(joystickVector(52, 0, 52, 0.12)).toEqual({ x: 1, z: 0, magnitude: 1 });
   const diag = joystickVector(52, -52, 52, 0.12); // up-right, beyond radius

@@ -18,7 +18,7 @@
     "typescript(no-unsafe-return)": 0,
     "typescript(no-unsafe-type-assertion)": 28,
     "typescript(prefer-readonly)": 17,
-    "typescript(strict-boolean-expressions)": 81,
+    "typescript(strict-boolean-expressions)": 80,
     "typescript(switch-exhaustiveness-check)": 5
   }
 }
