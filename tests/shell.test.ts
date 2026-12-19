@@ -6,7 +6,8 @@ import { gameModePolicy as capabilitiesForMode } from '../src/config/game-mode';
 import { RECIPES } from '../src/config/items';
 import { decodeSave, encodeSave, snapshotFromWorld } from '../src/domain/save';
 import { World } from '../src/domain/world';
-import { canCraftRecipe, compassLabel, countInInventory, recipeStatus } from '../src/presentation/react/crafting';
+import { compassLabel } from '../src/presentation/react/compass';
+import { canCraftRecipe, countInInventory, recipeStatus } from '../src/presentation/react/crafting';
 import { createShellDeps } from '../src/presentation/react/deps';
 import { ROUTE_PATHS, createShellRouter } from '../src/presentation/react/router';
 import {
@@ -202,8 +203,10 @@ describe('crafting helpers', () => {
   });
 
   it('compass labels match facing (-sin yaw, -cos yaw) and the minimap arrow', () => {
-    // North = -Z, east = +X. Minimap arrow rotates by -yaw (canvas
-    // clockwise-positive), so yaw -PI/2 points the arrow right = east.
+    // North = -Z, east = +X. Label and minimap needle share the
+    // bearing (-yaw, canvas clockwise-positive) from compass.ts, so
+    // yaw -PI/2 points the needle right = east. Needle vectors for
+    // all eight headings are pinned in tests/compass.test.ts.
     expect(compassLabel(0)).toBe('N');
     expect(compassLabel(-Math.PI / 4)).toBe('NE');
     expect(compassLabel(-Math.PI / 2)).toBe('E');
