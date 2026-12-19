@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": true,
+    "forceConsistentCasingInFileNames": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "strict": true,
+    "types": ["react-native"]
+  },
+  "exclude": ["node_modules", "web-dist", "android"],
+  "extends": "expo/tsconfig.base",
+  "include": ["**/*.ts", "**/*.tsx", "modules/**/*.ts", "modules/**/*.tsx"]
+}
