@@ -115,3 +115,29 @@ export function totalChunkStats(chunks: Iterable<ChunkRecord>): ChunkTotals {
   }
   return { dirtyChunks, pendingJobs, meshedChunks, quadsOpaque, quadsTranslucent };
 }
+
+/**
+ * Next dirty chunk nearest the focus (player, window-local voxels).
+ * Map order (centre-out) breaks ties, so the default centre focus
+ * preserves the original dispatch order.
+ */
+export function pickNextDirtyChunk(
+  chunks: Iterable<ChunkRecord>,
+  chunkSize: number,
+  focus: { readonly x: number; readonly y: number; readonly z: number },
+): ChunkRecord | undefined {
+  let best: ChunkRecord | undefined;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const chunk of chunks) {
+    if (!chunk.dirty || chunk.inFlight) continue;
+    const dx = (chunk.cx + 0.5) * chunkSize - focus.x;
+    const dy = (chunk.cy + 0.5) * chunkSize - focus.y;
+    const dz = (chunk.cz + 0.5) * chunkSize - focus.z;
+    const distance = dx * dx + dy * dy + dz * dz;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = chunk;
+    }
+  }
+  return best;
+}

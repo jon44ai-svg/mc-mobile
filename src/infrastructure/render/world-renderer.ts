@@ -5,10 +5,11 @@ import { CHUNK_SIZE } from '../../config/config';
 import type { BlockChange } from '../../domain/contracts';
 import { buildLightTable, computeLighting, countColumns, editRelightColumns, relightColumns } from '../../domain/lighting';
 import type { LightTable, LightingResult } from '../../domain/lighting';
-import { chunkKeysAroundVoxel, createChunkRecords, totalChunkStats } from './chunk-grid';
+import { chunkKeysAroundVoxel, createChunkRecords, pickNextDirtyChunk, totalChunkStats } from './chunk-grid';
 import type { ChunkRecord } from './chunk-grid';
-import { chunkKeysForChangedCells, chunkKeysWithChangedLight } from './chunk-lighting';
-import { disposeChunkMesh, installChunkMesh } from './chunk-mesh';
+import { chunkKeysForChangedCells, chunkKeysWithChangedLight, shiftRelightColumns } from './chunk-lighting';
+import { disposeChunkMesh, installChunkMesh, repositionChunkMesh } from './chunk-mesh';
+import { planWindowShift } from './chunk-shift';
 import { buildMesherJob, extractHalo } from './mesher-job';
 import { buildBlockTable, meshChunk } from './mesher-kernel';
 import type { BlockTable, ChunkMesh } from './mesher-kernel';
@@ -92,6 +93,9 @@ export class WorldRenderer {
   #lightingDirty = false;
   #pendingEdits: { x: number; z: number }[] = [];
   #forceWholeRelight = false;
+  #suppressChanges = false;
+  /** Player focus in window-local voxels; dirty dispatch is nearest-first. */
+  #focus: { x: number; y: number; z: number };
   #lightingMs = 0;
   #pool: MesherPool | null = null;
   #jobSeq = 0;
@@ -140,7 +144,9 @@ export class WorldRenderer {
 
     if (options.useWorkers !== false) this.#spawnPool(options.maxWorkers);
 
+    this.#focus = { x: world.sx / 2, y: world.sy / 2, z: world.sz / 2 };
     this.#unsubscribe = world.onChange((changes) => {
+      if (this.#suppressChanges) return; // window-shift refill, handled by shiftWindow
       for (const change of changes) this.#markDirtyAround(change.x, change.y, change.z);
       // Lighting recompute is batched into update(): a burst of edits
       // costs one bounded relight around the edited columns, not one
@@ -211,6 +217,96 @@ export class WorldRenderer {
     this.update(); // budgeted dispatch/sync, never mesh-all-in-one-frame
   }
 
+  /**
+   * Player position in window-local voxels. Dirty sections dispatch
+   * nearest-first, so a shift/edit remeshes around the player before
+   * the far edge. Default is the window centre.
+   */
+  setFocus(x: number, y: number, z: number): void {
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) this.#focus = { x, y, z };
+  }
+
+  /**
+   * Window origin moved by whole chunks: remap section records so
+   * in-window sections keep their meshes repositioned, and only the
+   * entering strip, its kept neighbours, and the leaving-edge strip
+   * remesh (see chunk-shift.ts). `refill` must refill the window
+   * data with the new origin's content and move `group` to the new
+   * origin; change events it fires are suppressed (the shift itself
+   * accounts for them). Returns false when the shift cannot remap
+   * (zero or >= window width): refill still runs, then full rebuild.
+   */
+  shiftWindow(dxChunks: number, dzChunks: number, refill: () => void): boolean {
+    if (this.#disposed) return false;
+    const plan = planWindowShift(this.#chunks, this.#world, this.#chunkSize, dxChunks, dzChunks);
+    if (!plan) {
+      refill();
+      this.rebuild();
+      return false;
+    }
+    this.#suppressChanges = true;
+    try {
+      refill();
+    } finally {
+      this.#suppressChanges = false;
+    }
+    for (const record of plan.dropped) disposeChunkMesh(record);
+    this.#chunks.clear();
+    for (const [key, record] of plan.records) {
+      this.#chunks.set(key, record);
+      repositionChunkMesh(record, {
+        x: record.cx * this.#chunkSize,
+        y: record.cy * this.#chunkSize,
+        z: record.cz * this.#chunkSize,
+      });
+    }
+    this.#focus = {
+      x: this.#focus.x - dxChunks * this.#chunkSize,
+      y: this.#focus.y,
+      z: this.#focus.z - dzChunks * this.#chunkSize,
+    };
+    this.#pendingEdits = [];
+    this.#forceWholeRelight = false;
+    this.#lightingDirty = false;
+    this.#shiftLighting(dxChunks, dzChunks);
+    this.update();
+    return true;
+  }
+
+  /** Shift baked light with the window, relight only invalidated strips. */
+  #shiftLighting(dxChunks: number, dzChunks: number): void {
+    const { sx, sy, sz } = this.#world;
+    const columns = shiftRelightColumns(this.#world, this.#chunkSize, dxChunks, dzChunks);
+    if (countColumns(columns) > BOUNDED_RELIGHT_MAX_COLUMN_SHARE * sx * sz) {
+      this.#lighting = this.#computeLighting();
+      return;
+    }
+    const t0 = performance.now();
+    const shiftX = dxChunks * this.#chunkSize;
+    const shiftZ = dzChunks * this.#chunkSize;
+    const shifted = (source: Uint8Array): Uint8Array => {
+      const target = new Uint8Array(source.length);
+      const x0 = Math.max(0, -shiftX);
+      const x1 = Math.min(sx, sx - shiftX);
+      const z0 = Math.max(0, -shiftZ);
+      const z1 = Math.min(sz, sz - shiftZ);
+      for (let y = 0; y < sy; y++) {
+        for (let z = z0; z < z1; z++) {
+          const sourceIndex = (y * sz + z + shiftZ) * sx + x0 + shiftX;
+          target.set(source.subarray(sourceIndex, sourceIndex + (x1 - x0)), (y * sz + z) * sx + x0);
+        }
+      }
+      return target;
+    };
+    this.#lighting = { block: shifted(this.#lighting.block), sky: shifted(this.#lighting.sky) };
+    relightColumns(
+      { data: this.#world.data, sx, sy, sz, table: this.#lightTable },
+      this.#lighting,
+      columns,
+    );
+    this.#lightingMs = performance.now() - t0;
+  }
+
   /** Called once per frame: dispatch dirty chunks to the pool / sync budget. */
   update(): void {
     if (this.#disposed) return;
@@ -224,10 +320,10 @@ export class WorldRenderer {
     }
     let budget = this.#syncBudget;
     const deadline = performance.now() + SYNC_TIME_BUDGET_MS; // min 1 chunk
-    for (const chunk of this.#chunks.values()) {
-      if (budget <= 0) break;
-      if (!chunk.dirty) continue;
+    while (budget > 0) {
       if (budget < this.#syncBudget && performance.now() > deadline) break;
+      const chunk = pickNextDirtyChunk(this.#chunks.values(), this.#chunkSize, this.#focus);
+      if (!chunk) break;
       this.#meshSync(chunk);
       budget--;
     }
@@ -363,10 +459,7 @@ export class WorldRenderer {
   }
 
   #nextDirty(): ChunkRecord | undefined {
-    for (const chunk of this.#chunks.values()) {
-      if (chunk.dirty && !chunk.inFlight) return chunk;
-    }
-    return undefined;
+    return pickNextDirtyChunk(this.#chunks.values(), this.#chunkSize, this.#focus);
   }
 
   #applyError(error: MesherError): void {

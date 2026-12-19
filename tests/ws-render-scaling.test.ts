@@ -1,9 +1,13 @@
+import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 
 import { BLOCK, BLOCKS } from '../src/config/blocks';
 import { buildLightTable, computeLighting, countColumns, editRelightColumns, relightColumns } from '../src/domain/lighting';
 import type { LightingResult } from '../src/domain/lighting';
-import { createChunkRecords } from '../src/infrastructure/render/chunk-grid';
+import { World } from '../src/domain/world';
+import { createChunkRecords, pickNextDirtyChunk } from '../src/infrastructure/render/chunk-grid';
+import { planWindowShift } from '../src/infrastructure/render/chunk-shift';
+import { WorldRenderer } from '../src/infrastructure/render/world-renderer';
 import { buildMesherJob, extractHalo, MESHER_HALO } from '../src/infrastructure/render/mesher-job';
 import { buildBlockTable, meshChunk } from '../src/infrastructure/render/mesher-kernel';
 import type { ChunkMesh, MeshBuffers } from '../src/infrastructure/render/mesher-kernel';
@@ -249,5 +253,161 @@ describe('bounded relight (stream F c)', () => {
     const columns = editRelightColumns(dims, [{ x: 64, z: 64 }]);
     // Diamond area 1 + 4 * (1+...+15) = 481 of 16384 columns.
     expect(countColumns(columns)).toBe(481);
+  });
+});
+
+describe('window shift remap (stream F b)', () => {
+  const dims = { sx: 64, sy: 48, sz: 64 };
+
+  function makeRenderer(data: Uint8Array): { world: World; renderer: WorldRenderer } {
+    const world = new World({ sizeX: dims.sx, sizeY: dims.sy, sizeZ: dims.sz });
+    world.loadData(data);
+    const renderer = new WorldRenderer(world, new THREE.Scene(), { useWorkers: false, syncBudgetPerUpdate: 1000 });
+    return { world, renderer };
+  }
+
+  function meshAll(renderer: WorldRenderer): void {
+    for (let i = 0; i < 500 && renderer.stats.dirtyChunks > 0; i++) renderer.update();
+    expect(renderer.stats.dirtyChunks).toBe(0);
+  }
+
+  /** Geometry bytes keyed by section origin + render order. */
+  function geometryBySection(renderer: WorldRenderer): Map<string, string> {
+    const result = new Map<string, string>();
+    for (const child of renderer.group.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const geometry = child.geometry;
+      const parts: string[] = [];
+      for (const name of ['position', 'uv', 'color']) {
+        const attribute = geometry.getAttribute(name);
+        parts.push(Buffer.from(attribute.array.buffer, attribute.array.byteOffset, attribute.array.byteLength).toString('base64'));
+      }
+      const index = geometry.getIndex();
+      if (index) parts.push(Buffer.from(index.array.buffer, index.array.byteOffset, index.array.byteLength).toString('base64'));
+      result.set(`${child.position.x},${child.position.y},${child.position.z},${child.renderOrder}`, parts.join('|'));
+    }
+    return result;
+  }
+
+  it('1-chunk shift keeps interior meshes, remeshes strips, equals fresh rebuild', { timeout: 30_000 }, () => {
+    const { world, renderer } = makeRenderer(terrain(dims.sx, dims.sy, dims.sz));
+    meshAll(renderer);
+    expect(renderer.stats.chunks).toBe(48);
+    const before = new Set(renderer.group.children);
+    // Interior column cx=1 (x=16) is the only kept-clean strip at 64 wide.
+    const interiorBefore = renderer.group.children.filter((child) => child.position.x === CHUNK);
+    expect(interiorBefore.length).toBeGreaterThan(0);
+
+    const shifted = terrain(dims.sx, dims.sy, dims.sz, CHUNK, 0);
+    const ok = renderer.shiftWindow(1, 0, () => {
+      world.loadData(shifted);
+      renderer.group.position.set(CHUNK, 0, 0);
+    });
+    expect(ok).toBe(true);
+    // Entering (12) + neighbour (12) + leaving edge (12) dirty; cx=1
+    // kept. shiftWindow's update() may already have remeshed some.
+    expect(renderer.stats.dirtyChunks).toBeLessThanOrEqual(36);
+    expect(renderer.stats.dirtyChunks).toBeGreaterThan(0);
+    // Kept interior mesh objects survived, repositioned x=16 -> x=0.
+    for (const mesh of interiorBefore) {
+      expect(before.has(mesh)).toBe(true);
+      expect(renderer.group.children).toContain(mesh);
+      expect(mesh.position.x).toBe(0);
+    }
+    // Lighting after shift+strip relight equals whole-window flood.
+    const oracleLight = computeLighting({ data: shifted, ...dims, table: lightTable });
+    expect(renderer.lighting.block).toEqual(oracleLight.block);
+    expect(renderer.lighting.sky).toEqual(oracleLight.sky);
+
+    meshAll(renderer);
+    const fresh = makeRenderer(shifted);
+    meshAll(fresh.renderer);
+    expect(geometryBySection(renderer)).toEqual(geometryBySection(fresh.renderer));
+    renderer.dispose();
+    fresh.renderer.dispose();
+  });
+
+  it('diagonal and reverse shifts equal fresh rebuilds', { timeout: 30_000 }, () => {
+    const { world, renderer } = makeRenderer(terrain(dims.sx, dims.sy, dims.sz));
+    meshAll(renderer);
+    let ox = 0;
+    let oz = 0;
+    for (const [dx, dz] of [
+      [1, 1],
+      [-1, 0],
+      [0, -2],
+      [2, 1],
+    ] as const) {
+      ox += dx * CHUNK;
+      oz += dz * CHUNK;
+      const data = terrain(dims.sx, dims.sy, dims.sz, ox, oz);
+      const ok = renderer.shiftWindow(dx, dz, () => {
+        world.loadData(data);
+        renderer.group.position.set(ox, 0, oz);
+      });
+      expect(ok).toBe(true);
+      const oracleLight = computeLighting({ data, ...dims, table: lightTable });
+      expect(renderer.lighting.block).toEqual(oracleLight.block);
+      expect(renderer.lighting.sky).toEqual(oracleLight.sky);
+      meshAll(renderer);
+      const fresh = makeRenderer(data);
+      meshAll(fresh.renderer);
+      expect(geometryBySection(renderer)).toEqual(geometryBySection(fresh.renderer));
+      fresh.renderer.dispose();
+    }
+    renderer.dispose();
+  });
+
+  it('zero/oversize shifts fall back to refill + full rebuild', { timeout: 30_000 }, () => {
+    const { world, renderer } = makeRenderer(terrain(dims.sx, dims.sy, dims.sz));
+    meshAll(renderer);
+    const data = terrain(dims.sx, dims.sy, dims.sz, 5 * CHUNK, 0);
+    const ok = renderer.shiftWindow(5, 0, () => {
+      world.loadData(data);
+      renderer.group.position.set(5 * CHUNK, 0, 0);
+    });
+    expect(ok).toBe(false);
+    meshAll(renderer);
+    const fresh = makeRenderer(data);
+    meshAll(fresh.renderer);
+    expect(geometryBySection(renderer)).toEqual(geometryBySection(fresh.renderer));
+    renderer.dispose();
+    fresh.renderer.dispose();
+  });
+
+  it('plan counts at 128: 1-chunk shift dirties 144 of 384 sections', () => {
+    const records = createChunkRecords({ sx: 128, sy: 96, sz: 128 }, CHUNK);
+    for (const record of records.values()) {
+      record.dirty = false;
+      record.meshed = true;
+    }
+    const plan = planWindowShift(records, { sx: 128, sy: 96, sz: 128 }, CHUNK, 1, 0);
+    if (!plan) throw new Error('plan missing');
+    const dirty = [...plan.records.values()].filter((record) => record.dirty).length;
+    // Entering 48 + neighbour 48 + leaving edge 48; 240 kept clean.
+    expect(dirty).toBe(144);
+    expect(plan.keptClean).toBe(240);
+    expect(plan.dropped).toHaveLength(48);
+    const diagonal = planWindowShift(records, { sx: 128, sy: 96, sz: 128 }, CHUNK, 1, 1);
+    if (!diagonal) throw new Error('diagonal plan missing');
+    // Kept-clean interior is 5x5 columns x 6 sections.
+    expect(diagonal.keptClean).toBe(150);
+  });
+
+  it('dirty dispatch picks nearest to focus, centre-out on ties', () => {
+    const records = createChunkRecords({ sx: 128, sy: 96, sz: 128 }, CHUNK);
+    // Default centre focus: first centre-out record wins.
+    const centre = pickNextDirtyChunk(records.values(), CHUNK, { x: 64, y: 48, z: 64 });
+    expect(centre?.cx).toBe(4);
+    expect(centre?.cz).toBe(4);
+    // Focus at a corner picks that corner's section.
+    const corner = pickNextDirtyChunk(records.values(), CHUNK, { x: 2, y: 90, z: 126 });
+    expect(corner?.cx).toBe(0);
+    expect(corner?.cy).toBe(5);
+    expect(corner?.cz).toBe(7);
+    // Clean/in-flight records are skipped.
+    if (corner) corner.inFlight = true;
+    const next = pickNextDirtyChunk(records.values(), CHUNK, { x: 2, y: 90, z: 126 });
+    expect(next?.key).not.toBe(corner?.key);
   });
 });
