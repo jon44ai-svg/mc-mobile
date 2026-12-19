@@ -5,7 +5,7 @@ import { updateSettings } from '../settings-store';
 import { resolvePanel } from './batch1-model';
 import type { ShellDeps } from './deps';
 import type { ShellUiState } from './shell-fsm';
-import { TOAST_MS, dispatchShell, pushToast, setBackend, setFatal, setHud } from './stores';
+import { TOAST_MS, dispatchShell, pushToast, setBackend, setFatal, setHud, upsertWorld } from './stores';
 
 export interface GameCallbackDeps {
   readonly deps: ShellDeps;
@@ -78,6 +78,22 @@ export function createGameCallbacks({ deps, isCancelled, currentUi, pauseGame }:
     },
     onSettingsRestored(restored): void {
       updateSettings(deps.settings, restored);
+    },
+    onWorldMigrated(info): void {
+      // Adopt the migrated extent into index + session; leaving the
+      // legacy size there re-breaks the save on the next autosave.
+      deps.worlds.upsert(info.meta);
+      upsertWorld(deps.session, info.meta);
+      if (info.droppedEdits > 0) {
+        pushToast(
+          deps.toasts,
+          `World upgraded to 1024×96: ${info.droppedEdits} block edit${info.droppedEdits === 1 ? '' : 's'} ` +
+            'outside the new border were removed.' +
+            (info.backupKept ? ' A backup of the original save is kept.' : ''),
+          'error',
+          TOAST_MS.recovery,
+        );
+      }
     },
     onSaveRecovery(info): void {
       pushToast(

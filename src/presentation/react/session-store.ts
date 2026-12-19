@@ -9,6 +9,7 @@ import {
   type ShellEvent,
   type ShellUiState,
 } from './shell-fsm';
+import { keepMigratedSize } from './worlds/meta';
 
 export type { SessionPhase };
 
@@ -71,12 +72,18 @@ export function setWorlds(store: SessionStore, worlds: readonly WorldMeta[]): vo
   store.setState((prev) => ({ ...prev, worlds: sortedByRecent(worlds), worldsLoaded: true }));
 }
 
-export function upsertWorld(store: SessionStore, meta: WorldMeta): void {
-  store.setState((prev) => ({
-    ...prev,
-    worlds: sortedByRecent([meta, ...prev.worlds.filter((w) => w.id !== meta.id)]),
-    worldsLoaded: true,
-  }));
+export function upsertWorld(store: SessionStore, incoming: WorldMeta): void {
+  store.setState((prev) => {
+    const meta = keepMigratedSize(
+      prev.worlds.find((w) => w.id === incoming.id),
+      incoming,
+    );
+    return {
+      ...prev,
+      worlds: sortedByRecent([meta, ...prev.worlds.filter((w) => w.id !== meta.id)]),
+      worldsLoaded: true,
+    };
+  });
 }
 
 export function removeWorldFromSession(store: SessionStore, id: string): void {

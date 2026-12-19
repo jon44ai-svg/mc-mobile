@@ -1,6 +1,6 @@
 import type { WorldMeta } from '../../../application/ports';
 import type { IWorldStore } from '../../../domain/contracts';
-import { decodeSave, quarantineKey } from '../../../domain/save';
+import { decodeSave, preMigrationBackupKey, quarantineKey } from '../../../domain/save';
 import {
   LEGACY_META_INDEX_KEY,
   LEGACY_META_KEY_PREFIX,
@@ -32,7 +32,7 @@ export async function recoverOrphanMetas(store: IWorldStore, known: readonly Wor
 function worldIdForStorageKey(key: string): string | null {
   if (key === LEGACY_META_INDEX_KEY || key.startsWith(LEGACY_META_KEY_PREFIX)) return null;
   if (key.startsWith(LEGACY_WORLD_KEY_PREFIX)) return key.slice(LEGACY_WORLD_KEY_PREFIX.length);
-  if (key.endsWith(':quarantine')) return null;
+  if (key.endsWith(':quarantine') || key.endsWith(':pre-migration-backup')) return null;
   return key;
 }
 
@@ -52,5 +52,5 @@ async function metaFromStoredSave(store: IWorldStore, key: string, id: string): 
 
 /** Every key a world may occupy, canonical and legacy, for complete deletion. */
 export function allStorageKeysForWorld(id: string): readonly string[] {
-  return [id, quarantineKey(id), LEGACY_WORLD_KEY_PREFIX + id, LEGACY_META_KEY_PREFIX + id];
+  return [id, quarantineKey(id), preMigrationBackupKey(id), LEGACY_WORLD_KEY_PREFIX + id, LEGACY_META_KEY_PREFIX + id];
 }

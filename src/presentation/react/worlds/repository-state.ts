@@ -1,7 +1,7 @@
 import type { WorldMeta } from '../../../application/ports';
 import type { IWorldStore } from '../../../domain/contracts';
 import type { KeyValueStorage } from '../../settings-store';
-import { WORLDS_INDEX_KEY, sanitizeWorldMeta } from './meta';
+import { WORLDS_INDEX_KEY, keepMigratedSize, sanitizeWorldMeta } from './meta';
 
 export interface RepoState {
   readonly storage: KeyValueStorage | null;
@@ -47,7 +47,9 @@ export function writeIndex(state: RepoState, worlds: readonly WorldMeta[]): void
   }
 }
 
-export function upsert(state: RepoState, meta: WorldMeta): WorldMeta[] {
+export function upsert(state: RepoState, incoming: WorldMeta): WorldMeta[] {
+  const existing = listWorlds(state).find((w) => w.id === incoming.id);
+  const meta = keepMigratedSize(existing, incoming);
   // oxlint-disable-next-line unicorn/no-array-sort -- fresh array; lib is ES2022 (no toSorted)
   const worlds = [meta, ...listWorlds(state).filter((w) => w.id !== meta.id)].sort(byMostRecentlyUpdated);
   writeIndex(state, worlds);
