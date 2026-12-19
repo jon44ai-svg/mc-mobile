@@ -99,12 +99,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          notes="Voxel Sandbox v0.3.2 test APK (Expo + WebViewAssetLoader, same throwaway package/debug signing as Spike A for in-place upgrade) build from ${GITHUB_SHA} on ${GITHUB_REF_NAME}. Debug-keystore signed, arm64-v8a, sideload only. Test checklist: apps/spike-webview/README.md"
+          notes="Voxel Sandbox v0.4.0 test APK (Expo + WebViewAssetLoader, same throwaway package/debug signing as Spike A for in-place upgrade) build from ${GITHUB_SHA} on ${GITHUB_REF_NAME}. Debug-keystore signed, arm64-v8a, sideload only. Test checklist: apps/spike-webview/README.md"
           if gh release view test-v0.4.0 >/dev/null 2>&1; then
             gh release upload test-v0.4.0 voxel-sandbox-v0.4.0.apk --clobber
             gh release edit test-v0.4.0 --notes "$notes"
           else
             gh release create test-v0.4.0 voxel-sandbox-v0.4.0.apk \
-              --title 'Voxel Sandbox v0.3.2 test APK' \
+              --title 'Voxel Sandbox v0.4.0 test APK' \
               --notes "$notes"
           fi
