@@ -6,6 +6,25 @@ Media for each release is actual gameplay footage (see
 `release-assets/<version>/manifest.json` for provenance; capture forces the
 WebGL2 backend via `?webgl`, disclosed there).
 
+## [0.4.2] — 2026-12-19 (flicker / movement / mob hit / vitals)
+
+### Fixed
+
+- Flicker: anisotropy was silently disabled on WebGPU (nearest
+  mag filter); atlas now uploads upscaled with linear filtering
+  so anisotropy applies, mob atlas gained mipmaps, and adaptive
+  DPR no longer misreads >60Hz displays and parks at low res.
+- Movement: autojump no longer teleports the camera +1 block per
+  slope step (eye smoothing spring, step-down rate cap);
+  horizontal acceleration smoothing and a joystick response
+  curve (small push walks, rim sprints).
+- Mob hit is verbose: big damage number, larger health bar,
+  red hit flash, stronger knockback, procedural hit/kill
+  sounds. A persisted sfx volume of exactly 0 from old settings
+  heals once to the default (mute remains the silence control).
+- Hearts/hunger/armor: pixel-art icons with outline/shadow,
+  clear full/half/empty states, readable portrait layout.
+
 ## [0.4.1] — 2026-12-19 (fix wave: migration recovery / toast / metrics / compass)
 
 ### Fixed

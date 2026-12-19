@@ -250,3 +250,5 @@ requirement changes, append a new entry that supersedes the old one.
   be unmissable on a phone: big damage number, hit flash, visible
   knockback, bigger/contrast health bar, procedural hit sound plus a
   distinct kill sound, respecting the sfx volume setting.
+
+- 2026-12-19 12:03 IST Jo: mob hit more verbose + sound, hearts/hunger look better, flicker, mobile movement/autojump weird. 12:05 IST Jo: migration not a priority (already shipped in v0.4.1 before reprioritization; kept, non-delaying). Priority: flicker, movement, mob hit, vitals. Shipped as v0.4.2, test APK versionCode 402.

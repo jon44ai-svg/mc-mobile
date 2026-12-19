@@ -1405,3 +1405,5 @@ Status (decided/open), Who (Jo/Jewel).
   pointerdown plus attack/place, and resume() is called each time,
   so a suspended mobile context recovers on the next tap.
 - **Status:** implemented locally on `fix/v042-mobhit`, not pushed.
+
+- **v0.4.2 (2026-12-19):** flicker root causes proven: WebGPU anisotropy dropped with nearest mag filter, mob atlas unmipmapped, adaptive DPR >60Hz misread. Autojump eye-smoothing spring instead of camera teleport. Sfx exact-0 legacy heal once (settings v2). Pixel-art vitals icons replace emoji/glyph pips.
