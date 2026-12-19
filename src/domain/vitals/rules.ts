@@ -11,7 +11,8 @@ export const MAX_HEALTH = 20;
 export const MAX_HUNGER = 20;
 const HUNGER_DRAIN_SECONDS = 45;
 const REGEN_INTERVAL_SECONDS = 4;
-const REGEN_HUNGER_THRESHOLD = 18;
+/** Hunger at/above which regen ticks heal (display rules read this). */
+export const REGEN_HUNGER_THRESHOLD = 18;
 const STARVATION_FLOOR_HEALTH = 2;
 const FALL_DAMAGE_SAFE_SPEED = 12;
 const FALL_DAMAGE_PER_SPEED = 0.9;

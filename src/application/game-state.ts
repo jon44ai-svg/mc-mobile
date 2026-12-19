@@ -23,8 +23,11 @@ import type { ViewModel } from '../infrastructure/render/viewmodel';
 import type { WorldRenderer } from '../infrastructure/render/world-renderer';
 import type { DesktopControls } from '../presentation/desktop-controls';
 import { InputState } from '../presentation/input-state';
+import type { SwimOverlay } from '../presentation/swim-overlay';
 import type { TouchControls } from '../presentation/touch-controls';
 import { SPAWN_YAW_RADIANS } from './game-tuning';
+import type { HudDamageInput } from './hud-builder';
+import type { MobDamageById } from './mob-health-input';
 import { createPanelRecord, type PanelRecord } from './panel-rules';
 import { createBag, type BagRecord } from './player-actions';
 import type { GameCallbacks, GameControlElements, HudState, Settings, WorldMeta } from './ports';
@@ -130,7 +133,16 @@ export interface GameState {
   attackCooldown: number;
   shieldCooldown: number;
   stepDistance: number;
-  underwaterSeconds: number;
+  /** Most recent landed hit on the player (flash + direction hint). */
+  lastDamage: HudDamageInput | null;
+  /** Cause of the current death; cleared on respawn. */
+  deathCause: string | null;
+  /** Per-mob last hit, for health bars + floating damage numbers. */
+  readonly mobDamageById: MobDamageById;
+  /** Underwater tint + air bubbles; mounted in startup, disposed with game. */
+  swimOverlay: SwimOverlay | null;
+  /** Last splash sequence render-frame already played FX for. */
+  lastSplashSequence: number;
   farmTimer: number;
   lavaTimer: number;
   gpuErrors: number;
@@ -183,7 +195,11 @@ export function createGameState(args: GameArgs): GameState {
     attackCooldown: 0,
     shieldCooldown: 0,
     stepDistance: 0,
-    underwaterSeconds: 0,
+    lastDamage: null,
+    deathCause: null,
+    mobDamageById: new Map(),
+    swimOverlay: null,
+    lastSplashSequence: 0,
     farmTimer: 0,
     lavaTimer: 0,
     gpuErrors: 0,

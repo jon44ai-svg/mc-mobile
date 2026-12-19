@@ -83,3 +83,19 @@ export function planRespawn(input: {
     hunger: RESPAWN_HUNGER,
   };
 }
+
+const DEATH_CAUSE_TEXT: Readonly<Record<string, string>> = Object.freeze({
+  fall: 'You fell too far.',
+  drowning: 'You drowned.',
+  starvation: 'You starved. Eat before your hunger runs out.',
+  lava: 'You burned in lava.',
+  arrow: 'You were shot by an arrow.',
+  zombie: 'A zombie got you.',
+  skeleton: 'A skeleton shot you.',
+});
+
+/** Human death-screen line for a hurt/died cause string; unknown causes stay readable. */
+export function deathCauseText(cause: string | null): string {
+  if (cause === null || cause.length === 0) return 'You died.';
+  return DEATH_CAUSE_TEXT[cause] ?? `Killed by ${cause}.`;
+}

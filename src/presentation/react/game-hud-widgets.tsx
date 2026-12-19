@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 
 import { compassLabel } from './crafting';
 
+export { DeathCauseLine, Vitals, type VitalsProps } from './health-hud';
+export { HealthOverlays, MobHealthBars } from './health-overlays';
+
 /** True on coarse pointers (touch); touch UI hides on fine pointers (mouse). */
 export function useCoarsePointer(): boolean {
   const [coarse, setCoarse] = useState<boolean>(
@@ -48,37 +51,6 @@ export function useToastBelowHudTop(hudTopRef: RefObject<HTMLElement | null>, la
     // layoutKey re-runs this when the top block mounts after world load
     // or gains/loses rows the ResizeObserver alone would not see mount.
   }, [hudTopRef, layoutKey]);
-}
-
-export function Vitals({ health, hunger }: { health: number; hunger: number }): ReactNode {
-  const hearts = Array.from({ length: 10 }, (_, i) => (health >= (i + 1) * 2 ? '♥' : health >= i * 2 + 1 ? '½' : '♡'));
-  const food = Array.from({ length: 10 }, (_, i) => (hunger >= (i + 1) * 2 ? '●' : '○'));
-  return (
-    <div className="vitals">
-      <span
-        className="vitals__row vitals__row--health"
-        role="meter"
-        aria-label="Health"
-        aria-valuenow={health}
-        aria-valuemin={0}
-        aria-valuemax={20}
-      >
-        <span aria-hidden="true">{hearts.join('')}</span>
-        <span className="visually-hidden">{health} of 20</span>
-      </span>
-      <span
-        className="vitals__row vitals__row--hunger"
-        role="meter"
-        aria-label="Hunger"
-        aria-valuenow={hunger}
-        aria-valuemin={0}
-        aria-valuemax={20}
-      >
-        <span aria-hidden="true">{food.join('')}</span>
-        <span className="visually-hidden">{hunger} of 20</span>
-      </span>
-    </div>
-  );
 }
 
 /** Schematic minimap: compass ring + player arrow (HudState carries no terrain). */

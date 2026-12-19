@@ -32,6 +32,11 @@ export function defaultHud(mode: GameMode = 'creative'): HudState {
     // armor UI stays hidden pre-wiring instead of showing dead controls.
     bowDraw: null,
     keepInventory: false,
+    maxHealth: 20,
+    maxHunger: 20,
+    lastDamage: null,
+    deathCause: null,
+    mobHealth: [],
   };
 }
 

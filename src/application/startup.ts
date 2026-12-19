@@ -5,6 +5,7 @@ import { MobSystem } from '../domain/entities';
 import { FluidSim } from '../domain/fluids';
 import { Player } from '../domain/player';
 import { DesktopControls } from '../presentation/desktop-controls';
+import { SwimOverlay } from '../presentation/swim-overlay';
 import { TouchControls } from '../presentation/touch-controls';
 import { isSolid } from './aiming';
 import { selectSlotAction } from './bag-actions';
@@ -95,6 +96,10 @@ export async function startGame(state: GameState): Promise<void> {
     onInventory: () => undefined, // shell owns the E key overlay
   });
   state.controls = { touch, desktop };
+  // Underwater tint + air bubbles mount in the game-screen element
+  // (touch layer's parent); render-frame updates, disposeGame removes.
+  const gameScreenEl = state.args.layer.parentElement ?? state.args.layer;
+  state.swimOverlay = new SwimOverlay<HTMLElement>(gameScreenEl, gameScreenEl.ownerDocument);
   state.disposers.push(
     bindHudButtons(state.args.controls, actions, {
       setJumpHeld: (held) => {

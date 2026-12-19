@@ -62,7 +62,7 @@ export class EntityBody {
     bodyJump(this.#state, strength);
   }
 
-  step(dt: number, wish: Vec3, isSolid: ISolidityProbe): BodyStepResult {
-    return stepBody(this.#state, dt, wish, isSolid);
+  step(dt: number, wish: Vec3, isSolid: ISolidityProbe, liquidSurfaceY: number | null = null): BodyStepResult {
+    return stepBody(this.#state, dt, wish, isSolid, liquidSurfaceY);
   }
 }

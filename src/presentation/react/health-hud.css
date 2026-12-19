@@ -1,0 +1,234 @@
+/* Health HUD detail (fd-health stream). shell.css keeps layout; this file
+   owns hearts/hunger/armor pips, damage flash, mob bars, death cause. */
+
+.health-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.health-pip {
+  position: relative;
+  display: inline-block;
+  width: 1.05em;
+  text-align: center;
+  line-height: 1;
+}
+
+.health-pip__base {
+  color: rgba(15, 23, 42, 0.85);
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.health-pip__fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.vitals__row--health .health-pip__fill {
+  color: #ef4444;
+}
+
+.vitals__row--hunger .health-pip__fill {
+  color: #f59e0b;
+}
+
+.health-pips--armor .health-pip__fill {
+  color: #93c5fd;
+}
+
+.health-vital-num {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.health-regen-hint {
+  min-height: 14px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.health-regen-hint--starving {
+  color: #fca5a5;
+}
+
+/* Low health: hearts throb; regenerating: gentle pulse; blocked: shake. */
+@keyframes health-throb {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.18);
+  }
+}
+
+@keyframes health-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-1.5px);
+  }
+  75% {
+    transform: translateX(1.5px);
+  }
+}
+
+.vitals--low .vitals__row--health .health-pips {
+  animation: health-throb 0.8s ease-in-out infinite;
+  transform-origin: left center;
+}
+
+.vitals--regenerating .vitals__row--health .health-pips {
+  animation: health-throb 1.6s ease-in-out infinite;
+  transform-origin: left center;
+}
+
+.vitals--blocked .vitals__row--hunger .health-pips,
+.vitals--starving .vitals__row--hunger .health-pips {
+  animation: health-shake 0.5s ease-in-out infinite;
+}
+
+.vitals--hurt .vitals__row--health .health-pips {
+  animation: health-shake 0.3s ease-in-out 2;
+}
+
+/* Full-screen damage vignette + low-health edge pulse. Fixed so it
+   renders correctly from inside the bottom HUD dock; never blocks input. */
+.health-flash,
+.health-low-vignette,
+.health-direction {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.health-flash {
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(220, 38, 38, 0.75) 100%);
+  animation: health-flash-fade 500ms ease-out forwards;
+}
+
+@keyframes health-flash-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.health-low-vignette {
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(185, 28, 28, 0.55) 100%);
+  animation: health-low-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes health-low-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+/* Directional hint: wedge of red on the edge the hit came from.
+   Inline background carries the bearing (0deg = top/ahead, clockwise). */
+.health-direction {
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 52%, black 88%);
+  mask-image: radial-gradient(ellipse at center, transparent 52%, black 88%);
+  animation: health-flash-fade 500ms ease-out forwards;
+}
+
+/* Mob health bars (DOM overlay at projected screen coords). */
+.health-mob-bars {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.health-mob-bar {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  min-width: 76px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.health-mob-bar--stacked {
+  position: static;
+  transform: none;
+  margin: 4px auto;
+}
+
+.health-mob-bar__track {
+  height: 7px;
+  border: 1px solid rgba(0, 0, 0, 0.8);
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.75);
+  overflow: hidden;
+}
+
+.health-mob-bar__fill {
+  height: 100%;
+  background: #22c55e;
+  transition: width 160ms ease-out;
+}
+
+.health-mob-bar--hostile .health-mob-bar__fill {
+  background: #ef4444;
+}
+
+.health-mob-bar--aimed .health-mob-bar__track {
+  outline: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+.health-damage-number {
+  display: block;
+  color: #fde047;
+  font-size: 14px;
+  animation: health-damage-rise 900ms ease-out forwards;
+}
+
+@keyframes health-damage-rise {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}
+
+.health-death-cause {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vitals--low .vitals__row--health .health-pips,
+  .vitals--regenerating .vitals__row--health .health-pips,
+  .vitals--blocked .vitals__row--hunger .health-pips,
+  .vitals--starving .vitals__row--hunger .health-pips,
+  .vitals--hurt .vitals__row--health .health-pips,
+  .health-low-vignette {
+    animation: none;
+  }
+}

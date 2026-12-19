@@ -229,3 +229,8 @@ requirement changes, append a new entry that supersedes the old one.
   apk versions" — every release ships a sideloadable test APK
   (WebView wrapper, same throwaway package/debug signing) until
   the React Native path is decided.
+
+- `2026-12-19T01:22+02:00` — Jo sent a screen-recording video
+  (title screen, seed 42 creative spawn 0,20,8, chicken/pig/sheep/
+  cows, water pond) and said: "Theres a flicker and mob textures
+  and health and swimming details aren't detailed enough".

@@ -1,8 +1,15 @@
 // Atlas layout + block-table types shared by mesher, atlas and viewmodel.
 
-export const ATLAS_COLS = 8;
-export const ATLAS_ROWS = 8;
-export const TILE_PX = 16;
+import {
+  ATLAS_COLS,
+  ATLAS_TEXTURE_HEIGHT,
+  ATLAS_TEXTURE_WIDTH,
+  TILE_CELL_PX,
+  TILE_GUTTER_PX,
+  TILE_PX,
+} from './atlas-layout';
+
+export { ATLAS_COLS, ATLAS_ROWS, TILE_PX } from './atlas-layout';
 
 /** Every atlas tile, in atlas order (row-major from the top-left). */
 export const TILE_NAMES = [
@@ -64,12 +71,16 @@ export interface TileUvRect {
 }
 
 // v1 = tile image top; texture rows are flipped to match (texture-atlas.ts).
+// The rect is the tile's inset inside its gutter-padded cell, so UVs
+// never sample the gutter at mip 0 and mips blend edge colours only.
 export function tileUvRect(tileIndex: number): TileUvRect {
   const col = ((tileIndex % ATLAS_COLS) + ATLAS_COLS) % ATLAS_COLS;
   const row = Math.floor(tileIndex / ATLAS_COLS);
-  const u0 = col / ATLAS_COLS;
-  const v1 = 1 - row / ATLAS_ROWS;
-  return { u0, v0: v1 - 1 / ATLAS_ROWS, u1: u0 + 1 / ATLAS_COLS, v1 };
+  const u0 = (col * TILE_CELL_PX + TILE_GUTTER_PX) / ATLAS_TEXTURE_WIDTH;
+  const u1 = u0 + TILE_PX / ATLAS_TEXTURE_WIDTH;
+  const v1 = 1 - (row * TILE_CELL_PX + TILE_GUTTER_PX) / ATLAS_TEXTURE_HEIGHT;
+  const v0 = v1 - TILE_PX / ATLAS_TEXTURE_HEIGHT;
+  return { u0, v0, u1, v1 };
 }
 
 /** Numeric transparency classes (typed-array friendly). */
