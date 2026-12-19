@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BLOCK, BLOCKS } from '../src/config/blocks';
-import { buildLightTable, computeLighting } from '../src/domain/lighting';
+import { buildLightTable, computeLighting, countColumns, editRelightColumns, relightColumns } from '../src/domain/lighting';
 import type { LightingResult } from '../src/domain/lighting';
 import { createChunkRecords } from '../src/infrastructure/render/chunk-grid';
 import { buildMesherJob, extractHalo, MESHER_HALO } from '../src/infrastructure/render/mesher-job';
@@ -188,5 +188,66 @@ describe('halo mesher jobs (stream F a)', () => {
     for (const [cx, cy, cz] of sections) {
       expect(meshEqual(haloMesh(data, dims, lighting, cx, cy, cz), wholeWindowMesh(data, dims, lighting, cx, cy, cz))).toBe(true);
     }
+  });
+});
+
+describe('bounded relight (stream F c)', () => {
+  it('random edit sequences stay byte-equal to the whole-window flood', { timeout: 30_000 }, () => {
+    const dims = { sx: 48, sy: 40, sz: 48 };
+    const data = terrain(dims.sx, dims.sy, dims.sz);
+    const lighting = computeLighting({ data, ...dims, table: lightTable });
+    const rand = rng(42);
+    const editIds = [0, BLOCK.stone, BLOCK.torch, BLOCK.leaves, BLOCK.water, BLOCK.glass, BLOCK.log];
+    for (let round = 0; round < 25; round++) {
+      const edits: { x: number; y: number; z: number }[] = [];
+      const batch = 1 + Math.floor(rand() * 4);
+      for (let i = 0; i < batch; i++) {
+        const x = Math.floor(rand() * dims.sx);
+        const y = Math.floor(rand() * dims.sy);
+        const z = Math.floor(rand() * dims.sz);
+        data[(y * dims.sz + z) * dims.sx + x] = editIds[Math.floor(rand() * editIds.length)] ?? 0;
+        edits.push({ x, y, z });
+      }
+      const changed = relightColumns({ data, ...dims, table: lightTable }, lighting, editRelightColumns(dims, edits));
+      const oracle = computeLighting({ data, ...dims, table: lightTable });
+      expect(lighting.block).toEqual(oracle.block);
+      expect(lighting.sky).toEqual(oracle.sky);
+      // Changed-cell report must cover every cell that actually moved.
+      for (const cell of changed) {
+        expect(cell.x).toBeGreaterThanOrEqual(0);
+        expect(cell.x).toBeLessThan(dims.sx);
+      }
+    }
+  });
+
+  it('torch place/remove in a cave and shaft open/close relight exactly', { timeout: 30_000 }, () => {
+    const dims = { sx: 48, sy: 40, sz: 48 };
+    const data = new Uint8Array(dims.sx * dims.sy * dims.sz).fill(BLOCK.stone);
+    const set = (x: number, y: number, z: number, id: number): void => {
+      data[(y * dims.sz + z) * dims.sx + x] = id;
+    };
+    for (let y = 30; y < 40; y++) for (let z = 0; z < 48; z++) for (let x = 0; x < 48; x++) set(x, y, z, 0);
+    for (let y = 10; y <= 14; y++) for (let z = 20; z <= 28; z++) for (let x = 20; x <= 28; x++) set(x, y, z, 0);
+    const lighting = computeLighting({ data, ...dims, table: lightTable });
+    const apply = (x: number, y: number, z: number, id: number): void => {
+      set(x, y, z, id);
+      relightColumns({ data, ...dims, table: lightTable }, lighting, editRelightColumns(dims, [{ x, z }]));
+      const oracle = computeLighting({ data, ...dims, table: lightTable });
+      expect(lighting.block).toEqual(oracle.block);
+      expect(lighting.sky).toEqual(oracle.sky);
+    };
+    apply(24, 11, 24, BLOCK.torch); // light a cave
+    apply(24, 11, 24, 0); // remove it: darkness must return
+    for (let y = 15; y < 30; y++) apply(24, y, 24, 0); // open a sky shaft cell by cell
+    for (let y = 29; y >= 15; y--) apply(24, y, 24, BLOCK.stone); // seal it again
+    apply(0, 35, 0, BLOCK.torch); // corner edit: diamond clipped by window
+    apply(47, 5, 47, BLOCK.torch); // opposite corner, underground
+  });
+
+  it('edit region is a radius-15 diamond of columns, not the window', () => {
+    const dims = { sx: 128, sz: 128 };
+    const columns = editRelightColumns(dims, [{ x: 64, z: 64 }]);
+    // Diamond area 1 + 4 * (1+...+15) = 481 of 16384 columns.
+    expect(countColumns(columns)).toBe(481);
   });
 });

@@ -2,8 +2,9 @@
  * Dynamic block + sky lighting. Pure typed-array flood fill over a
  * voxel snapshot (see lighting-flood.ts); the caller passes a
  * per-block-id table, so no registry/DOM/Three import is needed.
- * Recompute is whole-world and stateless: removing a torch and
- * recomputing relights correctly by construction.
+ * Whole-world recompute is stateless (removing a torch relights
+ * correctly by construction); lighting-relight.ts adds an exact
+ * bounded-region recompute for edits/shifts at large window sizes.
  */
 
 export const MAX_LIGHT = 15;
@@ -66,3 +67,5 @@ export function lightBrightness(level: number): number {
 }
 
 export { computeLighting } from './lighting-flood';
+export { countColumns, editRelightColumns, relightColumns } from './lighting-relight';
+export type { ChangedCell } from './lighting-relight';

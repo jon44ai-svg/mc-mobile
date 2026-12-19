@@ -3,11 +3,11 @@ import * as THREE from 'three/webgpu';
 import { BLOCKS } from '../../config/blocks';
 import { CHUNK_SIZE } from '../../config/config';
 import type { BlockChange } from '../../domain/contracts';
-import { buildLightTable, computeLighting } from '../../domain/lighting';
+import { buildLightTable, computeLighting, countColumns, editRelightColumns, relightColumns } from '../../domain/lighting';
 import type { LightTable, LightingResult } from '../../domain/lighting';
 import { chunkKeysAroundVoxel, createChunkRecords, totalChunkStats } from './chunk-grid';
 import type { ChunkRecord } from './chunk-grid';
-import { chunkKeysWithChangedLight } from './chunk-lighting';
+import { chunkKeysForChangedCells, chunkKeysWithChangedLight } from './chunk-lighting';
 import { disposeChunkMesh, installChunkMesh } from './chunk-mesh';
 import { buildMesherJob, extractHalo } from './mesher-job';
 import { buildBlockTable, meshChunk } from './mesher-kernel';
@@ -68,6 +68,10 @@ const MAX_WORKERS = 4;
 const DEFAULT_SYNC_BUDGET_PER_UPDATE = 8;
 const SYNC_TIME_BUDGET_MS = 4;
 const WORKER_JOB_TIMEOUT_MS = 5000;
+/** Above this share of window columns, whole flood beats bounded relight. */
+const BOUNDED_RELIGHT_MAX_COLUMN_SHARE = 0.6;
+/** Pending-edit cap; beyond it the relight region is the whole window anyway. */
+const MAX_PENDING_EDITS = 2048;
 /** Material tint at daylight=0 (see setDaylight). */
 const NIGHT_TINT = { red: 0.52, green: 0.56, blue: 0.74 } as const;
 
@@ -86,6 +90,8 @@ export class WorldRenderer {
   readonly #lightTable: LightTable;
   #lighting: LightingResult;
   #lightingDirty = false;
+  #pendingEdits: { x: number; z: number }[] = [];
+  #forceWholeRelight = false;
   #lightingMs = 0;
   #pool: MesherPool | null = null;
   #jobSeq = 0;
@@ -137,8 +143,16 @@ export class WorldRenderer {
     this.#unsubscribe = world.onChange((changes) => {
       for (const change of changes) this.#markDirtyAround(change.x, change.y, change.z);
       // Lighting recompute is batched into update(): a burst of edits
-      // (fluid tick, explosion) costs one flood fill, not one per edit.
-      if (changes.length > 0) this.#lightingDirty = true;
+      // costs one bounded relight around the edited columns, not one
+      // whole-window flood per edit (or per burst).
+      if (changes.length > 0) {
+        this.#lightingDirty = true;
+        if (this.#pendingEdits.length + changes.length <= MAX_PENDING_EDITS) {
+          for (const change of changes) this.#pendingEdits.push({ x: change.x, z: change.z });
+        } else {
+          this.#forceWholeRelight = true;
+        }
+      }
     });
   }
 
@@ -193,6 +207,7 @@ export class WorldRenderer {
       if (chunk.inFlight) chunk.version++;
     }
     this.#lightingDirty = true; // world data may have changed silently
+    this.#forceWholeRelight = true;
     this.update(); // budgeted dispatch/sync, never mesh-all-in-one-frame
   }
 
@@ -246,17 +261,42 @@ export class WorldRenderer {
   }
 
   /**
-   * Whole-world relight, then dirty exactly the chunks whose light
-   * changed (a torch near a border dirties its light radius; an edit
-   * in open daylight dirties nothing extra). Correct by construction
-   * for removals too, unlike incremental light removal.
+   * Relight after edits, then dirty exactly the chunks whose light
+   * changed. Bounded exact relight around the edited columns when
+   * the edits are known and local (the common case: one block edit
+   * relights a radius-15 diamond of columns, not 1.57M voxels);
+   * whole-window flood when data changed silently (rebuild/shift
+   * fallback) or edits cover most of the window. Both are correct
+   * for removals, unlike incremental light removal.
    */
   #recomputeLighting(): void {
     this.#lightingDirty = false;
+    const edits = this.#pendingEdits;
+    this.#pendingEdits = [];
+    const forceWhole = this.#forceWholeRelight;
+    this.#forceWholeRelight = false;
+    if (!forceWhole && edits.length > 0) {
+      const columns = editRelightColumns(this.#world, edits);
+      if (countColumns(columns) <= BOUNDED_RELIGHT_MAX_COLUMN_SHARE * this.#world.sx * this.#world.sz) {
+        const t0 = performance.now();
+        const changed = relightColumns(
+          { data: this.#world.data, sx: this.#world.sx, sy: this.#world.sy, sz: this.#world.sz, table: this.#lightTable },
+          this.#lighting,
+          columns,
+        );
+        this.#lightingMs = performance.now() - t0;
+        this.#dirtyLightChunks(chunkKeysForChangedCells(changed, this.#chunkSize));
+        return;
+      }
+    }
     const previous = this.#lighting;
     const next = this.#computeLighting();
     this.#lighting = next;
-    for (const key of chunkKeysWithChangedLight(previous, next, this.#world, this.#chunkSize)) {
+    this.#dirtyLightChunks(chunkKeysWithChangedLight(previous, next, this.#world, this.#chunkSize));
+  }
+
+  #dirtyLightChunks(keys: readonly string[]): void {
+    for (const key of keys) {
       const chunk = this.#chunks.get(key);
       if (!chunk) continue;
       chunk.dirty = true;
