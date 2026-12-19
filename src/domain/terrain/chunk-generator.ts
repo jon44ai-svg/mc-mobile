@@ -73,7 +73,17 @@ function fillColumns(buf: ChunkBuffer, seed: number, preset: ChunkPreset, x0: nu
       buf.heights[lz * CHUNK_X + lx] = h;
       buf.biomes[lz * CHUNK_X + lx] = biome;
       const column = { seed, preset: params.preset, waterLevel: CHUNK_WATER_LEVEL };
-      writeColumn(buf.data, lz * CHUNK_X + lx, CHUNK_X * CHUNK_Z, column, x, z, h, biome, CHUNK_Y - 1);
+      writeColumn({
+        data: buf.data,
+        base: lz * CHUNK_X + lx,
+        stride: CHUNK_X * CHUNK_Z,
+        ceilingY: CHUNK_Y - 1,
+        params: column,
+        x,
+        z,
+        height: h,
+        biome,
+      });
     }
 }
 

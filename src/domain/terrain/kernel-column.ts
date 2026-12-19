@@ -75,23 +75,26 @@ export function columnBlockId(p: ColumnParams, x: number, y: number, z: number, 
  * subsurface, surface, desert sandstone) go through columnBlockId, so
  * output is identical to filling voxel-by-voxel with it.
  */
-export function writeColumn(
-  data: Uint8Array,
-  base: number,
-  stride: number,
-  p: ColumnParams,
-  x: number,
-  z: number,
-  h: number,
-  biome: Biome,
-  ceilingY: number,
-): void {
+export interface ColumnWrite {
+  readonly data: Uint8Array;
+  readonly base: number;
+  readonly stride: number;
+  readonly ceilingY: number;
+  readonly params: ColumnParams;
+  readonly x: number;
+  readonly z: number;
+  readonly height: number;
+  readonly biome: Biome;
+}
+
+export function writeColumn(write: ColumnWrite): void {
+  const { data, base, stride, params, x, z, height: h, biome } = write;
   data[base] = BLOCK.bedrock;
   for (let y = 1; y <= h; y++) {
     const deepStone = y >= 2 && y <= h - 4 && !(biome === 'desert' && y >= h - 5);
-    data[base + y * stride] = deepStone ? BLOCK.stone : columnBlockId(p, x, y, z, h, biome);
+    data[base + y * stride] = deepStone ? BLOCK.stone : columnBlockId(params, x, y, z, h, biome);
   }
-  for (let y = h + 1; y <= Math.min(p.waterLevel, ceilingY); y++) data[base + y * stride] = BLOCK.water;
+  for (let y = h + 1; y <= Math.min(params.waterLevel, write.ceilingY); y++) data[base + y * stride] = BLOCK.water;
 }
 
 export interface OreCell {

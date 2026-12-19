@@ -17,7 +17,17 @@ function fillColumns(ctx: GenContext, params: HeightParams): void {
       const biome = biomeKernel(params, x, z, h, climate);
       ctx.heights[z * dims.sx + x] = h;
       ctx.biomes[z * dims.sx + x] = biome;
-      writeColumn(ctx.data, z * dims.sx + x, dims.sx * dims.sz, ctx, x, z, h, biome, dims.sy - 1);
+      writeColumn({
+        data: ctx.data,
+        base: z * dims.sx + x,
+        stride: dims.sx * dims.sz,
+        ceilingY: dims.sy - 1,
+        params: ctx,
+        x,
+        z,
+        height: h,
+        biome,
+      });
     }
 }
 

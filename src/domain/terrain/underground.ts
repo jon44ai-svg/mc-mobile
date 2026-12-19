@@ -13,8 +13,20 @@ const indexOf = (ctx: GenContext, x: number, y: number, z: number): number => (y
 
 export function carveCaves(ctx: GenContext): void {
   const { dims, data } = ctx;
-  const caveA = new Lattice3(saltedSeed(ctx.seed, SALT.caveA), 6, dims.sx, dims.sy, dims.sz);
-  const caveB = new Lattice3(saltedSeed(ctx.seed, SALT.caveB), 3, dims.sx, dims.sy * 2, dims.sz);
+  const caveA = new Lattice3({
+    seed: saltedSeed(ctx.seed, SALT.caveA),
+    spacing: 6,
+    sizeX: dims.sx,
+    sizeY: dims.sy,
+    sizeZ: dims.sz,
+  });
+  const caveB = new Lattice3({
+    seed: saltedSeed(ctx.seed, SALT.caveB),
+    spacing: 3,
+    sizeX: dims.sx,
+    sizeY: dims.sy * 2,
+    sizeZ: dims.sz,
+  });
   for (let x = 0; x < dims.sx; x++)
     for (let z = 0; z < dims.sz; z++) {
       const h = heightAtColumn(ctx, x, z);

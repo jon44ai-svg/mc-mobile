@@ -39,7 +39,7 @@ describe('hash/noise primitives', () => {
   });
 
   test('noise3/fbm2/Lattice3 stay in [0, 1] and lattice is smooth', () => {
-    const lattice = new Lattice3(7, 4, 48, 40, 48);
+    const lattice = new Lattice3({ seed: 7, spacing: 4, sizeX: 48, sizeY: 40, sizeZ: 48 });
     for (let x = 0; x < 48; x += 5) {
       for (let y = 0; y < 40; y += 7) {
         const v = lattice.sample(x, y, x);

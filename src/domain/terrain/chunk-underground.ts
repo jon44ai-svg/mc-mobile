@@ -28,22 +28,22 @@ const localIndex = (lx: number, y: number, lz: number): number => (y * CHUNK_Z +
  * get/set dominated chunk generation time.
  */
 export function carveChunkCaves(buf: ChunkBuffer, seed: number, x0: number, z0: number): void {
-  const caveA = new Lattice3(
-    saltedSeed(seed, SALT.caveA),
-    CAVE_A_SPACING,
-    LATTICE_WINDOW_XZ,
-    CHUNK_Y,
-    LATTICE_WINDOW_XZ,
-    { x: Math.floor(x0 / CAVE_A_SPACING), y: 0, z: Math.floor(z0 / CAVE_A_SPACING) },
-  );
-  const caveB = new Lattice3(
-    saltedSeed(seed, SALT.caveB),
-    CAVE_B_SPACING,
-    LATTICE_WINDOW_XZ,
-    Math.ceil(CHUNK_Y * CAVE_B_Y_STRETCH),
-    LATTICE_WINDOW_XZ,
-    { x: Math.floor(x0 / CAVE_B_SPACING), y: 0, z: Math.floor(z0 / CAVE_B_SPACING) },
-  );
+  const caveA = new Lattice3({
+    seed: saltedSeed(seed, SALT.caveA),
+    spacing: CAVE_A_SPACING,
+    sizeX: LATTICE_WINDOW_XZ,
+    sizeY: CHUNK_Y,
+    sizeZ: LATTICE_WINDOW_XZ,
+    origin: { x: Math.floor(x0 / CAVE_A_SPACING), y: 0, z: Math.floor(z0 / CAVE_A_SPACING) },
+  });
+  const caveB = new Lattice3({
+    seed: saltedSeed(seed, SALT.caveB),
+    spacing: CAVE_B_SPACING,
+    sizeX: LATTICE_WINDOW_XZ,
+    sizeY: Math.ceil(CHUNK_Y * CAVE_B_Y_STRETCH),
+    sizeZ: LATTICE_WINDOW_XZ,
+    origin: { x: Math.floor(x0 / CAVE_B_SPACING), y: 0, z: Math.floor(z0 / CAVE_B_SPACING) },
+  });
   const { data } = buf;
   for (let lx = 0; lx < CHUNK_X; lx++)
     for (let lz = 0; lz < CHUNK_Z; lz++) {

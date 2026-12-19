@@ -14,6 +14,15 @@ export interface LatticeOrigin {
  * chunk-local and bounded sampling agree at the same world column.
  * Callers must size the window to cover every sampled cell plus one.
  */
+export interface LatticeOptions {
+  readonly seed: number;
+  readonly spacing: number;
+  readonly sizeX: number;
+  readonly sizeY: number;
+  readonly sizeZ: number;
+  readonly origin?: LatticeOrigin;
+}
+
 export class Lattice3 {
   readonly #values: Float32Array;
   readonly #nx: number;
@@ -21,15 +30,10 @@ export class Lattice3 {
   readonly #spacing: number;
   readonly #origin: LatticeOrigin;
 
-  constructor(
-    seed: number,
-    spacing: number,
-    sizeX: number,
-    sizeY: number,
-    sizeZ: number,
-    origin: LatticeOrigin = { x: 0, y: 0, z: 0 },
-  ) {
-    this.#spacing = Math.max(1, spacing);
+  constructor(options: LatticeOptions) {
+    const { seed, sizeX, sizeY, sizeZ } = options;
+    const origin = options.origin ?? { x: 0, y: 0, z: 0 };
+    this.#spacing = Math.max(1, options.spacing);
     this.#origin = origin;
     this.#nx = Math.floor(sizeX / this.#spacing) + 2;
     this.#ny = Math.floor(sizeY / this.#spacing) + 2;

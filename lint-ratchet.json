@@ -5,7 +5,7 @@
     "eslint(max-depth)": 14,
     "eslint(max-lines-per-function)": 45,
     "eslint(max-params)": 172,
-    "eslint(no-magic-numbers)": 2122,
+    "eslint(no-magic-numbers)": 2111,
     "typescript(consistent-return)": 14,
     "typescript(consistent-type-assertions)": 34,
     "typescript(no-unnecessary-condition)": 23,
