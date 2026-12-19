@@ -2,15 +2,21 @@ import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 
 import { BLOCK, BLOCKS } from '../src/config/blocks';
-import { buildLightTable, computeLighting, countColumns, editRelightColumns, relightColumns } from '../src/domain/lighting';
+import {
+  buildLightTable,
+  computeLighting,
+  countColumns,
+  editRelightColumns,
+  relightColumns,
+} from '../src/domain/lighting';
 import type { LightingResult } from '../src/domain/lighting';
 import { World } from '../src/domain/world';
 import { createChunkRecords, pickNextDirtyChunk } from '../src/infrastructure/render/chunk-grid';
 import { planWindowShift } from '../src/infrastructure/render/chunk-shift';
-import { WorldRenderer } from '../src/infrastructure/render/world-renderer';
 import { buildMesherJob, extractHalo, MESHER_HALO } from '../src/infrastructure/render/mesher-job';
 import { buildBlockTable, meshChunk } from '../src/infrastructure/render/mesher-kernel';
 import type { ChunkMesh, MeshBuffers } from '../src/infrastructure/render/mesher-kernel';
+import { WorldRenderer } from '../src/infrastructure/render/world-renderer';
 
 /**
  * World-size stream F (renderer scaling to a 128 window): halo mesher
@@ -70,7 +76,8 @@ function terrain(sx: number, sy: number, sz: number, ox = 0, oz = 0): Uint8Array
         for (let y = h + 1; y <= h + 4; y++) set(x, y, z, BLOCK.log);
         for (let dy = 3; dy <= 5; dy++)
           for (let dx = -1; dx <= 1; dx++)
-            for (let dz = -1; dz <= 1; dz++) if (dx !== 0 || dz !== 0 || dy === 5) set(x + dx, h + dy, z + dz, BLOCK.leaves);
+            for (let dz = -1; dz <= 1; dz++)
+              if (dx !== 0 || dz !== 0 || dy === 5) set(x + dx, h + dy, z + dz, BLOCK.leaves);
       }
       if ((wx * 13 + wz * 7) % 211 === 0 && h > sy * 0.42) set(x, h + 1, z, BLOCK.torch);
     }
@@ -78,15 +85,16 @@ function terrain(sx: number, sy: number, sz: number, ox = 0, oz = 0): Uint8Array
   return data;
 }
 
+const bufferBytes = (u: Float32Array | Uint32Array): Uint8Array => new Uint8Array(u.buffer, u.byteOffset, u.byteLength);
+const bytesEqual = (x: Uint8Array, y: Uint8Array): boolean => x.length === y.length && x.every((v, i) => v === y[i]);
+
 function buffersEqual(a: MeshBuffers, b: MeshBuffers): boolean {
-  const bytes = (u: Float32Array | Uint32Array): Uint8Array => new Uint8Array(u.buffer, u.byteOffset, u.byteLength);
-  const same = (x: Uint8Array, y: Uint8Array): boolean => x.length === y.length && x.every((v, i) => v === y[i]);
   return (
     a.quadCount === b.quadCount &&
-    same(bytes(a.positions), bytes(b.positions)) &&
-    same(bytes(a.uvs), bytes(b.uvs)) &&
-    same(bytes(a.colors), bytes(b.colors)) &&
-    same(bytes(a.indices), bytes(b.indices))
+    bytesEqual(bufferBytes(a.positions), bufferBytes(b.positions)) &&
+    bytesEqual(bufferBytes(a.uvs), bufferBytes(b.uvs)) &&
+    bytesEqual(bufferBytes(a.colors), bufferBytes(b.colors)) &&
+    bytesEqual(bufferBytes(a.indices), bufferBytes(b.indices))
   );
 }
 
@@ -99,7 +107,14 @@ interface Dims {
   readonly sz: number;
 }
 
-function wholeWindowMesh(data: Uint8Array, dims: Dims, lighting: LightingResult, cx: number, cy: number, cz: number): ChunkMesh {
+function wholeWindowMesh(
+  data: Uint8Array,
+  dims: Dims,
+  lighting: LightingResult,
+  cx: number,
+  cy: number,
+  cz: number,
+): ChunkMesh {
   return meshChunk({
     data,
     ...dims,
@@ -115,7 +130,14 @@ function wholeWindowMesh(data: Uint8Array, dims: Dims, lighting: LightingResult,
   });
 }
 
-function haloMesh(data: Uint8Array, dims: Dims, lighting: LightingResult, cx: number, cy: number, cz: number): ChunkMesh {
+function haloMesh(
+  data: Uint8Array,
+  dims: Dims,
+  lighting: LightingResult,
+  cx: number,
+  cy: number,
+  cz: number,
+): ChunkMesh {
   const halo = extractHalo({
     sectionOrigin: { x: cx * CHUNK, y: cy * CHUNK, z: cz * CHUNK },
     chunkSize: CHUNK,
@@ -190,7 +212,9 @@ describe('halo mesher jobs (stream F a)', () => {
       [3, 1, 6],
     ];
     for (const [cx, cy, cz] of sections) {
-      expect(meshEqual(haloMesh(data, dims, lighting, cx, cy, cz), wholeWindowMesh(data, dims, lighting, cx, cy, cz))).toBe(true);
+      expect(
+        meshEqual(haloMesh(data, dims, lighting, cx, cy, cz), wholeWindowMesh(data, dims, lighting, cx, cy, cz)),
+      ).toBe(true);
     }
   });
 });
@@ -212,7 +236,9 @@ describe('bounded relight (stream F c)', () => {
         data[(y * dims.sz + z) * dims.sx + x] = editIds[Math.floor(rand() * editIds.length)] ?? 0;
         edits.push({ x, y, z });
       }
-      const changed = relightColumns({ data, ...dims, table: lightTable }, lighting, editRelightColumns(dims, edits));
+      const changed = relightColumns({ data, ...dims, table: lightTable }, lighting, {
+        columns: editRelightColumns(dims, edits),
+      });
       const oracle = computeLighting({ data, ...dims, table: lightTable });
       expect(lighting.block).toEqual(oracle.block);
       expect(lighting.sky).toEqual(oracle.sky);
@@ -235,7 +261,7 @@ describe('bounded relight (stream F c)', () => {
     const lighting = computeLighting({ data, ...dims, table: lightTable });
     const apply = (x: number, y: number, z: number, id: number): void => {
       set(x, y, z, id);
-      relightColumns({ data, ...dims, table: lightTable }, lighting, editRelightColumns(dims, [{ x, z }]));
+      relightColumns({ data, ...dims, table: lightTable }, lighting, { columns: editRelightColumns(dims, [{ x, z }]) });
       const oracle = computeLighting({ data, ...dims, table: lightTable });
       expect(lighting.block).toEqual(oracle.block);
       expect(lighting.sky).toEqual(oracle.sky);
@@ -256,6 +282,32 @@ describe('bounded relight (stream F c)', () => {
   });
 });
 
+function meshAll(renderer: WorldRenderer): void {
+  for (let i = 0; i < 500 && renderer.stats.dirtyChunks > 0; i++) renderer.update();
+  expect(renderer.stats.dirtyChunks).toBe(0);
+}
+
+/** Geometry bytes keyed by section origin + render order. */
+function geometryBySection(renderer: WorldRenderer): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const child of renderer.group.children) {
+    if (!(child instanceof THREE.Mesh)) continue;
+    const geometry = child.geometry;
+    const parts: string[] = [];
+    for (const name of ['position', 'uv', 'color']) {
+      const attribute = geometry.getAttribute(name);
+      parts.push(
+        Buffer.from(attribute.array.buffer, attribute.array.byteOffset, attribute.array.byteLength).toString('base64'),
+      );
+    }
+    const index = geometry.getIndex();
+    if (index)
+      parts.push(Buffer.from(index.array.buffer, index.array.byteOffset, index.array.byteLength).toString('base64'));
+    result.set(`${child.position.x},${child.position.y},${child.position.z},${child.renderOrder}`, parts.join('|'));
+  }
+  return result;
+}
+
 describe('window shift remap (stream F b)', () => {
   const dims = { sx: 64, sy: 48, sz: 64 };
 
@@ -264,29 +316,6 @@ describe('window shift remap (stream F b)', () => {
     world.loadData(data);
     const renderer = new WorldRenderer(world, new THREE.Scene(), { useWorkers: false, syncBudgetPerUpdate: 1000 });
     return { world, renderer };
-  }
-
-  function meshAll(renderer: WorldRenderer): void {
-    for (let i = 0; i < 500 && renderer.stats.dirtyChunks > 0; i++) renderer.update();
-    expect(renderer.stats.dirtyChunks).toBe(0);
-  }
-
-  /** Geometry bytes keyed by section origin + render order. */
-  function geometryBySection(renderer: WorldRenderer): Map<string, string> {
-    const result = new Map<string, string>();
-    for (const child of renderer.group.children) {
-      if (!(child instanceof THREE.Mesh)) continue;
-      const geometry = child.geometry;
-      const parts: string[] = [];
-      for (const name of ['position', 'uv', 'color']) {
-        const attribute = geometry.getAttribute(name);
-        parts.push(Buffer.from(attribute.array.buffer, attribute.array.byteOffset, attribute.array.byteLength).toString('base64'));
-      }
-      const index = geometry.getIndex();
-      if (index) parts.push(Buffer.from(index.array.buffer, index.array.byteOffset, index.array.byteLength).toString('base64'));
-      result.set(`${child.position.x},${child.position.y},${child.position.z},${child.renderOrder}`, parts.join('|'));
-    }
-    return result;
   }
 
   it('1-chunk shift keeps interior meshes, remeshes strips, equals fresh rebuild', { timeout: 30_000 }, () => {
@@ -381,14 +410,26 @@ describe('window shift remap (stream F b)', () => {
       record.dirty = false;
       record.meshed = true;
     }
-    const plan = planWindowShift(records, { sx: 128, sy: 96, sz: 128 }, CHUNK, 1, 0);
+    const plan = planWindowShift({
+      current: records,
+      worldSize: { sx: 128, sy: 96, sz: 128 },
+      chunkSize: CHUNK,
+      dxChunks: 1,
+      dzChunks: 0,
+    });
     if (!plan) throw new Error('plan missing');
     const dirty = [...plan.records.values()].filter((record) => record.dirty).length;
     // Entering 48 + neighbour 48 + leaving edge 48; 240 kept clean.
     expect(dirty).toBe(144);
     expect(plan.keptClean).toBe(240);
     expect(plan.dropped).toHaveLength(48);
-    const diagonal = planWindowShift(records, { sx: 128, sy: 96, sz: 128 }, CHUNK, 1, 1);
+    const diagonal = planWindowShift({
+      current: records,
+      worldSize: { sx: 128, sy: 96, sz: 128 },
+      chunkSize: CHUNK,
+      dxChunks: 1,
+      dzChunks: 1,
+    });
     if (!diagonal) throw new Error('diagonal plan missing');
     // Kept-clean interior is 5x5 columns x 6 sections.
     expect(diagonal.keptClean).toBe(150);

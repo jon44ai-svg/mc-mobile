@@ -1,93 +1,132 @@
-import { MAX_LIGHT, type LightingInput, type LightingResult } from './lighting';
+import { MAX_LIGHT, type ChangedCell, type LightingInput, type LightingResult } from './lighting';
 import { flattenLightTable } from './lighting-flood';
-import { relightChannel, type Region } from './lighting-relight-flood';
+import { relightChannel } from './lighting-relight-flood';
 
 /**
- * Bounded relight: recompute light exactly inside a set of full-height
- * columns, given light outside them is already correct for the current
- * data. Columns reseed from scratch (emissive cells, sky column
- * seeds) plus boundary entry candidates from the fixed outside
- * values, then flood within the region: the whole-window flood's
- * fixed point restricted to the region, byte-equal to computeLighting
- * wherever the outside-correct precondition holds.
- *
- * Preconditions: edits change light only within horizontal Manhattan
- * distance MAX_LIGHT of an edited column (horizontal steps attenuate
- * >= 1; the free sky step is vertical, hence full-height columns) —
- * editRelightColumns builds that region. A window shift keeps kept
- * interior columns correct; entering strip + MAX_LIGHT around it and
- * the leaving edge form the region.
+ * Bounded relight: recompute light exactly inside full-height
+ * columns, given light outside them is already correct. Columns
+ * reseed (emissive, sky seeds) plus boundary entries from fixed
+ * outside values, then flood within the region: byte-equal to
+ * computeLighting wherever the precondition holds. Edits change
+ * light only within horizontal Manhattan distance MAX_LIGHT of an
+ * edited column; shifts invalidate strips (chunk-lighting.ts).
  */
 
-export interface ChangedCell {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
+export interface Region {
+  readonly data: Uint8Array;
+  readonly opacity: Uint8Array;
+  readonly columns: Uint8Array;
+  readonly sx: number;
+  readonly sy: number;
+  readonly sz: number;
+  readonly queue: Int32Array;
+  readonly inQueue: Uint8Array;
+  head: number;
+  tail: number;
+  size: number;
 }
 
-/** Column mask (index z*sx+x) covering every column an edit can relight. */
-export function editRelightColumns(
-  dims: { readonly sx: number; readonly sz: number },
-  edits: readonly { readonly x: number; readonly z: number }[],
-): Uint8Array {
-  const columns = new Uint8Array(dims.sx * dims.sz);
-  for (const edit of edits) {
-    for (let dz = -MAX_LIGHT; dz <= MAX_LIGHT; dz++) {
-      const z = edit.z + dz;
-      if (z < 0 || z >= dims.sz) continue;
-      const reach = MAX_LIGHT - Math.abs(dz);
-      columns.fill(
-        1,
-        z * dims.sx + Math.max(0, edit.x - reach),
-        z * dims.sx + Math.min(dims.sx - 1, edit.x + reach) + 1,
-      );
-    }
-  }
-  return columns;
-}
-
-export function countColumns(columns: Uint8Array): number {
-  let count = 0;
-  for (const value of columns) count += value;
-  return count;
-}
-
-export interface RelightOptions {
+export interface RelightRegion {
+  readonly columns: Uint8Array;
   /** False skips snapshot/changed scan (window shift: strips remesh anyway). */
   readonly reportChanged?: boolean;
 }
 
+interface Snapshot {
+  readonly block: Uint8Array;
+  readonly sky: Uint8Array;
+}
+
+function snapshotColumns(lighting: LightingResult, columnIndices: readonly number[], dims: LightingInput): Snapshot {
+  const layer = dims.sx * dims.sz;
+  const block = new Uint8Array(columnIndices.length * dims.sy);
+  const sky = new Uint8Array(columnIndices.length * dims.sy);
+  columnIndices.forEach((column, i) => {
+    for (let y = 0; y < dims.sy; y++) {
+      block[i * dims.sy + y] = lighting.block[y * layer + column] ?? 0;
+      sky[i * dims.sy + y] = lighting.sky[y * layer + column] ?? 0;
+    }
+  });
+  return { block, sky };
+}
+
+function changedCells(params: {
+  readonly lighting: LightingResult;
+  readonly old: Snapshot;
+  readonly columnIndices: readonly number[];
+  readonly dims: LightingInput;
+}): ChangedCell[] {
+  const { lighting, old, columnIndices, dims } = params;
+  const layer = dims.sx * dims.sz;
+  const changed: ChangedCell[] = [];
+  columnIndices.forEach((column, i) => {
+    for (let y = 0; y < dims.sy; y++) {
+      const idx = y * layer + column;
+      if (lighting.block[idx] !== old.block[i * dims.sy + y] || lighting.sky[idx] !== old.sky[i * dims.sy + y]) {
+        changed.push({ x: column % dims.sx, y, z: Math.floor(column / dims.sx) });
+      }
+    }
+  });
+  return changed;
+}
+
+function seedBlockColumn(params: {
+  readonly input: LightingInput;
+  readonly lighting: LightingResult;
+  readonly emissive: Uint8Array;
+  readonly x: number;
+  readonly z: number;
+}): void {
+  const { input, lighting, emissive, x, z } = params;
+  const layer = input.sx * input.sz;
+  for (let y = 0; y < input.sy; y++) {
+    const idx = y * layer + z * input.sx + x;
+    lighting.block[idx] = emissive[input.data[idx] ?? 0] ?? 0;
+  }
+}
+
+function seedSkyColumn(params: {
+  readonly input: LightingInput;
+  readonly lighting: LightingResult;
+  readonly opacity: Uint8Array;
+  readonly x: number;
+  readonly z: number;
+}): void {
+  const { input, lighting, opacity, x, z } = params;
+  const layer = input.sx * input.sz;
+  let level = MAX_LIGHT;
+  for (let y = input.sy - 1; y >= 0; y--) {
+    const idx = y * layer + z * input.sx + x;
+    const op = opacity[input.data[idx] ?? 0] ?? 0;
+    if (op >= MAX_LIGHT) {
+      lighting.sky[idx] = 0;
+      level = 0;
+    } else {
+      level = Math.max(0, level - op);
+      lighting.sky[idx] = level;
+    }
+  }
+}
+
 /**
- * Recompute block+sky light inside `columns` in place; returns cells
- * whose light changed. Caller guarantees outside light is correct.
+ * Recompute block+sky light inside the region columns in place;
+ * returns cells whose light changed. Caller guarantees outside
+ * light is correct for the current data.
  */
-export function relightColumns(
-  input: LightingInput,
-  lighting: LightingResult,
-  columns: Uint8Array,
-  options: RelightOptions = {},
-): ChangedCell[] {
+export function relightColumns(input: LightingInput, lighting: LightingResult, region: RelightRegion): ChangedCell[] {
   const { sx, sy, sz } = input;
   const columnIndices: number[] = [];
-  for (let column = 0; column < columns.length; column++) if (columns[column] === 1) columnIndices.push(column);
-  if (columnIndices.length === 0 || sx * sy * sz === 0) return [];
-  const layer = sx * sz;
-  const reportChanged = options.reportChanged !== false;
-  const oldBlock = new Uint8Array(reportChanged ? columnIndices.length * sy : 0);
-  const oldSky = new Uint8Array(reportChanged ? columnIndices.length * sy : 0);
-  if (reportChanged) {
-    columnIndices.forEach((column, i) => {
-      for (let y = 0; y < sy; y++) {
-        oldBlock[i * sy + y] = lighting.block[y * layer + column] ?? 0;
-        oldSky[i * sy + y] = lighting.sky[y * layer + column] ?? 0;
-      }
-    });
+  for (let column = 0; column < region.columns.length; column++) {
+    if (region.columns[column] === 1) columnIndices.push(column);
   }
+  if (columnIndices.length === 0 || sx * sy * sz === 0) return [];
+  const reportChanged = region.reportChanged !== false;
+  const old = reportChanged ? snapshotColumns(lighting, columnIndices, input) : null;
   const { emissive, opacity } = flattenLightTable(input.table);
-  const region: Region = {
+  const floodRegion: Region = {
     data: input.data,
     opacity,
-    columns,
+    columns: region.columns,
     sx,
     sy,
     sz,
@@ -97,47 +136,15 @@ export function relightColumns(
     tail: 0,
     size: 0,
   };
-  relightChannel(
-    region,
-    lighting.block,
+  relightChannel(floodRegion, lighting.block, {
     columnIndices,
-    (x, z) => {
-      for (let y = 0; y < sy; y++) {
-        const idx = y * layer + z * sx + x;
-        lighting.block[idx] = emissive[input.data[idx] ?? 0] ?? 0;
-      }
-    },
-    false,
-  );
-  relightChannel(
-    region,
-    lighting.sky,
-    columnIndices,
-    (x, z) => {
-      let level = MAX_LIGHT;
-      for (let y = sy - 1; y >= 0; y--) {
-        const idx = y * layer + z * sx + x;
-        const op = opacity[input.data[idx] ?? 0] ?? 0;
-        if (op >= MAX_LIGHT) {
-          lighting.sky[idx] = 0;
-          level = 0;
-        } else {
-          level = Math.max(0, level - op);
-          lighting.sky[idx] = level;
-        }
-      }
-    },
-    true,
-  );
-  const changed: ChangedCell[] = [];
-  if (!reportChanged) return changed;
-  columnIndices.forEach((column, i) => {
-    for (let y = 0; y < sy; y++) {
-      const idx = y * layer + column;
-      if (lighting.block[idx] !== oldBlock[i * sy + y] || lighting.sky[idx] !== oldSky[i * sy + y]) {
-        changed.push({ x: column % sx, y, z: Math.floor(column / sx) });
-      }
-    }
+    skyMode: false,
+    seedColumn: (x, z) => seedBlockColumn({ input, lighting, emissive, x, z }),
   });
-  return changed;
+  relightChannel(floodRegion, lighting.sky, {
+    columnIndices,
+    skyMode: true,
+    seedColumn: (x, z) => seedSkyColumn({ input, lighting, opacity, x, z }),
+  });
+  return old === null ? [] : changedCells({ lighting, old, columnIndices, dims: input });
 }

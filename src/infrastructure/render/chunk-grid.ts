@@ -2,6 +2,8 @@ import type { ChunkMeshSlots } from './chunk-mesh';
 
 /** Chunk records + dirty-key math (pure; WorldRenderer owns lifetime). */
 
+export const SECTION_CENTRE_FRACTION = 0.5;
+
 export interface ChunkRecord extends ChunkMeshSlots {
   readonly key: string;
   readonly cx: number;
@@ -130,9 +132,9 @@ export function pickNextDirtyChunk(
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const chunk of chunks) {
     if (!chunk.dirty || chunk.inFlight) continue;
-    const dx = (chunk.cx + 0.5) * chunkSize - focus.x;
-    const dy = (chunk.cy + 0.5) * chunkSize - focus.y;
-    const dz = (chunk.cz + 0.5) * chunkSize - focus.z;
+    const dx = (chunk.cx + SECTION_CENTRE_FRACTION) * chunkSize - focus.x;
+    const dy = (chunk.cy + SECTION_CENTRE_FRACTION) * chunkSize - focus.y;
+    const dz = (chunk.cz + SECTION_CENTRE_FRACTION) * chunkSize - focus.z;
     const distance = dx * dx + dy * dy + dz * dz;
     if (distance < bestDistance) {
       bestDistance = distance;

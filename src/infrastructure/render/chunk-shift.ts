@@ -32,36 +32,28 @@ function stripDirty(cx: number, cols: number, shift: number): boolean {
   return false;
 }
 
-export function planWindowShift(
-  current: ReadonlyMap<string, ChunkRecord>,
-  worldSize: { readonly sx: number; readonly sy: number; readonly sz: number },
-  chunkSize: number,
-  dxChunks: number,
-  dzChunks: number,
-): WindowShiftPlan | null {
+export function planWindowShift(params: {
+  readonly current: ReadonlyMap<string, ChunkRecord>;
+  readonly worldSize: { readonly sx: number; readonly sy: number; readonly sz: number };
+  readonly chunkSize: number;
+  readonly dxChunks: number;
+  readonly dzChunks: number;
+}): WindowShiftPlan | null {
+  const { current, worldSize, chunkSize, dxChunks, dzChunks } = params;
   const colsX = Math.ceil(worldSize.sx / chunkSize);
   const colsZ = Math.ceil(worldSize.sz / chunkSize);
   if (dxChunks === 0 && dzChunks === 0) return null;
   if (Math.abs(dxChunks) >= colsX || Math.abs(dzChunks) >= colsZ) return null;
   const records = new Map<string, ChunkRecord>();
+  const shiftContext = { cols: { x: colsX, z: colsZ }, shift: { dx: dxChunks, dz: dzChunks } };
   let keptClean = 0;
   for (const template of createChunkRecords(worldSize, chunkSize).values()) {
-    const sourceCx = template.cx + dxChunks;
-    const sourceCz = template.cz + dzChunks;
-    const source =
-      sourceCx >= 0 && sourceCx < colsX && sourceCz >= 0 && sourceCz < colsZ
-        ? current.get(chunkKey(sourceCx, template.cy, sourceCz))
-        : undefined;
+    const source = sourceRecord(current, template, shiftContext);
     if (!source) {
       records.set(template.key, template);
       continue;
     }
-    const dirty =
-      source.dirty ||
-      source.inFlight ||
-      !source.meshed ||
-      stripDirty(template.cx, colsX, dxChunks) ||
-      stripDirty(template.cz, colsZ, dzChunks);
+    const dirty = keptDirty(source, template, shiftContext);
     if (!dirty) keptClean++;
     records.set(template.key, {
       ...source,
@@ -76,11 +68,46 @@ export function planWindowShift(
       currentJobId: 0,
     });
   }
+  return {
+    records,
+    dropped: droppedRecords(current, { x: colsX, z: colsZ }, { dx: dxChunks, dz: dzChunks }),
+    keptClean,
+  };
+}
+
+function droppedRecords(
+  current: ReadonlyMap<string, ChunkRecord>,
+  cols: { readonly x: number; readonly z: number },
+  shift: { readonly dx: number; readonly dz: number },
+): ChunkRecord[] {
   const dropped: ChunkRecord[] = [];
   for (const record of current.values()) {
-    const cx = record.cx - dxChunks;
-    const cz = record.cz - dzChunks;
-    if (cx < 0 || cx >= colsX || cz < 0 || cz >= colsZ) dropped.push(record);
+    const cx = record.cx - shift.dx;
+    const cz = record.cz - shift.dz;
+    if (cx < 0 || cx >= cols.x || cz < 0 || cz >= cols.z) dropped.push(record);
   }
-  return { records, dropped, keptClean };
+  return dropped;
+}
+
+interface ShiftContext {
+  readonly cols: { readonly x: number; readonly z: number };
+  readonly shift: { readonly dx: number; readonly dz: number };
+}
+
+function sourceRecord(
+  current: ReadonlyMap<string, ChunkRecord>,
+  template: ChunkRecord,
+  context: ShiftContext,
+): ChunkRecord | undefined {
+  const { cols, shift } = context;
+  const cx = template.cx + shift.dx;
+  const cz = template.cz + shift.dz;
+  if (cx < 0 || cx >= cols.x || cz < 0 || cz >= cols.z) return undefined;
+  return current.get(chunkKey(cx, template.cy, cz));
+}
+
+function keptDirty(source: ChunkRecord, template: ChunkRecord, context: ShiftContext): boolean {
+  const { cols, shift } = context;
+  if (source.dirty || source.inFlight || !source.meshed) return true;
+  return stripDirty(template.cx, cols.x, shift.dx) || stripDirty(template.cz, cols.z, shift.dz);
 }

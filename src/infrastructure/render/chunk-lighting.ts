@@ -65,15 +65,17 @@ export function chunkKeysForChangedCells(cells: readonly ChangedCell[], chunkSiz
  * MAX_LIGHT columns at the leaving edge (light from dropped sources
  * / border assumptions). Kept interior columns keep correct light.
  */
-export function shiftRelightColumns(
-  dims: { readonly sx: number; readonly sz: number },
-  chunkSize: number,
-  dxChunks: number,
-  dzChunks: number,
-): Uint8Array {
+export function shiftRelightColumns(params: {
+  readonly dims: { readonly sx: number; readonly sz: number };
+  readonly chunkSize: number;
+  readonly dxChunks: number;
+  readonly dzChunks: number;
+}): Uint8Array {
+  const { dims, chunkSize, dxChunks, dzChunks } = params;
   const columns = new Uint8Array(dims.sx * dims.sz);
   const markX = (x0: number, x1: number): void => {
-    for (let z = 0; z < dims.sz; z++) columns.fill(1, z * dims.sx + Math.max(0, x0), z * dims.sx + Math.min(dims.sx, x1));
+    for (let z = 0; z < dims.sz; z++)
+      columns.fill(1, z * dims.sx + Math.max(0, x0), z * dims.sx + Math.min(dims.sx, x1));
   };
   const markZ = (z0: number, z1: number): void => {
     for (let z = Math.max(0, z0); z < Math.min(dims.sz, z1); z++) columns.fill(1, z * dims.sx, (z + 1) * dims.sx);

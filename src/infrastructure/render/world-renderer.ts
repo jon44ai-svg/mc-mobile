@@ -3,9 +3,21 @@ import * as THREE from 'three/webgpu';
 import { BLOCKS } from '../../config/blocks';
 import { CHUNK_SIZE } from '../../config/config';
 import type { BlockChange } from '../../domain/contracts';
-import { buildLightTable, computeLighting, countColumns, editRelightColumns, relightColumns } from '../../domain/lighting';
+import {
+  buildLightTable,
+  computeLighting,
+  countColumns,
+  editRelightColumns,
+  relightColumns,
+} from '../../domain/lighting';
 import type { LightTable, LightingResult } from '../../domain/lighting';
-import { chunkKeysAroundVoxel, createChunkRecords, pickNextDirtyChunk, totalChunkStats } from './chunk-grid';
+import {
+  chunkKeysAroundVoxel,
+  createChunkRecords,
+  pickNextDirtyChunk,
+  SECTION_CENTRE_FRACTION,
+  totalChunkStats,
+} from './chunk-grid';
 import type { ChunkRecord } from './chunk-grid';
 import { chunkKeysForChangedCells, chunkKeysWithChangedLight, shiftRelightColumns } from './chunk-lighting';
 import { disposeChunkMesh, installChunkMesh, repositionChunkMesh } from './chunk-mesh';
@@ -144,7 +156,11 @@ export class WorldRenderer {
 
     if (options.useWorkers !== false) this.#spawnPool(options.maxWorkers);
 
-    this.#focus = { x: world.sx / 2, y: world.sy / 2, z: world.sz / 2 };
+    this.#focus = {
+      x: world.sx * SECTION_CENTRE_FRACTION,
+      y: world.sy * SECTION_CENTRE_FRACTION,
+      z: world.sz * SECTION_CENTRE_FRACTION,
+    };
     this.#unsubscribe = world.onChange((changes) => {
       if (this.#suppressChanges) return; // window-shift refill, handled by shiftWindow
       for (const change of changes) this.#markDirtyAround(change.x, change.y, change.z);
@@ -238,7 +254,13 @@ export class WorldRenderer {
    */
   shiftWindow(dxChunks: number, dzChunks: number, refill: () => void): boolean {
     if (this.#disposed) return false;
-    const plan = planWindowShift(this.#chunks, this.#world, this.#chunkSize, dxChunks, dzChunks);
+    const plan = planWindowShift({
+      current: this.#chunks,
+      worldSize: this.#world,
+      chunkSize: this.#chunkSize,
+      dxChunks,
+      dzChunks,
+    });
     if (!plan) {
       refill();
       this.rebuild();
@@ -276,7 +298,7 @@ export class WorldRenderer {
   /** Shift baked light with the window, relight only invalidated strips. */
   #shiftLighting(dxChunks: number, dzChunks: number): void {
     const { sx, sy, sz } = this.#world;
-    const columns = shiftRelightColumns(this.#world, this.#chunkSize, dxChunks, dzChunks);
+    const columns = shiftRelightColumns({ dims: this.#world, chunkSize: this.#chunkSize, dxChunks, dzChunks });
     if (countColumns(columns) > BOUNDED_RELIGHT_MAX_COLUMN_SHARE * sx * sz) {
       this.#lighting = this.#computeLighting();
       return;
@@ -299,7 +321,8 @@ export class WorldRenderer {
       return target;
     };
     this.#lighting = { block: shifted(this.#lighting.block), sky: shifted(this.#lighting.sky) };
-    relightColumns({ data: this.#world.data, sx, sy, sz, table: this.#lightTable }, this.#lighting, columns, {
+    relightColumns({ data: this.#world.data, sx, sy, sz, table: this.#lightTable }, this.#lighting, {
+      columns,
       reportChanged: false,
     });
     this.#lightingMs = performance.now() - t0;
@@ -374,9 +397,15 @@ export class WorldRenderer {
       if (countColumns(columns) <= BOUNDED_RELIGHT_MAX_COLUMN_SHARE * this.#world.sx * this.#world.sz) {
         const t0 = performance.now();
         const changed = relightColumns(
-          { data: this.#world.data, sx: this.#world.sx, sy: this.#world.sy, sz: this.#world.sz, table: this.#lightTable },
+          {
+            data: this.#world.data,
+            sx: this.#world.sx,
+            sy: this.#world.sy,
+            sz: this.#world.sz,
+            table: this.#lightTable,
+          },
           this.#lighting,
-          columns,
+          { columns },
         );
         this.#lightingMs = performance.now() - t0;
         this.#dirtyLightChunks(chunkKeysForChangedCells(changed, this.#chunkSize));

@@ -36,13 +36,14 @@ interface WindowSnapshot {
   readonly data: Uint8Array;
 }
 
-function copyHaloRows(
-  source: Uint8Array,
-  target: Uint8Array,
-  window: WindowSnapshot,
-  sectionOrigin: { readonly x: number; readonly y: number; readonly z: number },
-  haloSize: number,
-): void {
+function copyHaloRows(params: {
+  readonly source: Uint8Array;
+  readonly target: Uint8Array;
+  readonly window: WindowSnapshot;
+  readonly sectionOrigin: { readonly x: number; readonly y: number; readonly z: number };
+  readonly haloSize: number;
+}): void {
+  const { source, target, window, sectionOrigin, haloSize } = params;
   // Source x-range intersecting the window; the rest stays padding.
   const x0 = sectionOrigin.x - MESHER_HALO;
   const copyFromX = Math.max(0, x0);
@@ -70,14 +71,15 @@ export function extractHalo(params: {
   readonly world: WindowSnapshot;
   readonly lighting: { readonly block: Uint8Array; readonly sky: Uint8Array };
 }): HaloSnapshot {
-  const haloSize = params.chunkSize + 2 * MESHER_HALO;
+  const haloSize = params.chunkSize + MESHER_HALO + MESHER_HALO;
   const volume = haloSize * haloSize * haloSize;
   const data = new Uint8Array(volume);
   const blockLight = new Uint8Array(volume).fill(OUTSIDE_LIGHT);
   const skyLight = new Uint8Array(volume).fill(OUTSIDE_LIGHT);
-  copyHaloRows(params.world.data, data, params.world, params.sectionOrigin, haloSize);
-  copyHaloRows(params.lighting.block, blockLight, params.world, params.sectionOrigin, haloSize);
-  copyHaloRows(params.lighting.sky, skyLight, params.world, params.sectionOrigin, haloSize);
+  const copyParams = { window: params.world, sectionOrigin: params.sectionOrigin, haloSize };
+  copyHaloRows({ ...copyParams, source: params.world.data, target: data });
+  copyHaloRows({ ...copyParams, source: params.lighting.block, target: blockLight });
+  copyHaloRows({ ...copyParams, source: params.lighting.sky, target: skyLight });
   return {
     data,
     blockLight,
