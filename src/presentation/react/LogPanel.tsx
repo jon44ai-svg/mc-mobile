@@ -3,6 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { readSharedFpsHistory } from '../../application/fps-history';
 import { exportMetrics, type MetricsExportResult } from '../../application/metrics-export';
+import { clearLastSessionMetrics } from '../../application/metrics-session';
+import { formatMetricsExportMessage } from '../../application/metrics-summary';
 import { downloadLogExport } from '../../infrastructure/logging/browser';
 import type { ClipboardCopyResult } from '../../infrastructure/logging/clipboard';
 import { copyLogCode, copyLogExport } from '../../infrastructure/logging/log-export';
@@ -65,11 +67,8 @@ export function LogPanel(): ReactNode {
 
   const reportMetricsResult = (result: MetricsExportResult): void => {
     const copied = result.copyResult.status === 'copied';
-    const message = copied
-      ? 'Metrics copied and downloaded — paste or attach them'
-      : result.downloaded
-        ? 'Metrics downloaded; copy failed — attach the file instead'
-        : 'Metrics export failed — nothing was copied or downloaded';
+    const context = result.snapshot.capture.context;
+    const message = formatMetricsExportMessage({ copied, downloaded: result.downloaded, context });
     pushToast(deps.toasts, message, copied || result.downloaded ? 'success' : 'error', TOAST_MS.standard);
   };
 
@@ -111,13 +110,16 @@ export function LogPanel(): ReactNode {
         (memory only, last {events.length} events
         {deps.log.droppedCount > 0 ? `, ${deps.log.droppedCount} older dropped` : ''}) and is never uploaded. It only
         leaves if you download or copy it below. Export metrics copies + downloads a memory/GPU/CPU/FPS snapshot
-        likewise.
+        likewise — live game when running, otherwise your last game session (labelled).
       </p>
       <label className="toggle-row">
         <input
           type="checkbox"
           checked={diagnosticsEnabled}
-          onChange={(e) => updateSettings(deps.settings, { diagnosticsEnabled: e.target.checked })}
+          onChange={(e) => {
+            if (!e.target.checked) clearLastSessionMetrics();
+            updateSettings(deps.settings, { diagnosticsEnabled: e.target.checked });
+          }}
         />
         <span>Record diagnostic log (turning off clears it)</span>
       </label>
