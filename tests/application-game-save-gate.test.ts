@@ -68,7 +68,9 @@ describe('Game save gate during start() loading', () => {
     releaseLoad(existingSave);
     await starting;
     expect(stored).toBe(existingSave);
-  });
+    // Bootstrap now streams a 128-diameter window at height 96 before
+    // the load await; generation alone can exceed the default timeout.
+  }, 30_000);
 
   it('respawn/resume/pause are guarded before start', () => {
     const store: IWorldStore = {

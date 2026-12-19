@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 
-import { FRAME_CHUNK_LOAD_BUDGET, STREAM_CHUNK_RADIUS } from '../src/application/game-tuning';
+import { FRAME_CHUNK_LOAD_BUDGET, streamChunkRadius } from '../src/application/game-tuning';
 import { fillWindow, recentredOrigin, windowOriginFor, type WindowOrigin } from '../src/application/world-window';
 import { CONFIG, DEFAULT_SEED } from '../src/config/config';
 import { ChunkedWorld } from '../src/domain/chunked-world';
@@ -20,10 +20,12 @@ import { WorldRenderer } from '../src/infrastructure/render/world-renderer';
  * and no stale displaced meshes afterwards.
  */
 
-const WINDOW = CONFIG.world.sizeX;
+// Smallest render distance: same recentre/remesh mechanism as the
+// 128 default, at a chunk count the sync-meshing settle bound can prove.
+const WINDOW = 64;
 const CHUNK = CONFIG.world.chunk;
-const TOTAL_CHUNKS = 27;
-/** Sync meshing guarantees >= 1 chunk/update, so 27 chunks settle in <= 27. */
+const TOTAL_CHUNKS = (WINDOW / CHUNK) ** 2 * (CONFIG.world.sizeY / CHUNK);
+/** Sync meshing guarantees >= 1 chunk/update, so chunks settle in <= count. */
 const SETTLE_BOUND_FRAMES = TOTAL_CHUNKS + 3;
 
 interface Harness {
@@ -50,7 +52,7 @@ function makeHarness(start: { x: number; z: number }): Harness {
 /** One simulate+render frame, mirroring events.syncWindow + renderFrame. */
 function stepFrame(h: Harness, pos: { x: number; z: number }): void {
   h.frame++;
-  h.chunked.ensureChunksAround(pos.x, pos.z, STREAM_CHUNK_RADIUS, FRAME_CHUNK_LOAD_BUDGET);
+  h.chunked.ensureChunksAround(pos.x, pos.z, streamChunkRadius(WINDOW), FRAME_CHUNK_LOAD_BUDGET);
   const next = recentredOrigin(h.world, h.origin, pos);
   if (next !== null) {
     h.origin = next;
@@ -145,7 +147,7 @@ describe('fast movement across chunk borders (sync meshing)', () => {
     expect(h.renderer.stats.dirtyChunks).toBe(0);
     expect(h.renderer.stats.meshedChunks).toBe(TOTAL_CHUNKS);
 
-    const centreKey = `${CHUNK},${CHUNK},${CHUNK}`;
+    const centreKey = `${CHUNK * 2},${CHUNK},${CHUNK * 2}`;
     const cornerKey = `0,${CHUNK},0`;
     const centreFrame = refreshedAt.get(centreKey);
     const cornerFrame = refreshedAt.get(cornerKey);

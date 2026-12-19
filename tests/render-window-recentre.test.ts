@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { fillWindow, recentredOrigin, windowOriginFor } from '../src/application/world-window';
-import { CONFIG, DEFAULT_SEED } from '../src/config/config';
+import { CONFIG, DEFAULT_RENDER_DISTANCE, DEFAULT_SEED } from '../src/config/config';
 import { ChunkedWorld } from '../src/domain/chunked-world';
 import { World } from '../src/domain/world';
 import { createChunkRecords } from '../src/infrastructure/render/chunk-grid';
@@ -19,7 +19,7 @@ import { createChunkRecords } from '../src/infrastructure/render/chunk-grid';
  * stale (displaced slices) or unmeshed (holes) forever.
  */
 
-const WINDOW_SIZE = CONFIG.world.sizeX;
+const WINDOW_SIZE = DEFAULT_RENDER_DISTANCE;
 const CHUNK = CONFIG.world.chunk;
 
 const makeWindow = (): World => new World({ sizeX: WINDOW_SIZE, sizeY: CONFIG.world.sizeY, sizeZ: WINDOW_SIZE });
@@ -52,7 +52,7 @@ describe('render window recentring', () => {
   });
 
   it('recentring is idempotent at other window sizes too', () => {
-    for (const size of [32, 64, 96]) {
+    for (const size of [64, 96, 192]) {
       const world = new World({ sizeX: size, sizeY: CONFIG.world.sizeY, sizeZ: size });
       let violations = 0;
       for (let x = -64; x <= 64; x += 1) {
@@ -95,6 +95,10 @@ describe('window data at negative coordinates', () => {
     const chunked = new ChunkedWorld({ seed: DEFAULT_SEED });
     const world = makeWindow();
     const origin = windowOriginFor({ x: -9, z: 8 }, WINDOW_SIZE);
+    // Streaming radius (5 at 128) is circular, so window corners are
+    // generated for render but not resident; load the full square so
+    // the voxel-for-voxel mirror comparison reads resident chunks.
+    chunked.ensureChunksAround(origin.x + WINDOW_SIZE / 2, origin.z + WINDOW_SIZE / 2, 6, 400);
     fillWindow(world, chunked, origin);
     let mismatches = 0;
     for (let y = 0; y < world.sy; y++)
@@ -102,14 +106,15 @@ describe('window data at negative coordinates', () => {
         for (let x = 0; x < world.sx; x++)
           if (world.get(x, y, z) !== chunked.get(origin.x + x, y, origin.z + z)) mismatches++;
     expect(mismatches).toBe(0);
-  });
+  }, 30_000);
 });
 
 describe('sync meshing order', () => {
   it('chunk records iterate centre-out so a small sync budget meshes the player area first', () => {
     const world = makeWindow();
     const records = [...createChunkRecords(world, CHUNK).values()];
-    expect(records).toHaveLength(27);
+    // 128 diameter = 8x8 columns, 96 height = 6 vertical chunks.
+    expect(records).toHaveLength(8 * 8 * 6);
     const centreChunk = Math.floor(WINDOW_SIZE / CHUNK / 2);
     // First record is the centre column chunk (player stands there
     // after recentring); the far corners come last.
