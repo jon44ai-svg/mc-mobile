@@ -10,6 +10,7 @@ import {
   restoredDeadState,
   snapshotFromWorld,
   type ChunkEdits,
+  type ChunkEditsV1,
   type SaveSnapshot,
 } from '../src/domain/save';
 import { World } from '../src/domain/world';
@@ -42,7 +43,7 @@ function snapshotWith(overrides: Partial<SaveSnapshot>, preset: WorldMeta['prese
   return { ...rest, ...overrides };
 }
 
-const chunkEdits = (overrides: Partial<ChunkEdits> = {}): ChunkEdits => ({
+const chunkEdits = (overrides: Partial<ChunkEditsV1> = {}): ChunkEditsV1 => ({
   version: 1,
   seed: 42,
   preset: 'normal',

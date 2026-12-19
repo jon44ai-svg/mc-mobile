@@ -11,17 +11,38 @@ export {
   restoredDeadState,
   snapshotFromWorld,
 } from './save/codec';
+export { migrateSnapshot, needsMigration } from './save/migrate';
+export type { MigrationPorts, MigrationReport, MigrationResult, MigrationSource } from './save/migrate';
 export { decodeRle, encodeRle } from './save/rle';
 export {
   ARMOR_SLOT_COUNT,
+  CHUNK_EDITS_VERSION,
+  CURRENT_WORLD_HEIGHT,
+  CURRENT_WORLD_SIZE,
   DEFAULT_TIME_OF_DAY,
   EXPORT_PREFIX,
   HOTBAR_SLOT_COUNT,
   INVENTORY_SLOT_COUNT,
+  LEGACY_WORLD_HEIGHT,
+  LEGACY_WORLD_SIZES,
   MAX_EXPORT_CODE_CHARS,
   MAX_SAVE_CHARS,
   MAX_VITAL_POINTS,
+  MIGRATION_Y_OFFSET,
   SAVE_VERSION,
   STREAMING_PRESET,
+  TERRAIN_GEN_VERSION,
+  WORLD_HALF_EXTENT,
+  isLegacyWorldSize,
 } from './save/types';
-export type { ChunkEdits, ModePolicy, SavePlayer, SaveSnapshot, SnapshotInput } from './save/types';
+export type {
+  ChunkEditChunk,
+  ChunkEdits,
+  ChunkEditsV1,
+  ChunkEditsV2,
+  ModePolicy,
+  SaveMeta,
+  SavePlayer,
+  SaveSnapshot,
+  SnapshotInput,
+} from './save/types';

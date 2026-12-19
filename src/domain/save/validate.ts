@@ -3,11 +3,13 @@ import { checksumOf } from './checksum';
 import { validateChunkEdits } from './chunk-edits';
 import { decodeRle } from './rle';
 import {
+  CURRENT_WORLD_SIZE,
   DEFAULT_TIME_OF_DAY,
   MAX_VITAL_POINTS,
   SAVE_VERSION,
   STREAMING_PRESET,
   type ChunkEdits,
+  type SaveMeta,
   type SaveSnapshot,
 } from './types';
 import {
@@ -24,14 +26,16 @@ import {
 } from './validate-fields';
 
 // Decoded must imply applicable, else fresh-world autosave overwrites it
-// (quarantine bypass). Normal: chunkEdits/legacy dataRle. Bounded:
-// dataRle/edits. Empty edits = never-played export, accepted everywhere.
+// (quarantine bypass). Normal: chunkEdits/legacy dataRle. Bounded legacy:
+// dataRle/edits; bounded migrated to the 1024 extent: chunkEdits (the stamp
+// diff). Empty edits = never-played export, accepted everywhere.
 function hasApplicablePayload(
-  preset: string,
+  meta: SaveMeta,
   payload: { dataRle: string | undefined; edits: readonly unknown[] | undefined; chunkEdits: ChunkEdits | undefined },
 ): boolean {
   if (payload.edits !== undefined && payload.edits.length === 0) return true;
-  if (preset === STREAMING_PRESET) return payload.chunkEdits !== undefined || payload.dataRle !== undefined;
+  if (meta.preset === STREAMING_PRESET) return payload.chunkEdits !== undefined || payload.dataRle !== undefined;
+  if (meta.size === CURRENT_WORLD_SIZE) return payload.chunkEdits !== undefined || payload.dataRle !== undefined;
   return payload.dataRle !== undefined || payload.edits !== undefined;
 }
 
@@ -65,7 +69,7 @@ export function validateSnapshot(value: unknown): SaveSnapshot | null {
     if (parsed === null) return null;
     chunkEdits = parsed;
   }
-  if (!hasApplicablePayload(meta.preset, { dataRle, edits, chunkEdits })) return null;
+  if (!hasApplicablePayload(meta, { dataRle, edits, chunkEdits })) return null;
 
   const settings = isRecord(value['settings']) ? sanitizeSettings(value['settings']) : undefined;
   const armor = validateArmor(value['armor']);
