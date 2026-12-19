@@ -6,6 +6,43 @@ Media for each release is actual gameplay footage (see
 `release-assets/<version>/manifest.json` for provenance; capture forces the
 WebGL2 backend via `?webgl`, disclosed there).
 
+## [0.4.1] — 2026-12-19 (fix wave: migration recovery / toast / metrics / compass)
+
+### Fixed
+
+- Legacy-save migration recovery: saves that fail the v0.4.0
+  migration path recover instead of being stranded.
+- Toast display and metrics export fixes from Jo's v0.4.0 retest.
+- Compass: HUD label and minimap needle now share one bearing
+  calculation (`src/presentation/react/compass.ts`, single source
+  of truth), pinned by unit tests over all eight headings
+  (N NE E SE S SW W NW) so east/west cannot mirror between the
+  label and the needle.
+
+### Changed
+
+- Test APK versionCode is now 401, clearing the v0.3.1 trap
+  (its versionCode 301 was higher than v0.4.0's 40 and blocked
+  in-place upgrade); the v0.4.1 test APK installs over earlier
+  test builds keeping saves.
+
+## [0.4.0] — 2026-12-19 (world size 1024×96×1024)
+
+### Added
+
+- **Bigger world:** playable extent 1024×96×1024 with a hard
+  border at [-512, 512), decoupled from render distance. Terrain
+  surface ~y32, water at y26, caves below.
+- **Render distance setting:** 64/96/128/192 (default 128),
+  applied on next world load, with fog matched to the distance.
+- **Legacy save migration:** pre-0.4.0 saves migrate into the new
+  extent with player edits preserved.
+- **Log schema v2** (fps, position, chunk counts) and a
+  **service-worker update prompt** when a new version is ready.
+- **Test APK** shipped for on-device testing (WebView wrapper,
+  same throwaway package/debug signing as earlier test builds,
+  installs in place keeping saves).
+
 ## [0.3.2] — 2026-12-19 (flicker / mob / health / swim detail)
 
 ### Fixed
