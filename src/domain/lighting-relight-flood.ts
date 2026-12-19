@@ -12,11 +12,8 @@ function enqueue(r: Region, idx: number): void {
   r.size++;
 }
 
-function trySpread(
-  r: Region,
-  light: Uint8Array,
-  step: { readonly level: number; readonly nIdx: number; readonly downward: boolean; readonly skyMode: boolean },
-): void {
+function trySpread(r: Region, light: Uint8Array): void {
+  const step = r.step;
   const op = r.opacity[r.data[step.nIdx] ?? 0] ?? 0;
   const freeSkyStep = step.skyMode && step.downward && step.level === MAX_LIGHT && op === 0;
   const candidate = freeSkyStep ? MAX_LIGHT : step.level - Math.max(1, op);
@@ -34,15 +31,27 @@ function spreadFrom(r: Region, light: Uint8Array, cell: { readonly idx: number; 
   const x = idx % r.sx;
   const z = Math.floor(idx / r.sx) % r.sz;
   const y = Math.floor(idx / layer);
+  r.step.level = level;
+  r.step.skyMode = skyMode;
+  r.step.downward = false;
   for (const [dx, dz] of HORIZONTAL_DIRECTIONS) {
     const nx = x + dx;
     const nz = z + dz;
     if (nx < 0 || nx >= r.sx || nz < 0 || nz >= r.sz) continue;
     if (r.columns[nz * r.sx + nx] !== 1) continue;
-    trySpread(r, light, { level, nIdx: idx + dz * r.sx + dx, downward: false, skyMode });
+    r.step.nIdx = idx + dz * r.sx + dx;
+    trySpread(r, light);
   }
-  if (y > 0) trySpread(r, light, { level, nIdx: idx - layer, downward: true, skyMode });
-  if (y < r.sy - 1) trySpread(r, light, { level, nIdx: idx + layer, downward: false, skyMode });
+  if (y > 0) {
+    r.step.nIdx = idx - layer;
+    r.step.downward = true;
+    trySpread(r, light);
+    r.step.downward = false;
+  }
+  if (y < r.sy - 1) {
+    r.step.nIdx = idx + layer;
+    trySpread(r, light);
+  }
 }
 
 function flood(r: Region, light: Uint8Array, skyMode: boolean): void {
@@ -88,23 +97,32 @@ export function relightChannel(
   light: Uint8Array,
   channel: {
     readonly columnIndices: readonly number[];
-    readonly seedColumn: (x: number, z: number) => void;
+    readonly seedColumns: () => void;
     readonly skyMode: boolean;
   },
 ): void {
-  const { columnIndices, seedColumn, skyMode } = channel;
+  const { columnIndices, seedColumns, skyMode } = channel;
   const layer = r.sx * r.sz;
-  for (const column of columnIndices) seedColumn(column % r.sx, Math.floor(column / r.sx));
-  for (const column of columnIndices) {
-    const outside = outsideOffsets(r, column);
-    // Boundary entries + frontier enqueue in one pass (only cells
-    // that can raise a neighbour; neighbour values seeded but maybe
-    // not boundary-raised yet, so the filter only over-enqueues).
-    for (let y = 0; y < r.sy; y++) {
-      const idx = y * layer + column;
+  seedColumns();
+  const outsideByColumn = columnIndices.map((column) => outsideOffsets(r, column));
+  // Boundary entries + frontier enqueue, y-major for cache locality
+  // (only cells that can raise a neighbour; neighbour values seeded
+  // but maybe not boundary-raised yet, so the filter over-enqueues).
+  r.frontier.skyMode = skyMode;
+  for (let y = 0; y < r.sy; y++) {
+    const rowBase = y * layer;
+    r.frontier.y = y;
+    for (let i = 0; i < columnIndices.length; i++) {
+      const column = columnIndices[i] ?? 0;
+      const idx = rowBase + column;
+      const outside = outsideByColumn[i] ?? [];
       if (outside.length > 0) applyBoundaryEntries(r, light, { idx, outside });
       const level = light[idx] ?? 0;
-      if (level > 1 && canRaiseNeighbour(r, light, { idx, column, y, level, skyMode })) enqueue(r, idx);
+      if (level <= 1) continue;
+      r.frontier.idx = idx;
+      r.frontier.column = column;
+      r.frontier.level = level;
+      if (canRaiseNeighbour(r, light)) enqueue(r, idx);
     }
   }
   flood(r, light, skyMode);
