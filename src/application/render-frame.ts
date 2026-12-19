@@ -1,6 +1,8 @@
 import { BLOCK } from '../config/blocks';
 import type { Player } from '../domain/player';
-import { aim, blockAt } from './aiming';
+import { splashParticleCount } from '../domain/swim';
+import { airFraction } from '../domain/swim-air';
+import { aim, blockAt, liquidSurfaceY } from './aiming';
 import { emitHud, logEvent } from './events';
 import type { GameState, RenderingBundle } from './game-state';
 import {
@@ -47,6 +49,7 @@ export function renderFrame(state: GameState, player: Player, rendering: Renderi
     rendering.highlight.visible = false;
   }
 
+  swimFrameEffects(state, player, rendering);
   rendering.sky.update(state.clock.time, eye, dtSeconds);
   const daylight = state.clock.daylight;
   rendering.worldRenderer.setFocus(
@@ -74,4 +77,20 @@ export function renderFrame(state: GameState, player: Player, rendering: Renderi
     state.hudTimer = 0;
     emitHud(state, hit);
   }
+}
+
+/** Per-frame swim presentation: fog factor, tint/bubbles, splash FX. */
+function swimFrameEffects(state: GameState, player: Player, rendering: RenderingBundle): void {
+  rendering.sky.setUnderwaterFactor(player.swim.underwaterFactor);
+  state.swimOverlay?.update(player.swim.underwaterFactor, state.policy.takesDamage ? airFraction(player.swim) : null);
+  const splash = player.swim.lastSplash;
+  if (!splash || splash.sequence === state.lastSplashSequence) return;
+  state.lastSplashSequence = splash.sequence;
+  const surfaceY = liquidSurfaceY(state.logic, player.pos) ?? player.pos.y;
+  rendering.particles.burstBlock(
+    { x: player.pos.x, y: surfaceY, z: player.pos.z },
+    BLOCK.water,
+    splashParticleCount(splash),
+  );
+  state.audio.playSplash(splash.kind, splash.intensity);
 }

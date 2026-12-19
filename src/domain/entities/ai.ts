@@ -1,3 +1,4 @@
+import { SWIM } from '../../config/swim';
 import type { GameEvent, Vec3 } from '../contracts';
 import type { MobUpdateContext } from './context';
 import { wrapAngle } from './defs';
@@ -55,7 +56,26 @@ function avoidCliff(mob: Mob, ctx: MobUpdateContext, speed: number): number {
   return 0;
 }
 
-export function updateMob(mob: Mob, dt: number, ctx: MobUpdateContext, events: GameEvent[]): void {
+/**
+ * Mob update context; `liquidAt` (wired in world-systems as
+ * blockAt === water) enables buoyancy. Without it mobs sink.
+ */
+export type MobSwimContext = MobUpdateContext;
+
+const MAX_LIQUID_SCAN_BLOCKS = 8;
+
+/** Y of the liquid surface above the mob's feet, or null when dry. */
+function liquidSurfaceYAt(mob: Mob, ctx: MobSwimContext): number | null {
+  if (!ctx.liquidAt) return null;
+  const bx = Math.floor(mob.pos.x);
+  const bz = Math.floor(mob.pos.z);
+  let by = Math.floor(mob.pos.y);
+  if (!ctx.liquidAt(bx, by, bz)) return null;
+  for (let i = 0; i < MAX_LIQUID_SCAN_BLOCKS && ctx.liquidAt(bx, by + 1, bz); i++) by++;
+  return by + 1;
+}
+
+export function updateMob(mob: Mob, dt: number, ctx: MobSwimContext, events: GameEvent[]): void {
   if (mob.advanceTimers(dt)) {
     mob.resetSoundTimer(ctx.rng.range(4, 11));
     const distanceToPlayer = Math.hypot(mob.pos.x - ctx.playerPos.x, mob.pos.z - ctx.playerPos.z);
@@ -83,9 +103,13 @@ export function updateMob(mob: Mob, dt: number, ctx: MobUpdateContext, events: G
     mob.resetHopTimer(ctx.rng.range(0.35, 0.7));
   }
   const wish: Vec3 = { x: -Math.sin(mob.yaw) * speed, y: 0, z: -Math.cos(mob.yaw) * speed };
-  const result = mob.body.step(dt, wish, ctx.isSolid);
+  const liquidSurfaceY = liquidSurfaceYAt(mob, ctx);
+  const result = mob.body.step(dt, wish, ctx.isSolid, liquidSurfaceY);
 
-  if (result.hitWall && mob.body.onGround && speed > 0) {
+  if (result.hitWall && liquidSurfaceY !== null && speed > 0) {
+    // Shore climb: pop up onto the bank instead of bobbing against it.
+    mob.body.vel.y = Math.max(mob.body.vel.y, SWIM.mobExitJumpSpeed);
+  } else if (result.hitWall && mob.body.onGround && speed > 0) {
     if (mob.state === 'chase') mob.body.jump(1);
     else if (mob.state === 'wander' || mob.state === 'flee') {
       const targetYaw = wrapAngle(mob.steerYaw + ctx.rng.range(1.2, 2.4) * (ctx.rng.chance(0.5) ? 1 : -1));

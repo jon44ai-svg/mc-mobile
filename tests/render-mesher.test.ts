@@ -238,7 +238,9 @@ describe('atlas tile map', () => {
   });
 
   it('tileUvRect maps index to the right cell with v1 above v0', () => {
-    expect(tileUvRect(0)).toEqual({ u0: 0, v0: 1 - 1 / ATLAS_ROWS, u1: 0.125, v1: 1 });
+    // Gutter-padded GPU atlas: tile 0 is inset 8px in its 32px cell
+    // of the 256px texture (see atlas-layout.ts / flicker-atlas test).
+    expect(tileUvRect(0)).toEqual({ u0: 8 / 256, v0: 1 - 24 / 256, u1: 24 / 256, v1: 1 - 8 / 256 });
     const last = tileUvRect(TILE_NAMES.length - 1);
     expect(last.u1).toBeLessThanOrEqual(1);
     expect(last.v0).toBeGreaterThanOrEqual(0);
@@ -252,10 +254,11 @@ describe('atlas tile map', () => {
     const m = w.mesh();
     const us = new Set<number>();
     for (let i = 0; i < m.opaque.uvs.length; i += 2) us.add(Math.round((m.opaque.uvs[i] ?? 0) * 1000));
-    // grass_top u in [0,125], grass_side u in [125,250], dirt u in [250,375] (x1000).
-    expect(us.has(0)).toBe(true);
-    expect(us.has(125)).toBe(true);
-    expect(us.has(250)).toBe(true);
+    // Gutter-padded cells (x1000): grass_top u0=31, grass_side u0=156,
+    // dirt u0=281 (8px gutter in 32px cells of the 256px atlas).
+    expect(us.has(31)).toBe(true);
+    expect(us.has(156)).toBe(true);
+    expect(us.has(281)).toBe(true);
   });
 
   it('atlas pixels are deterministic and sized to the grid', () => {

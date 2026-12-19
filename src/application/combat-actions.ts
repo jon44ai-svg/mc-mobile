@@ -5,6 +5,7 @@ import { aim, mobInCrosshair } from './aiming';
 import { emitEvent, emitHud, logAction } from './events';
 import type { GameState } from './game-state';
 import { ATTACK_COOLDOWN_SECONDS, MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT } from './game-tuning';
+import { recordMobDamage } from './mob-health-input';
 import { damageSelectedTool, selectedItemId } from './player-actions';
 
 export function fireBow(state: GameState): void {
@@ -50,6 +51,7 @@ export function attackOrStartBreak(state: GameState, source = 'unknown'): void {
     const result = state.mobs.hurt(mob.id, damage, state.player.pos, state.rng.combat);
     logAction(state, 'attack', result ? 'success' : 'blocked', `${source} ${mob.kind}`);
     if (result) {
+      recordMobDamage(state.mobDamageById, { mobId: mob.id, amount: damage, nowMs: performance.now() });
       for (const event of result.events) emitEvent(state, event);
       if (result.died) {
         emitEvent(state, { type: 'mob-died', kind: mob.kind });

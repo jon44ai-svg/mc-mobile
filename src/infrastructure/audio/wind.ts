@@ -62,3 +62,15 @@ export function stopWind(wind: WindBed): void {
     }
   }
 }
+
+/** Start/stop the wind bed to match audibility; returns the live bed. */
+export function syncWindBed(
+  graph: AudioGraph | null,
+  ambience: AmbienceParams,
+  wind: WindBed | null,
+  audible: boolean,
+): WindBed | null {
+  if (audible && graph) return wind ?? startWind(graph, ambience);
+  if (wind) stopWind(wind);
+  return null;
+}

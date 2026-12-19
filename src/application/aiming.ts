@@ -43,6 +43,26 @@ export function blockAt(state: GameState, pos: { x: number; y: number; z: number
   return state.logic?.get(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z)) ?? AIR;
 }
 
+/** Top Y of the contiguous water column at the player's feet (or eye
+ * when feet are in an air pocket below the surface); null when dry.
+ * Feeds swim buoyancy: surface = top of the highest water block. */
+export function liquidSurfaceY(
+  logic: { get(x: number, y: number, z: number): number } | null,
+  pos: { x: number; y: number; z: number },
+): number | null {
+  if (!logic) return null;
+  const bx = Math.floor(pos.x);
+  const bz = Math.floor(pos.z);
+  let by = Math.floor(pos.y);
+  if (logic.get(bx, by, bz) !== BLOCK.water) {
+    // Eye may still be submerged when feet dip into a pocket/cave air.
+    by += 1;
+    if (logic.get(bx, by, bz) !== BLOCK.water) return null;
+  }
+  while (by + 1 < CONFIG.world.sizeY && logic.get(bx, by + 1, bz) === BLOCK.water) by++;
+  return by + 1;
+}
+
 export function surfaceY(state: GameState, x: number, z: number): number | null {
   // surfaceY floors float coords to the voxel column; world.get with
   // floats would always read AIR.

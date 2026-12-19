@@ -1,3 +1,4 @@
+import { SWIM } from '../config/swim';
 import { viewportSize } from './browser-seams';
 import { emitEvent, emitHud, logAction, logEvent, teleportToSpawn } from './events';
 import type { GameState } from './game-state';
@@ -44,14 +45,20 @@ export function disposeGame(state: GameState): void {
   void state.rendering?.rendererHandle.renderer.setAnimationLoop(null);
   state.controls?.touch.dispose();
   state.controls?.desktop.dispose();
+  state.swimOverlay?.dispose();
+  state.swimOverlay = null;
   for (const dispose of state.disposers.splice(0)) dispose();
   registerWorldMetricsProvider(null);
+  disposeRendering(state);
+  state.audio.dispose();
+}
+
+function disposeRendering(state: GameState): void {
   state.rendering?.worldRenderer.dispose();
   state.rendering?.sky.dispose();
   state.rendering?.particles.dispose();
   state.rendering?.viewModel.dispose();
   state.rendering?.mobRenderer.dispose();
-  state.audio.dispose();
   void state.rendering?.rendererHandle.dispose();
 }
 
@@ -62,6 +69,13 @@ export function respawnPlayer(state: GameState): void {
   }
   logAction(state, 'respawn', 'success');
   state.actions.clear();
+  state.deathCause = null;
+  state.lastDamage = null;
+  if (state.player) {
+    state.player.swim.airSeconds = SWIM.airCapacitySeconds;
+    state.player.swim.pendingDrownDamage = 0;
+    state.player.swim.drownTimerSeconds = 0;
+  }
   teleportToSpawn(state, true);
 }
 

@@ -6,7 +6,20 @@ export type Quality = 'auto' | 'high' | 'balanced' | 'low';
 const FRAMES_BETWEEN_DPR_CHANGES = 45;
 const DPR_STEP = 0.25;
 const STEP_DOWN_EMA_RATIO = 1.35;
-const STEP_UP_EMA_RATIO = 1.12;
+const STEP_UP_EMA_RATIO = 1.05;
+/** Consecutive headroom frames required before probing a higher DPR. */
+const STEP_UP_HEADROOM_FRAMES = 300;
+/**
+ * After a step-down, the DPR that proved too expensive stays capped
+ * for this many frames (~60s at 60Hz). Without the learned ceiling,
+ * borderline load limit-cycles: down (fast) -> up (slow) -> down,
+ * resizing the canvas every cooldown — visible resolution flicker.
+ */
+const LEARNED_CEILING_FRAMES = 3600;
+/** Baseline (vsync estimate) may drift at most this far above the
+ * fastest frame ever seen, so sustained overload cannot redefine
+ * "normal" upward and mask itself. */
+const BASELINE_MAX_DRIFT_RATIO = 1.25;
 const MIN_PIXEL_RATIO = 0.75;
 
 const QUALITY_DPR_CAP: Readonly<Record<Quality, number>> = {
@@ -38,6 +51,10 @@ export class AdaptiveDpr {
   #current: number;
   #emaMs = 16.7;
   #baselineMs = 16.7;
+  #fastestFrameMs = Number.POSITIVE_INFINITY;
+  #headroomStreakFrames = 0;
+  #learnedCeiling = Number.POSITIVE_INFINITY;
+  #learnedCeilingFramesLeft = 0;
   #framesSinceChange = 0;
   #width = 0;
   #height = 0;
@@ -56,6 +73,8 @@ export class AdaptiveDpr {
     this.#quality = quality;
     this.#max = initialPixelRatio(quality);
     this.#min = Math.min(MIN_PIXEL_RATIO, this.#max);
+    // Explicit user choice overrides the learned ceiling.
+    this.#learnedCeilingFramesLeft = 0;
     this.#apply(Math.min(this.#current, this.#max));
   }
 
@@ -85,23 +104,42 @@ export class AdaptiveDpr {
   update(frameMs: number): number {
     if (!Number.isFinite(frameMs) || frameMs <= 0) return this.#current;
     const sample = Math.min(frameMs, 100); // clamp tab-switch spikes, don't go blind
-    this.#baselineMs = Math.min(this.#baselineMs * 1.001, sample);
+    this.#fastestFrameMs = Math.min(this.#fastestFrameMs, sample);
+    this.#baselineMs = Math.min(this.#baselineMs * 1.001, sample, this.#fastestFrameMs * BASELINE_MAX_DRIFT_RATIO);
     this.#emaMs = this.#emaMs * 0.92 + sample * 0.08;
     this.#framesSinceChange++;
+    if (this.#learnedCeilingFramesLeft > 0) this.#learnedCeilingFramesLeft--;
+    this.#headroomStreakFrames =
+      this.#emaMs < this.#baselineMs * STEP_UP_EMA_RATIO ? this.#headroomStreakFrames + 1 : 0;
     if (this.#framesSinceChange < FRAMES_BETWEEN_DPR_CHANGES) return this.#current;
     // Compare against the vsync baseline: at 60Hz frameMs can never go
     // below ~16.7, so an absolute step-up threshold is unreachable.
     if (this.#emaMs > this.#baselineMs * STEP_DOWN_EMA_RATIO && this.#current > this.#min) {
-      this.#apply(Math.max(this.#min, this.#current - DPR_STEP));
-    } else if (this.#emaMs < this.#baselineMs * STEP_UP_EMA_RATIO && this.#current < this.#max) {
+      const next = Math.max(this.#min, this.#current - DPR_STEP);
+      // Remember that the current DPR was too expensive: do not probe
+      // back above `next` until the ceiling expires.
+      this.#learnedCeiling = next;
+      this.#learnedCeilingFramesLeft = LEARNED_CEILING_FRAMES;
+      this.#apply(next);
+    } else if (this.#canStepUp()) {
       this.#apply(Math.min(this.#max, this.#current + DPR_STEP));
     }
     return this.#current;
   }
 
+  #canStepUp(): boolean {
+    if (this.#current >= this.#max) return false;
+    if (this.#headroomStreakFrames < STEP_UP_HEADROOM_FRAMES) return false;
+    if (this.#learnedCeilingFramesLeft > 0 && this.#current + DPR_STEP > this.#learnedCeiling) {
+      return false;
+    }
+    return true;
+  }
+
   #apply(next: number): void {
     this.#current = next;
     this.#framesSinceChange = 0;
+    this.#headroomStreakFrames = 0;
     this.#renderer.setPixelRatio(next);
     if (this.#width > 0 && this.#height > 0) this.#renderer.setSize(this.#width, this.#height, false);
   }

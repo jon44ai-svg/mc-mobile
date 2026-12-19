@@ -33,6 +33,8 @@ export interface BodyState {
   readonly gravityScale: number;
   readonly terminalVelocity: number;
   readonly knock: { x: number; z: number };
+  /** Surface-bobbing phase while swimming (body-step advances it). */
+  swimPhaseRadians: number;
 }
 
 export interface BodyStepResult {
@@ -57,6 +59,7 @@ export function createBodyState(pos: Vec3, cfg: EntityBodyConfig): BodyState {
     gravityScale: finiteOr(cfg.gravityScale, 1),
     terminalVelocity: finiteOr(cfg.terminalVelocity, CONFIG.player.terminalVelocity),
     knock: { x: 0, z: 0 },
+    swimPhaseRadians: 0,
   };
 }
 

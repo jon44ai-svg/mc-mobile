@@ -7,6 +7,7 @@ import type { RaycastHit } from '../domain/raycast';
 import type { GameState } from './game-state';
 import { RESPAWN_PITCH_RADIANS, SPAWN_EPSILON_BLOCKS } from './game-tuning';
 import { buildHud } from './hud-builder';
+import { mobHealthInputsForState } from './mob-health-input';
 import { panelHudState } from './panel-rules';
 import { selectedItemId } from './player-actions';
 import { fillWindow, recentredOrigin } from './world-window';
@@ -31,6 +32,7 @@ export function emitEvent(state: GameState, event: GameEvent): void {
 
 export function emitHud(state: GameState, target: RaycastHit | null = null): void {
   const crack = state.actions.crack;
+  const nowMs = performance.now();
   state.hud = buildHud({
     policy: state.policy,
     selectedSlot: state.bag.selectedSlot,
@@ -54,7 +56,10 @@ export function emitHud(state: GameState, target: RaycastHit | null = null): voi
     armor: state.armor,
     bowDrawStart: state.actions.bowDrawStart,
     keepInventory: state.settings.keepInventory,
-    now: performance.now(),
+    now: nowMs,
+    lastDamage: state.lastDamage,
+    deathCause: state.deathCause,
+    mobs: mobHealthInputsForState(state, nowMs),
   });
   if (state.session.hasStarted && !state.session.isDisposed) state.args.callbacks.onHud(state.hud);
 }
