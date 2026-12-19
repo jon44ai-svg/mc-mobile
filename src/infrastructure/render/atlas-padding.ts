@@ -54,3 +54,70 @@ function copyTileWithGutter(
 function clampToTile(value: number): number {
   return Math.min(TILE_PX - 1, Math.max(0, value));
 }
+
+const RGBA_CHANNELS = 4;
+
+/** RGBA image, row-major, first row = top. */
+export interface RgbaImage {
+  readonly pixels: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Nearest-replication upscale for GPU upload (see ATLAS_TEXEL_SCALE
+ * in atlas-layout.ts): every source texel becomes a scale x scale
+ * block of identical texels, so Linear magnification interpolates
+ * only across a 1/scale-texel ramp at texel borders and mip levels
+ * above the scale factor reproduce the source image exactly.
+ * Row order is preserved (caller flips for upload as before).
+ */
+export function upscalePixelsNearest(image: RgbaImage, scale: number): Uint8ClampedArray {
+  const { pixels: source, width, height } = image;
+  const scaledWidth = width * scale;
+  const scaled = new Uint8ClampedArray(scaledWidth * height * scale * RGBA_CHANNELS);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      copyTexelBlock({ source, scaled, scaledWidth, scale, x, y, sourceWidth: width });
+    }
+  }
+  return scaled;
+}
+
+interface TexelBlockCopy {
+  readonly source: Uint8ClampedArray;
+  readonly scaled: Uint8ClampedArray;
+  readonly scaledWidth: number;
+  readonly scale: number;
+  readonly x: number;
+  readonly y: number;
+  readonly sourceWidth: number;
+}
+
+function copyTexelBlock(copy: TexelBlockCopy): void {
+  const { source, scaled, scaledWidth, scale, x, y, sourceWidth } = copy;
+  const sourceOffset = (y * sourceWidth + x) * RGBA_CHANNELS;
+  for (let blockY = 0; blockY < scale; blockY++) {
+    let destOffset = ((y * scale + blockY) * scaledWidth + x * scale) * RGBA_CHANNELS;
+    for (let blockX = 0; blockX < scale; blockX++) {
+      for (let channel = 0; channel < RGBA_CHANNELS; channel++) {
+        scaled[destOffset + channel] = source[sourceOffset + channel] ?? 0;
+      }
+      destOffset += RGBA_CHANNELS;
+    }
+  }
+}
+
+/**
+ * Flip image rows for GPU upload: kernel UVs use v=1 = image top
+ * and WebGPU ignores flipY for data textures, so upload bottom-first.
+ */
+export function flipRowsForUpload(image: RgbaImage): Uint8Array {
+  const { pixels, width, height } = image;
+  const flipped = new Uint8Array(width * height * RGBA_CHANNELS);
+  const rowBytes = width * RGBA_CHANNELS;
+  for (let row = 0; row < height; row++) {
+    flipped.set(pixels.subarray(row * rowBytes, (row + 1) * rowBytes), (height - 1 - row) * rowBytes);
+  }
+  return flipped;
+}

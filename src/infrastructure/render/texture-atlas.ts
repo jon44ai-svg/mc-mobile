@@ -1,8 +1,17 @@
 import * as THREE from 'three/webgpu';
 
 import { tilePixelsToIconDataUrl } from './atlas-icon-dom';
-import { ATLAS_COLS, ATLAS_ROWS, ATLAS_TEXTURE_HEIGHT, ATLAS_TEXTURE_WIDTH, TILE_PX } from './atlas-layout';
-import { buildPaddedAtlasPixels } from './atlas-padding';
+import {
+  ATLAS_COLS,
+  ATLAS_GPU_TEXTURE_HEIGHT,
+  ATLAS_GPU_TEXTURE_WIDTH,
+  ATLAS_ROWS,
+  ATLAS_TEXTURE_HEIGHT,
+  ATLAS_TEXTURE_WIDTH,
+  ATLAS_TEXEL_SCALE,
+  TILE_PX,
+} from './atlas-layout';
+import { buildPaddedAtlasPixels, flipRowsForUpload, upscalePixelsNearest } from './atlas-padding';
 import { TILE_INDEX, TILE_NAMES, tileUvRect } from './mesher-tiles';
 import type { TileUvRect } from './mesher-tiles';
 import { TILE_PAINTERS } from './tile-painters';
@@ -70,23 +79,29 @@ function atlasPixels(): AtlasPixels {
 const ATLAS_ANISOTROPY = 8;
 
 /**
- * Three.js atlas texture: nearest magnification (crisp pixels up
- * close), trilinear mipmapped minification over the gutter-padded
- * atlas. Minifying with plain NearestFilter and no mipmaps made
- * distant/grazing tiles sparkle and flicker under any camera motion
- * (each screen pixel point-samples one texel of a noisy 16px tile).
+ * Three.js atlas texture: trilinear mipmapped minification over the
+ * gutter-padded atlas, uploaded texel-upscaled (ATLAS_TEXEL_SCALE)
+ * so magnification can be Linear. That last part is load-bearing:
+ * WebGPU forbids anisotropy unless mag/min/mipmap are all linear,
+ * and three's WebGPU backend silently drops anisotropy otherwise —
+ * with Nearest magnification the grazing-angle ground (most of a
+ * portrait frame) got isotropic filtering and its mip bands crawled
+ * and shimmered under camera motion despite anisotropy=8. The
+ * upscale keeps pixels near-crisp up close (Linear ramp spans
+ * 1/ATLAS_TEXEL_SCALE of a logical texel). Minifying with plain
+ * NearestFilter and no mipmaps likewise made distant tiles sparkle.
  */
 export function createAtlasTexture(): THREE.DataTexture {
   const padded = buildPaddedAtlasPixels(atlasPixels().data);
-  const width = ATLAS_TEXTURE_WIDTH;
-  const height = ATLAS_TEXTURE_HEIGHT;
-  const flipped = new Uint8Array(width * height * 4);
-  const rowBytes = width * 4;
-  for (let row = 0; row < height; row++) {
-    flipped.set(padded.subarray(row * rowBytes, (row + 1) * rowBytes), (height - 1 - row) * rowBytes);
-  }
+  const upscaled = upscalePixelsNearest(
+    { pixels: padded, width: ATLAS_TEXTURE_WIDTH, height: ATLAS_TEXTURE_HEIGHT },
+    ATLAS_TEXEL_SCALE,
+  );
+  const width = ATLAS_GPU_TEXTURE_WIDTH;
+  const height = ATLAS_GPU_TEXTURE_HEIGHT;
+  const flipped = flipRowsForUpload({ pixels: upscaled, width, height });
   const texture = new THREE.DataTexture(flipped, width, height, THREE.RGBAFormat);
-  texture.magFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.anisotropy = ATLAS_ANISOTROPY;

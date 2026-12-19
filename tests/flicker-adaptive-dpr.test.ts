@@ -85,6 +85,43 @@ describe('flicker: adaptive DPR oscillation', () => {
     expect(controller.current).toBe(controller.max);
   });
 
+  it('alternating >60Hz frame times do not read as overload', () => {
+    // Regression (v0.4.0 flicker): on a 120/144Hz display, vsync-
+    // quantized alternating frame times (8.3/16.7ms, EMA 12.5ms =
+    // 80fps) sat above baseline*1.35 with no headroom, so DPR stepped
+    // 2 -> 0.75 within ~225 frames and never recovered: permanently
+    // soft/shimmering. Already beating the 60fps target must not
+    // step down.
+    for (const [fastMs, slowMs] of [
+      [8.3, 16.7],
+      [6.9, 13.9],
+    ] as const) {
+      const fake = fakeRenderer();
+      const controller = makeController(fake);
+      controller.resize(360, 640);
+      for (let frame = 0; frame < 7200; frame++) {
+        controller.update(frame % 2 === 0 ? fastMs : slowMs);
+      }
+      expect(controller.current).toBe(controller.max);
+    }
+  });
+
+  it('recovers upward when frame times settle at the 60fps target', () => {
+    const fake = fakeRenderer();
+    const controller = makeController(fake);
+    controller.resize(360, 640);
+    // Genuine overload first: step down to 1.5.
+    for (let frame = 0; frame < 200; frame++) controller.update(borderlineFrameMs(controller.current));
+    expect(controller.current).toBe(1.5);
+    // Load disappears but frames stay vsync-quantized alternating
+    // (120Hz): absolute headroom must let it probe back up once the
+    // learned ceiling expires, not strand it at 1.5 forever.
+    for (let frame = 0; frame < 7200; frame++) {
+      controller.update(frame % 2 === 0 ? 8.3 : 16.7);
+    }
+    expect(controller.current).toBe(controller.max);
+  });
+
   it('sustained overload cannot drift the baseline up and mask itself', () => {
     const fake = fakeRenderer();
     const controller = makeController(fake);

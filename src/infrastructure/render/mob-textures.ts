@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 
 import { MOB_TEXTURE_CONFIG } from '../../config/mob-textures';
 import type { MobKind } from '../../domain/entities';
+import { flipRowsForUpload, upscalePixelsNearest } from './atlas-padding';
 import { FaceCanvas } from './mob-texture-paint';
 import type { MobFace, PartPainter } from './mob-texture-paint';
 import { BUNNY_PAINTERS } from './mob-textures-bunny';
@@ -12,12 +13,9 @@ import { SKELETON_PAINTERS } from './mob-textures-skeleton';
 import { ZOMBIE_PAINTERS } from './mob-textures-zombie';
 
 /**
- * Dedicated procedural mob atlas: one row per model part, one tile
- * per box face (front/sides/top/bottom painted distinctly). Pure
- * deterministic pixel generation (seeded hash noise, no DOM, no
- * external assets). Tiles carry edge-replicated padding and UVs are
- * inset half a texel, so nearest-filter sampling never bleeds
- * between faces. Separate from the block atlas by design.
+ * Dedicated procedural mob atlas: one row per model part, one tile per
+ * box face. Pure deterministic pixels (seeded hash noise, no DOM).
+ * Edge-replicated padding + half-texel UV inset prevent face bleed.
  */
 
 /** Textured parts per species; model specs reference these keys. */
@@ -114,10 +112,7 @@ export interface MobUvRect {
   readonly v1: number;
 }
 
-/**
- * UV rect for one part face, inset half a texel inside the tile.
- * v1 is the tile top (rows flip on upload, matching block atlas).
- */
+/** UV rect for one part face, half-texel inset; v1 = tile top. */
 export function mobFaceUvRect(part: MobPartKey, face: MobFace): MobUvRect {
   const row = MOB_PART_KEYS.indexOf(part);
   const col = MOB_FACE_ORDER.indexOf(face);
@@ -131,18 +126,24 @@ export function mobFaceUvRect(part: MobPartKey, face: MobFace): MobUvRect {
   };
 }
 
-/** Three.js mob atlas texture: nearest-filtered, sRGB, no mipmaps. */
+/** GPU upload upscale: doubles edge padding against mip face-bleed. */
+const MOB_TEXEL_SCALE = 2;
+/**
+ * Mob atlas texture: nearest magnification (crisp faces), trilinear
+ * mipmapped minification (nearest/no-mips point-sampled distant mobs
+ * into sparkle). No anisotropy: WebGPU needs all-linear filters for
+ * it (see texture-atlas.ts) and mobs rarely graze.
+ */
 export function createMobAtlasTexture(): THREE.DataTexture {
   const { data, width, height } = generateMobAtlasPixels();
-  const flipped = new Uint8Array(width * height * 4);
-  const rowBytes = width * 4;
-  for (let row = 0; row < height; row++) {
-    flipped.set(data.subarray(row * rowBytes, (row + 1) * rowBytes), (height - 1 - row) * rowBytes);
-  }
-  const texture = new THREE.DataTexture(flipped, width, height, THREE.RGBAFormat);
+  const upscaled = upscalePixelsNearest({ pixels: data, width, height }, MOB_TEXEL_SCALE);
+  const gpuWidth = width * MOB_TEXEL_SCALE;
+  const gpuHeight = height * MOB_TEXEL_SCALE;
+  const flipped = flipRowsForUpload({ pixels: upscaled, width: gpuWidth, height: gpuHeight });
+  const texture = new THREE.DataTexture(flipped, gpuWidth, gpuHeight, THREE.RGBAFormat);
   texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;

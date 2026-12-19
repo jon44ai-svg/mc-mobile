@@ -1,7 +1,10 @@
 import type * as THREE from 'three/webgpu';
 
-/** Render quality tier; drives the pixel-ratio cap. */
-export type Quality = 'auto' | 'high' | 'balanced' | 'low';
+import { MIN_PIXEL_RATIO, initialPixelRatio } from './pixel-ratio';
+import type { Quality } from './pixel-ratio';
+
+export { initialPixelRatio } from './pixel-ratio';
+export type { Quality } from './pixel-ratio';
 
 const FRAMES_BETWEEN_DPR_CHANGES = 45;
 const DPR_STEP = 0.25;
@@ -20,23 +23,18 @@ const LEARNED_CEILING_FRAMES = 3600;
  * fastest frame ever seen, so sustained overload cannot redefine
  * "normal" upward and mask itself. */
 const BASELINE_MAX_DRIFT_RATIO = 1.25;
-const MIN_PIXEL_RATIO = 0.75;
-
-const QUALITY_DPR_CAP: Readonly<Record<Quality, number>> = {
-  auto: 2,
-  high: 2,
-  balanced: 1.5,
-  low: 1,
-};
-
-/** Initial pixel ratio for a quality tier (adaptive controller refines it). */
-export function initialPixelRatio(quality: Quality = 'auto', devicePixelRatio?: number): number {
-  const raw = devicePixelRatio ?? (typeof globalThis !== 'undefined' ? globalThis.devicePixelRatio || 1 : 1);
-  const dpr = Number.isFinite(raw) && raw > 0 ? raw : 1;
-  const cap = QUALITY_DPR_CAP[quality] ?? 2;
-  return Math.min(cap, Math.max(Math.min(MIN_PIXEL_RATIO, dpr), Math.min(dpr, cap)));
-}
-
+/**
+ * Absolute frame-time anchors. The baseline ratio alone misreads
+ * >60Hz displays: vsync-quantized alternating frame times (8.3/16.7ms
+ * at 120Hz, EMA 12.5ms = 80fps) sit permanently above baseline*1.35
+ * and below the headroom threshold, so the controller stepped DPR to
+ * the floor and never recovered — a permanently soft, shimmering
+ * image. Never step down while the EMA already beats ~55fps, and
+ * count EMA at/above the 60fps target as headroom regardless of
+ * baseline.
+ */
+const STEP_DOWN_MIN_EMA_MS = 1000 / 55;
+const HEADROOM_MAX_EMA_MS = 1000 / 60;
 /**
  * Adaptive DPR: the reliable quality lever on both backends (MSAA can
  * be a no-op in WebGPU compatibility mode). Feed it frame times; it
@@ -109,12 +107,18 @@ export class AdaptiveDpr {
     this.#emaMs = this.#emaMs * 0.92 + sample * 0.08;
     this.#framesSinceChange++;
     if (this.#learnedCeilingFramesLeft > 0) this.#learnedCeilingFramesLeft--;
-    this.#headroomStreakFrames =
-      this.#emaMs < this.#baselineMs * STEP_UP_EMA_RATIO ? this.#headroomStreakFrames + 1 : 0;
+    const hasHeadroom = this.#emaMs < this.#baselineMs * STEP_UP_EMA_RATIO || this.#emaMs <= HEADROOM_MAX_EMA_MS;
+    this.#headroomStreakFrames = hasHeadroom ? this.#headroomStreakFrames + 1 : 0;
     if (this.#framesSinceChange < FRAMES_BETWEEN_DPR_CHANGES) return this.#current;
     // Compare against the vsync baseline: at 60Hz frameMs can never go
     // below ~16.7, so an absolute step-up threshold is unreachable.
-    if (this.#emaMs > this.#baselineMs * STEP_DOWN_EMA_RATIO && this.#current > this.#min) {
+    // The absolute EMA floor keeps >60Hz alternating frame times
+    // (already faster than the 60fps target) from reading as overload.
+    if (
+      this.#emaMs > this.#baselineMs * STEP_DOWN_EMA_RATIO &&
+      this.#emaMs > STEP_DOWN_MIN_EMA_MS &&
+      this.#current > this.#min
+    ) {
       const next = Math.max(this.#min, this.#current - DPR_STEP);
       // Remember that the current DPR was too expensive: do not probe
       // back above `next` until the ceiling expires.
