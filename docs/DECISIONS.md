@@ -1363,3 +1363,14 @@ Status (decided/open), Who (Jo/Jewel).
   metrics, compass, versionCode 401).
 - **Status:** decided; compass/changelog/docs stream implemented
   locally, not pushed.
+
+- **Migration root cause + fix (coordinator append, 2026-12-19):**
+  shell world meta stayed at legacy size after v0.4.0 migration;
+  autosave wrote legacy size + chunkEdits v2; next load hit
+  not-migratable. Fixed both directions: migrated 1024x96 meta
+  propagates into session/shell (stale upserts cannot downgrade
+  it), and legacy-size + v2 saves recover as meta-repair only
+  (no re-shift). Pre-migration backup `<id>:pre-migration-backup`,
+  first-backup-wins, best-effort. Dropped beyond-border edits
+  warn with count. Round-trip + broken-save + border tests added;
+  5/6 failed on old code.

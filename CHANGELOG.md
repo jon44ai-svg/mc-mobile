@@ -10,9 +10,21 @@ WebGL2 backend via `?webgl`, disclosed there).
 
 ### Fixed
 
-- Legacy-save migration recovery: saves that fail the v0.4.0
-  migration path recover instead of being stranded.
-- Toast display and metrics export fixes from Jo's v0.4.0 retest.
+- Legacy-save migration second-entry bug: v0.4.0 migrated a
+  legacy world but left shell metadata at the legacy size, so
+  the first autosave wrote legacy size + chunkEdits v2 and the
+  next load was not-migratable (save blocked, fresh world).
+  Migrated 1024x96 metadata now propagates into session/shell,
+  already-broken legacy-size + v2 saves recover in place, a
+  pre-migration backup copy is kept, and edits dropped beyond
+  the ±512 border are reported with a count instead of silently.
+- "World saved" toast: autosave is now a small quiet corner
+  pill (was ~92% width centred every 5s); manual save keeps a
+  clear confirmation; all toasts are corner-anchored.
+- Metrics export from title Settings no longer exports silent
+  defaults: it binds the last game session's readings (labelled
+  with capture time) or reports explicit nulls; render/CPU ms
+  are measured (main-thread phase timing).
 - Compass: HUD label and minimap needle now share one bearing
   calculation (`src/presentation/react/compass.ts`, single source
   of truth), pinned by unit tests over all eight headings
