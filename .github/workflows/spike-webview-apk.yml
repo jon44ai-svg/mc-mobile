@@ -1,14 +1,14 @@
 # Spike A APK: Expo + WebViewAssetLoader shell around the web build.
 # Branch + path filtered so main CI is unaffected. The APK is signed with
 # the Expo template debug keystore (spike only — no secrets/keystore in the
-# repo) and published to the rolling `test-v0.4.0` GitHub Release for
+# repo) and published to the rolling `test-v0.4.1` GitHub Release for
 # sideloading onto Jo's phone.
 name: Spike WebView APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [apk/v040-test]
+    branches: [apk/v041-test]
     paths:
       - 'apps/spike-webview/**'
       - '.github/workflows/spike-webview-apk.yml'
@@ -85,26 +85,26 @@ jobs:
         run: |
           apk="$(find apps/spike-webview/android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
           test -n "$apk"
-          cp "$apk" voxel-sandbox-v0.4.0.apk
-          ls -lh voxel-sandbox-v0.4.0.apk
-          echo "path=voxel-sandbox-v0.4.0.apk" >> "$GITHUB_OUTPUT"
+          cp "$apk" voxel-sandbox-v0.4.1.apk
+          ls -lh voxel-sandbox-v0.4.1.apk
+          echo "path=voxel-sandbox-v0.4.1.apk" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: voxel-sandbox-v0.4.0-apk
-          path: voxel-sandbox-v0.4.0.apk
+          name: voxel-sandbox-v0.4.1-apk
+          path: voxel-sandbox-v0.4.1.apk
           retention-days: 30
 
       - name: publish to rolling spike release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          notes="Voxel Sandbox v0.4.0 test APK (Expo + WebViewAssetLoader, same throwaway package/debug signing as Spike A for in-place upgrade) build from ${GITHUB_SHA} on ${GITHUB_REF_NAME}. Debug-keystore signed, arm64-v8a, sideload only. Test checklist: apps/spike-webview/README.md"
-          if gh release view test-v0.4.0 >/dev/null 2>&1; then
-            gh release upload test-v0.4.0 voxel-sandbox-v0.4.0.apk --clobber
-            gh release edit test-v0.4.0 --notes "$notes"
+          notes="Voxel Sandbox v0.4.1 test APK (Expo + WebViewAssetLoader, same throwaway package/debug signing as Spike A for in-place upgrade) build from ${GITHUB_SHA} on ${GITHUB_REF_NAME}. Debug-keystore signed, arm64-v8a, sideload only. Test checklist: apps/spike-webview/README.md"
+          if gh release view test-v0.4.1 >/dev/null 2>&1; then
+            gh release upload test-v0.4.1 voxel-sandbox-v0.4.1.apk --clobber
+            gh release edit test-v0.4.1 --notes "$notes"
           else
-            gh release create test-v0.4.0 voxel-sandbox-v0.4.0.apk \
-              --title 'Voxel Sandbox v0.4.0 test APK' \
+            gh release create test-v0.4.1 voxel-sandbox-v0.4.1.apk \
+              --title 'Voxel Sandbox v0.4.1 test APK' \
               --notes "$notes"
           fi

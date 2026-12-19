@@ -6,7 +6,7 @@
         "foregroundImage": "./assets/adaptive-icon.png"
       },
       "package": "com.jon44ai.voxelsandbox.spikewebview",
-      "versionCode": 40
+      "versionCode": 401
     },
     "icon": "./assets/icon.png",
     "name": "Voxel Sandbox (test)",
@@ -27,6 +27,6 @@
     "scheme": "voxelspikewebview",
     "slug": "voxel-spike-webview",
     "userInterfaceStyle": "dark",
-    "version": "0.4.0"
+    "version": "0.4.1"
   }
 }
