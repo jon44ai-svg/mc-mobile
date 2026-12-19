@@ -2,7 +2,7 @@
   "expo": {
     "name": "Voxel Spike Native",
     "slug": "voxel-spike-native",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "voxelspikenative",
@@ -13,8 +13,11 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0b2e3d"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "versionCode": 3
     },
-    "plugins": ["react-native-webgpu"]
+    "plugins": [
+      "react-native-webgpu"
+    ]
   }
 }

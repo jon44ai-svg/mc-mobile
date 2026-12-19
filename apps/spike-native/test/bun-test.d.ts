@@ -12,6 +12,7 @@ declare module 'bun:test' {
     toBeLessThan(expected: number): void;
     toBeLessThanOrEqual(expected: number): void;
     toBeCloseTo(expected: number, precision?: number): void;
+    toContain(expected: unknown): void;
   }
   export function describe(name: string, fn: () => void): void;
   export function test(name: string, fn: () => void): void;

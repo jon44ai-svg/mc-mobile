@@ -1,20 +1,27 @@
 /**
- * Deterministic voxel world: 3x3 chunks of 16^3 blocks (48x16x48).
- * Pure typed-array code (no Three.js, no DOM) so the same generation
- * and meshing run in Hermes on device and in bun tests on desktop.
+ * Deterministic voxel world for v2: a 128-block-diameter render window
+ * (the game's default renderDistance=128) generated with a 1-chunk
+ * halo on every side, so window-edge faces cull against real terrain
+ * like they do in the game, instead of showing a cliff of extra quads.
+ *
+ * Generated extent 160x32x160; the rendered window is the inner
+ * 128x32x128 (offset 16,16). Height 32 vs the game's 96: v2 matches
+ * surface render/mesh load, not caves/underground (see README).
+ * Pure typed-array code: same generation in Hermes and bun tests.
  */
 
-import { TILE } from './tiles';
-import type { TileId } from './tiles';
-
-export const CHUNK = 16;
-export const CHUNKS_X = 3;
-export const CHUNKS_Z = 3;
-export const WORLD_X = CHUNK * CHUNKS_X;
-export const WORLD_Y = CHUNK;
-export const WORLD_Z = CHUNK * CHUNKS_Z;
-export const WATER_LEVEL = 6;
+export const SECTION = 16;
+export const WINDOW_BLOCKS = 128;
+export const WINDOW_HEIGHT = 32;
+export const HALO_BLOCKS = 16;
+export const GEN_X = WINDOW_BLOCKS + HALO_BLOCKS * 2;
+export const GEN_Y = WINDOW_HEIGHT;
+export const GEN_Z = WINDOW_BLOCKS + HALO_BLOCKS * 2;
+export const WATER_LEVEL = 14;
 export const WORLD_SEED = 0x5eed1234;
+/** Sections in the window: 8 x 2 x 8. */
+export const SECTION_COUNT =
+  (WINDOW_BLOCKS / SECTION) * (WINDOW_HEIGHT / SECTION) * (WINDOW_BLOCKS / SECTION);
 
 export const BLOCK = {
   air: 0,
@@ -28,50 +35,21 @@ export const BLOCK = {
 } as const;
 export type BlockId = (typeof BLOCK)[keyof typeof BLOCK];
 
-/** Opaque blocks fully cull neighbour faces and occlude AO. */
-export function isOpaque(block: number): boolean {
-  return block !== BLOCK.air && block !== BLOCK.leaves && block !== BLOCK.water;
-}
-
-export function isTranslucent(block: number): boolean {
-  return block === BLOCK.water;
-}
-
-interface BlockTiles {
-  readonly top: TileId;
-  readonly side: TileId;
-  readonly bottom: TileId;
-}
-
-const BLOCK_TILES: Readonly<Record<number, BlockTiles>> = {
-  [BLOCK.grass]: { top: TILE.grassTop, side: TILE.grassSide, bottom: TILE.dirt },
-  [BLOCK.dirt]: { top: TILE.dirt, side: TILE.dirt, bottom: TILE.dirt },
-  [BLOCK.stone]: { top: TILE.stone, side: TILE.stone, bottom: TILE.stone },
-  [BLOCK.planks]: { top: TILE.planks, side: TILE.planks, bottom: TILE.planks },
-  [BLOCK.leaves]: { top: TILE.leaves, side: TILE.leaves, bottom: TILE.leaves },
-  [BLOCK.water]: { top: TILE.water, side: TILE.water, bottom: TILE.water },
-  [BLOCK.sand]: { top: TILE.sand, side: TILE.sand, bottom: TILE.sand },
-};
-
-export function tileForFace(block: number, dirY: number): TileId {
-  const tiles = BLOCK_TILES[block] ?? BLOCK_TILES[BLOCK.stone];
-  if (tiles === undefined) return TILE.stone;
-  return dirY > 0 ? tiles.top : dirY < 0 ? tiles.bottom : tiles.side;
-}
-
 export class VoxelWorld {
-  readonly blocks = new Uint8Array(WORLD_X * WORLD_Y * WORLD_Z);
+  readonly blocks = new Uint8Array(GEN_X * GEN_Y * GEN_Z);
 
   get(x: number, y: number, z: number): number {
-    if (x < 0 || y < 0 || z < 0 || x >= WORLD_X || y >= WORLD_Y || z >= WORLD_Z) {
+    // Below the world is solid: no invisible bottom-face quads.
+    if (y < 0) return BLOCK.stone;
+    if (x < 0 || z < 0 || x >= GEN_X || y >= GEN_Y || z >= GEN_Z) {
       return BLOCK.air;
     }
-    return this.blocks[(y * WORLD_Z + z) * WORLD_X + x] ?? BLOCK.air;
+    return this.blocks[(y * GEN_Z + z) * GEN_X + x] ?? BLOCK.air;
   }
 
   set(x: number, y: number, z: number, block: BlockId): void {
-    if (x < 0 || y < 0 || z < 0 || x >= WORLD_X || y >= WORLD_Y || z >= WORLD_Z) return;
-    this.blocks[(y * WORLD_Z + z) * WORLD_X + x] = block;
+    if (x < 0 || y < 0 || z < 0 || x >= GEN_X || y >= GEN_Y || z >= GEN_Z) return;
+    this.blocks[(y * GEN_Z + z) * GEN_X + x] = block;
   }
 
   countNonAir(): number {
@@ -107,24 +85,25 @@ function valueNoise(seed: number, x: number, z: number, scale: number): number {
 
 /** Terrain height (top solid block y, inclusive) for a column. */
 export function terrainHeight(seed: number, x: number, z: number): number {
-  const hills = valueNoise(seed, x, z, 14) * 0.7 + valueNoise(seed ^ 0x9e37, x, z, 5) * 0.3;
-  // Bowl the edges down so water ponds inside the 3x3 area.
-  const dx = (x - WORLD_X / 2) / (WORLD_X / 2);
-  const dz = (z - WORLD_Z / 2) / (WORLD_Z / 2);
-  const rim = Math.max(0, Math.sqrt(dx * dx + dz * dz) - 0.55) * 3;
-  return Math.max(2, Math.min(12, Math.round(3 + hills * 8 - rim)));
+  const hills =
+    valueNoise(seed, x, z, 26) * 0.65 + valueNoise(seed ^ 0x9e37, x, z, 7) * 0.35;
+  return Math.max(7, Math.min(23, Math.round(9 + hills * 13)));
 }
 
 function placeTree(world: VoxelWorld, x: number, groundY: number, z: number): void {
   const trunkTop = groundY + 4;
-  if (trunkTop + 2 >= WORLD_Y) return;
+  if (trunkTop + 2 >= GEN_Y) return;
   for (let y = groundY + 1; y <= trunkTop; y++) world.set(x, y, z, BLOCK.planks);
   for (let dy = -1; dy <= 1; dy++) {
     const r = dy === 1 ? 1 : 2;
     for (let dx = -r; dx <= r; dx++) {
       for (let dz = -r; dz <= r; dz++) {
         if (dx === 0 && dz === 0 && dy < 1) continue;
-        if (Math.abs(dx) === r && Math.abs(dz) === r && hash2(WORLD_SEED, x + dx * 7 + dy, z + dz * 7) < 0.6) {
+        if (
+          Math.abs(dx) === r &&
+          Math.abs(dz) === r &&
+          hash2(WORLD_SEED, x + dx * 7 + dy, z + dz * 7) < 0.6
+        ) {
           continue;
         }
         if (world.get(x + dx, trunkTop + dy, z + dz) === BLOCK.air) {
@@ -136,29 +115,10 @@ function placeTree(world: VoxelWorld, x: number, groundY: number, z: number): vo
   world.set(x, trunkTop + 2, z, BLOCK.leaves);
 }
 
-/** A small planks platform on posts, so planks read at a glance. */
-function placePlatform(world: VoxelWorld, cx: number, cz: number): void {
-  const baseY = terrainHeight(WORLD_SEED, cx, cz);
-  const deckY = Math.min(WORLD_Y - 3, baseY + 3);
-  for (const [px, pz] of [
-    [cx - 2, cz - 2],
-    [cx + 2, cz - 2],
-    [cx - 2, cz + 2],
-    [cx + 2, cz + 2],
-  ] as const) {
-    for (let y = terrainHeight(WORLD_SEED, px, pz) + 1; y < deckY; y++) {
-      world.set(px, y, pz, BLOCK.planks);
-    }
-  }
-  for (let dx = -2; dx <= 2; dx++) {
-    for (let dz = -2; dz <= 2; dz++) world.set(cx + dx, deckY, cz + dz, BLOCK.planks);
-  }
-}
-
 export function generateWorld(seed: number = WORLD_SEED): VoxelWorld {
   const world = new VoxelWorld();
-  for (let z = 0; z < WORLD_Z; z++) {
-    for (let x = 0; x < WORLD_X; x++) {
+  for (let z = 0; z < GEN_Z; z++) {
+    for (let x = 0; x < GEN_X; x++) {
       const h = terrainHeight(seed, x, z);
       for (let y = 0; y <= h; y++) {
         let block: BlockId = BLOCK.stone;
@@ -169,15 +129,13 @@ export function generateWorld(seed: number = WORLD_SEED): VoxelWorld {
       for (let y = h + 1; y <= WATER_LEVEL; y++) world.set(x, y, z, BLOCK.water);
     }
   }
-  // Sparse deterministic trees on grass, away from chunk borders' clutter.
-  for (let z = 3; z < WORLD_Z - 3; z++) {
-    for (let x = 3; x < WORLD_X - 3; x++) {
+  for (let z = 3; z < GEN_Z - 3; z++) {
+    for (let x = 3; x < GEN_X - 3; x++) {
       const h = terrainHeight(seed, x, z);
       if (h <= WATER_LEVEL + 1) continue;
-      if (hash2(seed ^ 0x7ee5, x, z) > 0.012) continue;
+      if (hash2(seed ^ 0x7ee5, x, z) > 0.01) continue;
       if (world.get(x, h, z) === BLOCK.grass) placeTree(world, x, h, z);
     }
   }
-  placePlatform(world, WORLD_X - 8, 8);
   return world;
 }

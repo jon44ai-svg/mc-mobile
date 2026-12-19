@@ -22,8 +22,8 @@ export interface PinchState {
   readonly separation: number;
 }
 
-export const MIN_ORBIT_DISTANCE = 24;
-export const MAX_ORBIT_DISTANCE = 120;
+export const MIN_ORBIT_DISTANCE = 20;
+export const MAX_ORBIT_DISTANCE = 300;
 
 export function pinchSeparation(a: PinchPoint, b: PinchPoint): number {
   return Math.hypot(a.x - b.x, a.y - b.y);

@@ -30,8 +30,8 @@ describe('applyPinch', () => {
   test('spreading fingers zooms in, closing them zooms out', () => {
     const seeded = applyPinch(START, 200);
     expect(applyPinch(seeded, 400).distance).toBe(31);
-    // Halving the spread would double 62 to 124, past the max clamp.
-    expect(applyPinch(seeded, 100).distance).toBe(MAX_ORBIT_DISTANCE);
+    // Halving the spread doubles the distance (zoom out).
+    expect(applyPinch(seeded, 100).distance).toBe(124);
   });
 
   test('distance clamps to the orbit range', () => {

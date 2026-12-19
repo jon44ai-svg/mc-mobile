@@ -10,7 +10,7 @@
     "react-native-worklets": "0.13.3",
     "three": "0.187.0"
   },
-  "description": "Spike B: Expo + react-native-webgpu (Dawn) + three WebGPURenderer voxel chunks",
+  "description": "Spike B v2: Expo + react-native-webgpu (Dawn) + three WebGPURenderer, render-128 streaming meshing (JS vs worklet)",
   "devDependencies": {
     "@types/react": "19.3.4",
     "@types/three": "0.187.0",
@@ -31,5 +31,5 @@
     "test": "bun test test/",
     "typecheck": "tsc --noEmit"
   },
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
