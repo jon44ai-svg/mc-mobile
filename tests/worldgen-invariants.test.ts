@@ -130,13 +130,17 @@ describe('worldgen invariants: no floating flowers/terrain, no sliced trunks', (
     expect(flowers).toBeGreaterThan(50);
     expect(logs).toBeGreaterThan(500);
     expect(borderTrees).toBeGreaterThan(20);
-  });
+    // 128 chunks at 96 tall: generation alone exceeds the 5s default
+    // on a loaded machine.
+  }, 60_000);
 
-  it('screenshot column: default-seed terrain at (-9,8) is solid through y=10', () => {
-    // HUD showed the player at -9,10,8, inside generated solid terrain:
-    // the screenshot slices cannot be the generated surface.
+  it('screenshot column: default-seed terrain at (-9,8) has a solid surface roof', () => {
+    // HUD showed the player at -9,10,8 inside generated solid terrain in
+    // the old 40-tall world: the screenshot slices cannot be the
+    // generated surface. At 96 tall the same column's surface is y=36.
     const get = assemble(DEFAULT_SEED, 'normal');
-    expect(chunkHeightAt(DEFAULT_SEED, -9, 8)).toBeGreaterThan(10);
-    expect(isSolidBlock(get(-9, 10, 8))).toBe(true);
+    const h = chunkHeightAt(DEFAULT_SEED, -9, 8);
+    expect(h).toBeGreaterThan(CHUNK_WATER_LEVEL);
+    for (const y of [h, h - 1, h - 2]) expect(isSolidBlock(get(-9, y, 8))).toBe(true);
   });
 });

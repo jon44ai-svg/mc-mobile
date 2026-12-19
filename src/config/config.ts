@@ -24,7 +24,7 @@ export const WORLD_EXTENT_MIN_BLOCK = -WORLD_EXTENT_HALF_BLOCKS;
 export const WORLD_EXTENT_MAX_BLOCK_EXCLUSIVE = WORLD_EXTENT_HALF_BLOCKS;
 export const WORLD_HEIGHT = 96;
 export const CHUNK_SIZE = 16;
-export const WATER_LEVEL = 11;
+export const WATER_LEVEL = 26;
 
 /** Render-window diameters (blocks) the player can pick; applies on next world load. */
 export const RENDER_DISTANCES = [64, 96, 128, 192] as const;

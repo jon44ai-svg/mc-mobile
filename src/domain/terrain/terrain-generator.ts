@@ -1,4 +1,4 @@
-import { WATER_LEVEL } from '../../config/config';
+import { WATER_LEVEL, WORLD_EXTENT, WORLD_HEIGHT } from '../../config/config';
 import type { IBlockSink, IBlockSource, IWorldDimensions, IWorldGenerator } from '../contracts';
 import { generateBounded } from './bounded-generate';
 import { heightParams, type Dims, type TerrainState } from './context';
@@ -11,7 +11,9 @@ export type { SpawnPoint } from './spawn';
 export { minimumDiamondOre } from './underground';
 
 /** Bump when generated output changes (determinism is a save-format feature). */
-export const GEN_VERSION = 3;
+// v4: world height 40 -> 96, water level 11 -> 26, surface ~32,
+// rescaled amplitudes/ore bands (2026-12-19 world-size wave).
+export const GEN_VERSION = 4;
 export const DEFAULT_WATER_LEVEL = WATER_LEVEL;
 
 export interface TerrainOptions {
@@ -32,9 +34,9 @@ function createState(seedOrOptions: number | TerrainOptions): TerrainState {
         : 'normal',
     waterLevel:
       waterLevel !== undefined && Number.isFinite(waterLevel)
-        ? clamp(Math.floor(waterLevel), 1, 32)
+        ? clamp(Math.floor(waterLevel), 1, WORLD_HEIGHT - 8)
         : DEFAULT_WATER_LEVEL,
-    sizeHint: size !== undefined && Number.isFinite(size) && size > 0 ? Math.floor(size) : 48,
+    sizeHint: size !== undefined && Number.isFinite(size) && size > 0 ? Math.floor(size) : WORLD_EXTENT,
     lastDims: null,
   };
 }
@@ -69,11 +71,11 @@ export class TerrainGenerator implements IWorldGenerator {
     };
   }
 
-  heightAt(x: number, z: number, maxY = 40, sizeX?: number, sizeZ?: number): number {
+  heightAt(x: number, z: number, maxY = WORLD_HEIGHT, sizeX?: number, sizeZ?: number): number {
     return heightKernel(heightParams(this.#state, this.#dimsFor(maxY, sizeX, sizeZ)), x, z);
   }
 
-  biomeAt(x: number, z: number, maxY = 40, sizeX?: number, sizeZ?: number): Biome {
+  biomeAt(x: number, z: number, maxY = WORLD_HEIGHT, sizeX?: number, sizeZ?: number): Biome {
     const params = heightParams(this.#state, this.#dimsFor(maxY, sizeX, sizeZ));
     return biomeKernel(params, x, z, heightKernel(params, x, z));
   }

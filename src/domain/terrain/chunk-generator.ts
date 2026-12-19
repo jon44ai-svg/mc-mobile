@@ -1,7 +1,7 @@
 import { AIR, BLOCK } from '../../config/blocks';
 import { CHUNK_Y, chunkParams, stampChunkTrees, treeOriginsNear } from './chunk-trees';
 import { carveChunkCaves, placeChunkOres } from './chunk-underground';
-import { columnBlockId, decorBlockId, swampLily } from './kernel-column';
+import { decorBlockId, swampLily, writeColumn } from './kernel-column';
 import { biomeKernel, climateAt, heightKernel, type Biome, type Climate, type TerrainPreset } from './kernel-height';
 import { CHUNK_WATER_LEVEL, CHUNK_X_BLOCKS, CHUNK_Z_BLOCKS } from './tuning';
 
@@ -73,8 +73,17 @@ function fillColumns(buf: ChunkBuffer, seed: number, preset: ChunkPreset, x0: nu
       buf.heights[lz * CHUNK_X + lx] = h;
       buf.biomes[lz * CHUNK_X + lx] = biome;
       const column = { seed, preset: params.preset, waterLevel: CHUNK_WATER_LEVEL };
-      for (let y = 0; y <= h; y++) buf.set(x, y, z, columnBlockId(column, x, y, z, h, biome));
-      for (let y = h + 1; y <= CHUNK_WATER_LEVEL; y++) buf.set(x, y, z, BLOCK.water);
+      writeColumn({
+        data: buf.data,
+        base: lz * CHUNK_X + lx,
+        stride: CHUNK_X * CHUNK_Z,
+        ceilingY: CHUNK_Y - 1,
+        params: column,
+        x,
+        z,
+        height: h,
+        biome,
+      });
     }
 }
 
@@ -102,7 +111,7 @@ export function generateChunk(seed: number, cx: number, cz: number, preset: Chun
   const buf = createBuffer(x0, z0);
   fillColumns(buf, s, preset, x0, z0);
   if (chunkParams(s, preset, CHUNK_WATER_LEVEL).preset !== 'flat') carveChunkCaves(buf, s, x0, z0);
-  placeChunkOres(buf, s, cx, cz, x0, z0);
+  placeChunkOres(buf, s, cx, cz);
   const origins = treeOriginsNear(
     chunkParams(s, preset, CHUNK_WATER_LEVEL),
     x0,
