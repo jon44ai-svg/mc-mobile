@@ -1,5 +1,8 @@
 /**
- * Diagnostic log schema v1 + port (pure domain types, no DOM/storage).
+ * Diagnostic log schema v2 + port (pure domain types, no DOM/storage).
+ * v2 (world-size wave) enriches fps samples with player position and
+ * rendered/expected chunk counts so hole-chunk reports carry the deficit
+ * signal; the analyzer still reads v1 exports.
  *
  * Privacy contract (see docs/LOGGING.md and docs/DECISIONS.md 2026-12-18):
  * events live in a bounded in-memory ring buffer on the user's device and
@@ -11,7 +14,10 @@
  */
 
 export const LOG_SCHEMA = 'voxel-sandbox-log';
-export const LOG_SCHEMA_VERSION = 1;
+export const LOG_SCHEMA_VERSION = 2;
+/** Export versions the analyzer accepts; new exports always write the latest. */
+export const SUPPORTED_LOG_SCHEMA_VERSIONS: readonly number[] = [1, LOG_SCHEMA_VERSION];
+export type LogSchemaVersion = 1 | 2;
 /** Bounded memory: oldest events are evicted (and counted) past this. */
 export const LOG_RING_CAPACITY = 2000;
 
@@ -81,7 +87,16 @@ export type LogEventInput =
       readonly message: string;
       readonly stack?: string;
     }
-  | { readonly kind: 'fps'; readonly fps: number }
+  | {
+      readonly kind: 'fps';
+      readonly fps: number;
+      /** v2: player block position, rounded to whole blocks on record. */
+      readonly pos?: { readonly x: number; readonly y: number; readonly z: number };
+      /** v2: chunks the render window should show at this position. */
+      readonly chunksExpected?: number;
+      /** v2: chunks actually meshed/rendered; deficit = expected - rendered. */
+      readonly chunksRendered?: number;
+    }
   | { readonly kind: 'save'; readonly outcome: 'success' | 'failure'; readonly detail?: string }
   | {
       readonly kind: 'load';
@@ -102,7 +117,8 @@ export type StoredLogEvent = LogEventInput & {
 /** Versioned export envelope: what download/copy produce and the analyzer reads. */
 export interface LogExport {
   readonly schema: typeof LOG_SCHEMA;
-  readonly version: typeof LOG_SCHEMA_VERSION;
+  /** 2 for new exports; 1 when the analyzer parsed a legacy export. */
+  readonly version: LogSchemaVersion;
   readonly appVersion: string;
   /** Random per-page-load id; correlates events, identifies nobody. */
   readonly sessionId: string;

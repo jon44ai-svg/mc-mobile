@@ -1,7 +1,8 @@
 import type { IWorldStore } from '../contracts';
 import { decodeSave } from './codec';
+import { needsMigration } from './migrate';
 import { decodeRle } from './rle';
-import { MAX_SAVE_CHARS, SAVE_VERSION, type SaveSnapshot } from './types';
+import { CURRENT_WORLD_HEIGHT, CURRENT_WORLD_SIZE, MAX_SAVE_CHARS, SAVE_VERSION, type SaveSnapshot } from './types';
 import { isRecord } from './validate-fields';
 
 export type SaveInvalidReason = 'corrupt' | 'newer-version' | 'size-mismatch' | 'id-mismatch' | 'too-large';
@@ -9,6 +10,13 @@ export type SaveInvalidReason = 'corrupt' | 'newer-version' | 'size-mismatch' | 
 export type SaveClassification =
   | { readonly status: 'absent' }
   | { readonly status: 'ok'; readonly snapshot: SaveSnapshot }
+  /**
+   * Valid legacy save (meta.size 48/72/96 and/or chunkEdits v1) seen by a
+   * caller expecting the 1024x96 extent. Not quarantine: run migrateSnapshot
+   * and persist the result. Only reported when the expectation signals the
+   * new extent, so legacy-expectation callers keep their old behaviour.
+   */
+  | { readonly status: 'migratable'; readonly snapshot: SaveSnapshot; readonly fromSize: number }
   | { readonly status: 'invalid'; readonly reason: SaveInvalidReason; readonly detail: string };
 
 export interface SaveExpectation {
@@ -39,12 +47,21 @@ export function classifySave(text: string | null | undefined, expected: SaveExpe
   }
   const snapshot = decodeSave(text);
   if (!snapshot) return { status: 'invalid', reason: 'corrupt', detail: 'save failed validation/checksum' };
+  return checkExpectation(snapshot, expected) ?? { status: 'ok', snapshot };
+}
+
+/** Non-ok classification for a decoded snapshot, or null when it matches. */
+function checkExpectation(snapshot: SaveSnapshot, expected: SaveExpectation): SaveClassification | null {
   if (expected.id !== undefined && snapshot.meta.id !== expected.id) {
     return {
       status: 'invalid',
       reason: 'id-mismatch',
       detail: `save belongs to world ${snapshot.meta.id}, not ${expected.id}`,
     };
+  }
+  const expectsCurrentExtent = expected.size === CURRENT_WORLD_SIZE || expected.sizeY === CURRENT_WORLD_HEIGHT;
+  if (expectsCurrentExtent && needsMigration(snapshot)) {
+    return { status: 'migratable', snapshot, fromSize: snapshot.meta.size };
   }
   if (expected.size !== undefined && snapshot.meta.size !== expected.size) {
     return {
@@ -66,7 +83,7 @@ export function classifySave(text: string | null | undefined, expected: SaveExpe
       return { status: 'invalid', reason: 'size-mismatch', detail: 'edit index outside the world' };
     }
   }
-  return { status: 'ok', snapshot };
+  return null;
 }
 
 export function quarantineKey(worldId: string): string {

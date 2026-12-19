@@ -1,9 +1,12 @@
 import type { WorldMeta, WorldPreset } from '../../../application/ports';
 import { DEFAULT_SEED } from '../../../config/config';
 import type { GameMode } from '../../../domain/contracts';
+import { CURRENT_WORLD_SIZE } from '../../../domain/save/types';
 
 export const WORLDS_INDEX_KEY = 'voxel-sandbox:worlds-index';
 export const WORLD_SIZES = [48, 72, 96] as const;
+/** Sizes a stored meta may legitimately carry: legacy bounded + migrated extent. */
+export const KNOWN_WORLD_SIZES: readonly number[] = [...WORLD_SIZES, CURRENT_WORLD_SIZE];
 export const WORLD_PRESETS: readonly WorldPreset[] = ['normal', 'flat', 'island', 'mountains'];
 
 let idSeq = 0;
@@ -72,5 +75,9 @@ export function sanitizeWorldMeta(raw: unknown): WorldMeta | null {
     raw.createdAt,
     raw.id,
   );
-  return { ...clean, updatedAt: raw.updatedAt };
+  // createWorldMeta only offers legacy sizes for NEW worlds; a stored meta
+  // at the migrated 1024 extent must not coerce back to 48 (that silently
+  // resized migrated worlds and broke import size matching).
+  const size = KNOWN_WORLD_SIZES.includes(raw.size) ? raw.size : clean.size;
+  return { ...clean, size, updatedAt: raw.updatedAt };
 }

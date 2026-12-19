@@ -49,7 +49,10 @@ bun run logs:analyze -- --sample     # synthetic demo (place never triggers)
 ```
 
 Output: app version/session, device + backend, world(s), save/load counts,
-fps median/min/max, **per-action attempts → successes with failure-reason
+fps median/min/max, **chunk deficit** (v2 logs: samples where rendered
+chunks fell short of expected, max/mean missing, worst sample with player
+position — the hole-chunk signature, also a `CHUNK DEFICIT` timeline
+entry), **per-action attempts → successes with failure-reason
 counts and a `NEVER TRIGGERED` flag**, error clusters (deduped with
 counts), and a notable-events timeline. Exit codes: 0 ok, 1 invalid log,
 2 usage.
@@ -67,10 +70,10 @@ failures), `no-target` (raycast missed / out of reach), `occupied`,
 "place button does nothing" signature; `held-repeat` failures after a
 success usually mean the player held against a wall.
 
-## Schema v1
+## Schema v2 (analyzer also reads v1)
 
 Envelope (`src/domain/logging.ts`): `{ schema: "voxel-sandbox-log",
-version: 1, appVersion, sessionId (random per load), sessionStartedAt,
+version: 2, appVersion, sessionId (random per load), sessionStartedAt,
 exportedAt, eventCount, droppedCount, events[] }`. Each event:
 `{ seq, t (ms since session start), kind, … }` with kinds `session-start`,
 `renderer-ready`, `world-start`, `action`, `error`, `fps`, `save`, `load`,
@@ -78,6 +81,17 @@ exportedAt, eventCount, droppedCount, events[] }`. Each event:
 events — the analyzer warns. Validation (`infrastructure/logging/schema.ts`)
 is strict on the envelope, lenient per-event (malformed entries skipped and
 counted) so one corrupt entry never loses a report.
+
+v2 (world-size wave, 2026-12-19) enriches `fps` samples:
+`{ kind: "fps", fps, pos: {x, y, z}, chunksExpected, chunksRendered }` —
+player position rounded to whole blocks (in-world coordinates only, still
+coarse), and how many chunks the render window should show vs actually
+rendered. Deficit = expected − rendered; a sustained deficit while moving
+is the hole-chunk bug in numbers. The fields are optional in the type so
+v1 exports parse unchanged (analyzer reports `chunks: null` for them), and
+malformed v2 extras are stripped per-event rather than losing the sample.
+The `VSLOG1:`/`VSLOG1G:` code prefixes are unchanged — they version the
+code wrapper, the schema version rides inside the payload.
 
 ## Where things live
 
@@ -91,7 +105,7 @@ counted) so one corrupt entry never loses a report.
 | Instrumentation                                            | `src/application/game.ts` (`#log`/`#logAction`), `src/main.tsx`                    |
 | UI                                                         | `src/presentation/react/LogPanel.tsx` (Settings), pause button in `GameScreen.tsx` |
 | CLI                                                        | `scripts/analyze-logs.ts` (`bun run logs:analyze`)                                 |
-| Tests                                                      | `tests/logging.test.ts`                                                            |
+| Tests                                                      | `tests/logging.test.ts`, `tests/logging-v2.test.ts`                                |
 
 Known limits / future seams: memory-only (a crash/reload loses the log —
 persisting a capped tail to storage behind the same port is the obvious

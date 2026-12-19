@@ -1,9 +1,17 @@
 import { isKnownBlockId } from '../config/blocks';
+import { CHUNK_EDITS_VERSION, TERRAIN_GEN_VERSION } from './save/types';
 import { CHUNK_VOLUME, CHUNK_X, CHUNK_Z, type ChunkPreset } from './terrain/chunk-generator';
 
-/** Serializable player-edit diffs; the save layer stores this verbatim. */
+/**
+ * Serializable player-edit diffs; the save layer stores this verbatim.
+ * v2 (world-size wave): indices address the 96-high base terrain and
+ * genVersion pins the generation algorithm the diffs apply against.
+ * Legacy v1 snapshots remain loadable only via save migration, which
+ * rewrites them to v2 before they reach loadEdits.
+ */
 export interface ChunkEditSnapshot {
-  readonly version: 1;
+  readonly version: typeof CHUNK_EDITS_VERSION;
+  readonly genVersion: number;
   readonly seed: number;
   readonly preset: ChunkPreset;
   readonly chunks: readonly {
@@ -26,6 +34,8 @@ export interface EditSnapshotExpectation {
   readonly seed: number;
   readonly preset: ChunkPreset;
   readonly maxCoordinate: number;
+  /** Generation version diffs must target; defaults to the current one. */
+  readonly genVersion?: number;
 }
 
 function parseChunkEdits(edits: unknown): EditMap | null {
@@ -46,11 +56,15 @@ function parseChunkEdits(edits: unknown): EditMap | null {
  * Validate a save snapshot atomically. Seed AND preset must match the
  * world (edits are diffs against that preset's base terrain), and
  * duplicate chunk entries / voxel indices reject instead of silently
- * overwriting earlier edits.
+ * overwriting earlier edits. v1 snapshots are rejected here on purpose:
+ * their indices address the legacy 40-high base, so the save layer must
+ * migrate them to v2 (y += 18) first — applying them raw would bury
+ * every edit 18 blocks under the new terrain.
  */
 export function parseEditSnapshot(snapshot: unknown, expect: EditSnapshotExpectation): Map<string, EditMap> | null {
   if (!isRecord(snapshot)) return null;
-  if (snapshot['version'] !== 1 || snapshot['seed'] !== expect.seed) return null;
+  if (snapshot['version'] !== CHUNK_EDITS_VERSION || snapshot['seed'] !== expect.seed) return null;
+  if (snapshot['genVersion'] !== (expect.genVersion ?? TERRAIN_GEN_VERSION)) return null;
   if (snapshot['preset'] !== expect.preset) return null;
   const chunks = snapshot['chunks'];
   if (!Array.isArray(chunks) || chunks.length > MAX_EDIT_CHUNKS) return null;
@@ -91,5 +105,5 @@ export function serializeEdits(
     chunks.push({ cx: Number(cxRaw), cz: Number(czRaw), edits: pairs });
   }
   chunks.sort((a, b) => a.cx - b.cx || a.cz - b.cz);
-  return { version: 1, seed, preset, chunks };
+  return { version: CHUNK_EDITS_VERSION, genVersion: TERRAIN_GEN_VERSION, seed, preset, chunks };
 }

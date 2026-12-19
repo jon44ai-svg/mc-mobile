@@ -1,6 +1,6 @@
 import { isKnownBlockId } from '../../config/blocks';
 import { base64UrlToBytes, bytesToBase64Url } from './base64';
-import { MAX_WORLD_SIZE } from './types';
+import { MAX_LEGACY_BOUNDED_VOXELS } from './types';
 
 function pushVarint(out: number[], value: number): void {
   let v = value;
@@ -48,7 +48,9 @@ export function decodeRle(text: string, expectedLength?: number): Uint8Array | n
     const id = bytes[i++] ?? 0;
     if (!isKnownBlockId(id)) return null;
     if (expectedLength !== undefined && out.length + run > expectedLength) return null;
-    if (out.length + run > MAX_WORLD_SIZE ** 3) return null;
+    // dataRle only ever holds a legacy bounded world; cap expansion there
+    // so a crafted run cannot allocate toward the 1024^3 extent.
+    if (out.length + run > MAX_LEGACY_BOUNDED_VOXELS) return null;
     for (let k = 0; k < run; k++) out.push(id);
   }
   if (expectedLength !== undefined && out.length !== expectedLength) return null;

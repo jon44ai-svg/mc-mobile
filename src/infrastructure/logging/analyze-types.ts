@@ -16,6 +16,24 @@ export interface ErrorCluster {
   readonly lastT: number;
 }
 
+/** Rendered-vs-expected chunk deficit from v2 fps samples (hole-chunk signal). */
+export interface ChunkDeficitStats {
+  /** fps samples carrying both chunk counts. */
+  readonly samples: number;
+  /** Samples where rendered < expected. */
+  readonly deficitSamples: number;
+  readonly maxDeficit: number;
+  readonly meanDeficit: number;
+  /** The single worst sample, for the timeline; null when never short. */
+  readonly worst: {
+    readonly t: number;
+    readonly pos: { readonly x: number; readonly y: number; readonly z: number } | null;
+    readonly chunksExpected: number;
+    readonly chunksRendered: number;
+    readonly deficit: number;
+  } | null;
+}
+
 export interface LogSummary {
   readonly appVersion: string;
   readonly sessionId: string;
@@ -38,6 +56,8 @@ export interface LogSummary {
     readonly median: number;
     readonly max: number;
   } | null;
+  /** Null for v1 logs / sessions without chunk-count samples. */
+  readonly chunks: ChunkDeficitStats | null;
   /** Notable events in order (errors, world starts, lifecycle, failures). */
   readonly timeline: readonly string[];
 }
