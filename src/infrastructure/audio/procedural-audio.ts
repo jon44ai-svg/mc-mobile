@@ -97,7 +97,7 @@ export class ProceduralAudio implements IAudioPort {
     this.#maybeHaptic(event, nowMs);
     const graph = this.#graph;
     if (!graph || this.#muted || this.#sfxVolume <= 0) return;
-    const priority = event.type === 'hurt' || event.type === 'died' || event.type === 'objective' ? 2 : 1;
+    const priority = ['hurt', 'died', 'objective', 'mob-hit', 'mob-died'].includes(event.type) ? 2 : 1;
     const lowPriority = event.type === 'step' || event.type === 'block-crack' || event.type === 'ui-click';
     if (!ensureSfxCapacity(this.#sfxVoices, graph.ctx.currentTime, lowPriority ? 0 : priority)) return;
     registerVoice(this.#sfxVoices, voiceEvent({ graph, random: this.#random }, event, graph.ctx.currentTime));

@@ -1,7 +1,8 @@
 import type { GameEvent } from '../../domain/contracts';
 import { clamp, HURT_AMOUNT_FULL_SCALE, LANDING_IMPACT_FULL_SCALE, scaledIntensity } from './audio-math';
 import { materialOf, materialVoice, noteSequence, type VoiceDeps } from './event-voices';
-import { dayPhaseSound, hostileGrowl, mobSound } from './mob-voices';
+import { mobDeathVoice, mobHitVoice } from './mob-hit-voices';
+import { dayPhaseSound, mobSound } from './mob-voices';
 import { classifyMobKind, crackScaling } from './sound-policy';
 import { noiseBurst, tone, type VoicePart } from './synth';
 
@@ -90,10 +91,10 @@ export function voiceEvent(deps: VoiceDeps, event: GameEvent, at: number): Voice
           ? t('sawtooth', 98, 73, 0.08, 0.3, 0, 320)
           : t('sine', 500, 720, 0.05, 0.16),
       ];
+    case 'mob-hit':
+      return mobHitVoice(deps, { kind: event.kind, amount: event.amount, at });
     case 'mob-died':
-      return classifyMobKind(event.kind) === 'hostile'
-        ? hostileGrowl(deps, at, 0.16, 0.5, 82, 41)
-        : [t('sine', 920, 460, 0.12, 0.3)];
+      return mobDeathVoice(deps, event.kind, at);
     case 'mob-sound':
       return mobSound(deps, event.kind, at);
     case 'day-phase':

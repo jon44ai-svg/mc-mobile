@@ -1,4 +1,4 @@
-import { REGEN_HUNGER_MIN, type RegenState } from '../../domain/vitals';
+import { pipFills, pipKind, REGEN_HUNGER_MIN, type PipKind, type RegenState } from '../../domain/vitals';
 
 /** Pure formatting/derivation for the health HUD (unit-tested, no DOM). */
 
@@ -7,6 +7,26 @@ export function formatVital(value: number): string {
   if (!Number.isFinite(value)) return '0';
   const rounded = Math.round(value * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+/**
+ * Pip states left to right: each pip is 2 points, so an odd value
+ * leaves exactly one 'half' pip and any fractional remainder (armor
+ * reduction, regen drain) still shows as that half pip, never a sliver.
+ */
+export function pipStates(value: number, max: number): readonly PipKind[] {
+  return pipFills(value, max).map(pipKind);
+}
+
+/**
+ * Hunger display order: mirrored like Minecraft, so hunger drains
+ * toward the center of the HUD (empty/half shanks appear on the left
+ * of the hunger row) while hearts drain to the right.
+ */
+export function hungerDisplayStates(value: number, max: number): readonly PipKind[] {
+  const states = [...pipStates(value, max)];
+  // oxlint-disable-next-line unicorn/no-array-reverse -- fresh copy; ES2022 lib has no toReversed
+  return states.reverse();
 }
 
 /**

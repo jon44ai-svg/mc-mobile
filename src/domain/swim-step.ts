@@ -45,26 +45,46 @@ export function swimVerticalStep(ctx: StepContext, substepSeconds: number): void
   state.lastLandingImpact = 0;
 }
 
-/** Horizontal move; in liquid the velocity drags toward the wish. */
+const DEFAULT_GROUND_ACCEL_RATE_PER_SECOND = 14;
+const DEFAULT_AIR_ACCEL_RATE_PER_SECOND = 3;
+
+/**
+ * Horizontal move. Velocity approaches the wish velocity instead of
+ * snapping to it, so joystick direction changes and start/stop arc
+ * over ~0.1s instead of jerking. Ground rate is high (responsive,
+ * stops in ~0.25s); air rate is low (momentum preserved, gentle
+ * steering). Flying stays instant; liquid keeps its swim drag.
+ */
+function horizontalAccelRatePerSecond(ctx: StepContext): number {
+  if (ctx.options.inLiquid === true) return SWIM.horizontalDragRate;
+  if (ctx.state.onGround || ctx.options.climbing === true) {
+    return ctx.config.groundAccelRatePerSecond ?? DEFAULT_GROUND_ACCEL_RATE_PER_SECOND;
+  }
+  return ctx.config.airAccelRatePerSecond ?? DEFAULT_AIR_ACCEL_RATE_PER_SECOND;
+}
+
 export function horizontalStep(ctx: StepContext, substepSeconds: number): void {
   const swim = ctx.state.swim;
-  if (ctx.options.inLiquid && !ctx.options.fly) {
+  if (ctx.options.fly) {
+    swim.horizontalVelocity.x = ctx.wishVelocityX;
+    swim.horizontalVelocity.z = ctx.wishVelocityZ;
+  } else {
+    const ratePerSecond = horizontalAccelRatePerSecond(ctx);
     swim.horizontalVelocity.x = approachVelocity(
       swim.horizontalVelocity.x,
       ctx.wishVelocityX,
-      SWIM.horizontalDragRate,
+      ratePerSecond,
       substepSeconds,
     );
     swim.horizontalVelocity.z = approachVelocity(
       swim.horizontalVelocity.z,
       ctx.wishVelocityZ,
-      SWIM.horizontalDragRate,
+      ratePerSecond,
       substepSeconds,
     );
-  } else {
-    swim.horizontalVelocity.x = ctx.wishVelocityX;
-    swim.horizontalVelocity.z = ctx.wishVelocityZ;
   }
+  ctx.state.vel.x = swim.horizontalVelocity.x;
+  ctx.state.vel.z = swim.horizontalVelocity.z;
   const blockedX = !ctx.moveAxis('x', swim.horizontalVelocity.x * substepSeconds);
   const blockedZ = !ctx.moveAxis('z', swim.horizontalVelocity.z * substepSeconds);
   // Shore exit assist: swimming into a bank while holding jump pops

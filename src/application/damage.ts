@@ -43,7 +43,6 @@ export function updateArrows(state: GameState, dtSeconds: number): void {
         recordMobDamage(state.mobDamageById, { mobId: hit.targetId, amount: hit.damage, nowMs: performance.now() });
         for (const event of result.events) emitEvent(state, event);
         if (result.died && mob) {
-          emitEvent(state, { type: 'mob-died', kind: mob.kind });
           if (state.policy.collectsDrops) for (const drop of result.drops) grant(state, drop.itemId, drop.count);
           state.rendering?.particles.burst(mob.pos, MOB_DEATH_PARTICLE_COLOR, MOB_DEATH_PARTICLE_COUNT);
         }

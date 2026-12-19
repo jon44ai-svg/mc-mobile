@@ -79,21 +79,29 @@ export const BASE_HALF_PX = 64;
 export interface JoystickVector {
   readonly x: number;
   readonly z: number;
-  /** Rescaled magnitude in [0, 1] after deadzone. */
+  /** Curved magnitude in [0, 1] after deadzone + response curve. */
   readonly magnitude: number;
 }
 
 /**
+ * Response-curve exponent: >1 gives fine control at small pushes
+ * (creep/walk) while full deflection still reaches exactly 1, so
+ * sprint (threshold on curved magnitude) only engages near the rim.
+ */
+export const JOYSTICK_CURVE_EXPONENT = 1.4;
+
+/**
  * Pure joystick mapping: deadzone + rescale so the usable range starts at
- * the deadzone edge and still reaches exactly 1 at full deflection.
- * Knob up (dy < 0) is forward (+z); knob right is strafe right (+x).
+ * the deadzone edge and still reaches exactly 1 at full deflection, then
+ * the response curve above. Knob up (dy < 0) is forward (+z); knob right
+ * is strafe right (+x).
  */
 export function joystickVector(dx: number, dy: number, radius: number, deadzone: number): JoystickVector {
   const dist = Math.hypot(dx, dy);
   if (dist === 0 || radius <= 0) return { x: 0, z: 0, magnitude: 0 };
   const raw = Math.min(dist / radius, 1);
   if (raw < deadzone) return { x: 0, z: 0, magnitude: 0 };
-  const magnitude = (raw - deadzone) / (1 - deadzone);
+  const magnitude = ((raw - deadzone) / (1 - deadzone)) ** JOYSTICK_CURVE_EXPONENT;
   const ux = dx / dist;
   const uz = -dy / dist;
   // `+ 0` normalises -0 so consumers/tests never see negative zero.

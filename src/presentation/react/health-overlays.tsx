@@ -2,8 +2,8 @@ import { useSelector } from '@tanstack/react-store';
 import type { ReactNode } from 'react';
 
 import type { HudLastDamage, HudMobHealth } from '../../application/ports';
-import { DAMAGE_FLASH_MS, MOB_DAMAGE_NUMBER_MS } from '../../config/health';
-import { mobHealthFraction } from '../../domain/combat';
+import { DAMAGE_FLASH_MS } from '../../config/health';
+import { mobDamageNumberVisible, mobHealthFraction } from '../../domain/combat';
 import { useShell } from './deps';
 import { formatVital } from './health-hud-model';
 
@@ -20,10 +20,11 @@ import './health-hud.css';
 
 function MobBar({ mob, nowMs }: { mob: HudMobHealth; nowMs: number }): ReactNode {
   const projected = mob.screenX !== null && mob.screenY !== null;
-  const showDamageNumber =
-    mob.lastDamageAmount !== null &&
-    mob.lastDamagedAtMs !== null &&
-    nowMs - mob.lastDamagedAtMs <= MOB_DAMAGE_NUMBER_MS;
+  const showDamageNumber = mobDamageNumberVisible({
+    lastDamageAmount: mob.lastDamageAmount,
+    lastDamagedAtMs: mob.lastDamagedAtMs,
+    nowMs,
+  });
   const position = projected
     ? { left: `${(mob.screenX ?? 0.5) * 100}%`, top: `${(mob.screenY ?? 0.5) * 100}%` }
     : undefined;
@@ -31,6 +32,7 @@ function MobBar({ mob, nowMs }: { mob: HudMobHealth; nowMs: number }): ReactNode
     'health-mob-bar',
     mob.hostile ? 'health-mob-bar--hostile' : '',
     mob.aimed ? 'health-mob-bar--aimed' : '',
+    showDamageNumber ? 'health-mob-bar--hit' : '',
     projected ? '' : 'health-mob-bar--stacked',
   ].join(' ');
   return (

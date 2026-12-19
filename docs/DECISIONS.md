@@ -1374,3 +1374,36 @@ Status (decided/open), Who (Jo/Jewel).
   first-backup-wins, best-effort. Dropped beyond-border edits
   warn with count. Round-trip + broken-save + border tests added;
   5/6 failed on old code.
+
+## v0.4.2 stream A — mob-hit verbosity + sound (2026-12-19)
+
+- **Root cause:** there was no mob-hit sound. A non-lethal hit emitted
+  the ambient `mob-sound` call (quiet, 350ms/kind rate limit, easily
+  swallowed); only `mob-died` had a dedicated voice. Damage number
+  was 14px, health bar 76px/11px/7px track, hurt flash was a 1.08
+  scale pulse with no tint. Kill also double-emitted `mob-died`
+  (system result events + caller emit; audio rate limit hid it,
+  objectives/onEvent saw it twice) — caller duplicates removed.
+- **Fix:** new `mob-hit {kind, amount}` GameEvent from
+  `MobSystem.hurt` (melee + arrows both flow through it); punchy
+  thwack + thump + yelp voice scaled by damage, 90ms rate limit,
+  haptic, priority voice; kill voice gets a heavier thump under a
+  longer falling call. Damage number 30px/900 with stroke, layered
+  shadow and scale-pop over 1150ms; bar 108px min, 13px label, 11px
+  track, pill backdrop, yellow outline while the hit is fresh.
+  Per-rig material clone carries a red flash tint decaying with
+  `hurtFlashFraction` (flash window 0.25s -> 0.35s, pulse to 1.16);
+  knockback raised (hostile 5 -> 6.5, passive 6.5 -> 8, pop-up
+  3.5 -> 4.2).
+- **sfxVolume 0 in Jo's metrics export:** the default was never 0
+  (0.8 since settings shipped; audio port default 1). The 0 was a
+  persisted value, indistinguishable in a v1 payload from an
+  accidental slider drag. Settings payload bumped to v2: legacy
+  (v1/flat) exact-0 sfx heals once to the 0.8 default (mute toggle
+  is the intended silence control); an explicit 0 recorded under v2
+  is preserved. Audio unlock already runs on every layer
+  pointerdown plus attack/place, and resume() is called each time,
+  so a suspended mobile context recovers on the next tap.
+- **Status:** implemented locally on `fix/v042-mobhit`, not pushed.
+
+- **v0.4.2 (2026-12-19):** flicker root causes proven: WebGPU anisotropy dropped with nearest mag filter, mob atlas unmipmapped, adaptive DPR >60Hz misread. Autojump eye-smoothing spring instead of camera teleport. Sfx exact-0 legacy heal once (settings v2). Pixel-art vitals icons replace emoji/glyph pips.

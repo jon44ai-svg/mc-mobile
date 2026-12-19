@@ -3,14 +3,18 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ATLAS_COLS,
+  ATLAS_GPU_TEXTURE_HEIGHT,
+  ATLAS_GPU_TEXTURE_WIDTH,
   ATLAS_TEXTURE_HEIGHT,
   ATLAS_TEXTURE_WIDTH,
+  ATLAS_TEXEL_SCALE,
   TILE_CELL_PX,
   TILE_GUTTER_PX,
   TILE_PX,
 } from '../src/infrastructure/render/atlas-layout';
-import { buildPaddedAtlasPixels } from '../src/infrastructure/render/atlas-padding';
+import { buildPaddedAtlasPixels, upscalePixelsNearest } from '../src/infrastructure/render/atlas-padding';
 import { TILE_INDEX, TILE_NAMES, tileUvRect } from '../src/infrastructure/render/mesher-tiles';
+import { createMobAtlasTexture } from '../src/infrastructure/render/mob-textures';
 import { createAtlasTexture, generateAtlasPixels } from '../src/infrastructure/render/texture-atlas';
 
 function spread(values: number[]): number {
@@ -29,10 +33,45 @@ describe('flicker: atlas minification', () => {
     // minified tile shimmer/flicker under camera motion.
     expect(texture.generateMipmaps).toBe(true);
     expect(texture.minFilter).toBe(THREE.LinearMipmapLinearFilter);
-    expect(texture.magFilter).toBe(THREE.NearestFilter);
     expect(texture.anisotropy).toBeGreaterThan(1);
-    expect(texture.image.width).toBe(ATLAS_TEXTURE_WIDTH);
-    expect(texture.image.height).toBe(ATLAS_TEXTURE_HEIGHT);
+    texture.dispose();
+  });
+
+  it('sampler is all-linear so WebGPU actually applies anisotropy', () => {
+    const texture = createAtlasTexture();
+    // Regression (v0.4.0 flicker): magFilter=Nearest made three's
+    // WebGPU backend silently drop anisotropy (WebGPU forbids it
+    // unless mag/min/mipmap are all linear), so grazing-angle ground
+    // shimmered despite anisotropy=8. The texel upscale keeps Linear
+    // magnification near-crisp.
+    expect(texture.magFilter).toBe(THREE.LinearFilter);
+    expect(texture.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+    expect(texture.image.width).toBe(ATLAS_GPU_TEXTURE_WIDTH);
+    expect(texture.image.height).toBe(ATLAS_GPU_TEXTURE_HEIGHT);
+    expect(ATLAS_GPU_TEXTURE_WIDTH).toBe(ATLAS_TEXTURE_WIDTH * ATLAS_TEXEL_SCALE);
+    texture.dispose();
+  });
+
+  it('texel upscale replicates each texel into a scale x scale block', () => {
+    const source = new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 128]);
+    const scaled = upscalePixelsNearest({ pixels: source, width: 2, height: 1 }, 3);
+    expect(scaled.length).toBe(6 * 3 * 4);
+    // Every texel in the left 3x3 block equals source texel 0, right
+    // block equals source texel 1 (no interpolation baked in).
+    for (let y = 0; y < 3; y++) {
+      for (let x = 0; x < 6; x++) {
+        expect(texel(scaled, 6, x, y)).toEqual(x < 3 ? [10, 20, 30, 255] : [40, 50, 60, 128]);
+      }
+    }
+  });
+
+  it('mob atlas minifies with mipmaps, not point sampling', () => {
+    const texture = createMobAtlasTexture();
+    // Regression: Nearest minification + no mipmaps made distant
+    // mobs (wool/face noise) sparkle under camera motion.
+    expect(texture.generateMipmaps).toBe(true);
+    expect(texture.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+    expect(texture.magFilter).toBe(THREE.NearestFilter);
     texture.dispose();
   });
 

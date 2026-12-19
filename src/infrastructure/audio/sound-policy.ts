@@ -49,6 +49,7 @@ export const RATE_LIMIT_MS: Readonly<Partial<Record<GameEventType, number>>> = O
   crafted: 120,
   'mob-sound': 350,
   'mob-spawned': 300,
+  'mob-hit': 90,
   'mob-died': 200,
   'day-phase': 1000,
   objective: 300,
@@ -87,6 +88,8 @@ export const HAPTIC_PATTERNS: Readonly<Partial<Record<GameEventType, readonly nu
   'block-broken': Object.freeze([15]),
   landed: Object.freeze([30]),
   hurt: Object.freeze([40, 30, 40]),
+  'mob-hit': Object.freeze([16]),
+  'mob-died': Object.freeze([24, 40, 24]),
   objective: Object.freeze([12, 40, 12]),
 });
 
