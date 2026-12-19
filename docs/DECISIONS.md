@@ -1306,3 +1306,27 @@ Status (decided/open), Who (Jo/Jewel).
   texture look at phone size) — headless evidence is WebGL2
   SwiftShader at 1–7 fps under parallel-agent load. Awaiting Jo
   on-device retest; no push/PR/merge without Jo.
+
+## 2026-12-19 02:59 IST — v0.3.2 landed + test APK shipped
+
+- Jo approved 02:36 IST: land via PR, merge when green, ship test APK.
+  PR #11 (19 flicker commits cherry-picked onto main 93841c5, one docs
+  conflict kept both sides) — all 6 checks green incl. react-doctor,
+  unit tests and playwright e2e + puppeteer smoke. Merged merge-commit
+  `7cd84ab`. Main CI + React Doctor + Pages deploy green; live
+  https://jon44ai-svg.github.io/mc-mobile/ 200 serving
+  `assets/index-DNvpnVEL.js` with version `0.3.2` (hash matches local
+  build). No v0.3.2 tag/release: v0.3.1 precedent has none either.
+- Test APK: apk/test-builds infra had not landed, so built via spike
+  WebView route on branch `apk/v032-test` (apps/spike-webview +
+  workflow cherry-picked from spike/rn-webview, version 0.3.2 /
+  versionCode 32, same package
+  `com.jon44ai.voxelsandbox.spikewebview` + debug signing for
+  in-place upgrade over Spike A). CI run 50421099857 success;
+  published to GitHub Release `test-v0.3.2`;
+  `~/workspace/your_files/mc-mobile/spikes/voxel-sandbox-v0.3.2.apk`
+  26,462,650 bytes, sha256
+  8693884d12146579e1f59d24b83db73e001b2cafcb99fae8fd0b3bf488843b40.
+  Manifest package + versionName verified; bundled web assets are the
+  v0.3.2 build (same index hash as live). Unverified: install/upgrade
+  - gameplay on Jo's realme.
