@@ -9,7 +9,7 @@ import { chunkKeysAroundVoxel, createChunkRecords, totalChunkStats } from './chu
 import type { ChunkRecord } from './chunk-grid';
 import { chunkKeysWithChangedLight } from './chunk-lighting';
 import { disposeChunkMesh, installChunkMesh } from './chunk-mesh';
-import { buildMesherJob } from './mesher-job';
+import { buildMesherJob, extractHalo } from './mesher-job';
 import { buildBlockTable, meshChunk } from './mesher-kernel';
 import type { BlockTable, ChunkMesh } from './mesher-kernel';
 import { MesherPool } from './mesher-pool';
@@ -363,20 +363,28 @@ export class WorldRenderer {
     const t0 = performance.now();
     let mesh: ChunkMesh;
     try {
+      // Same section+halo snapshot the workers get: byte-equal mesh,
+      // and the kernel reads a cache-sized 18^3 volume, not the window.
+      const halo = extractHalo({
+        sectionOrigin: { x: chunk.cx * chunkSize, y: chunk.cy * chunkSize, z: chunk.cz * chunkSize },
+        chunkSize,
+        world: this.#world,
+        lighting: this.#lighting,
+      });
       mesh = meshChunk({
-        data: this.#world.data,
-        sx: this.#world.sx,
-        sy: this.#world.sy,
-        sz: this.#world.sz,
-        originX: chunk.cx * chunkSize,
-        originY: chunk.cy * chunkSize,
-        originZ: chunk.cz * chunkSize,
+        data: halo.data,
+        sx: halo.sx,
+        sy: halo.sy,
+        sz: halo.sz,
+        originX: halo.originX,
+        originY: halo.originY,
+        originZ: halo.originZ,
         sizeX: chunkSize,
         sizeY: chunkSize,
         sizeZ: chunkSize,
         table: this.#table,
-        blockLight: this.#lighting.block,
-        skyLight: this.#lighting.sky,
+        blockLight: halo.blockLight,
+        skyLight: halo.skyLight,
       });
     } catch {
       chunk.dirty = false; // quarantine: never retry-loop a poison chunk
