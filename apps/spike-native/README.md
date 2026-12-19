@@ -50,9 +50,15 @@ v2 therefore tests, at **render-128 equivalent** load:
 
 GO for the native rendering path requires **all** of:
 
-1. Installs over v1 (same package
-   `com.jon44ai.voxelsandbox.spikenative`, debug signing,
-   versionCode 3), launches, Dawn device created, no error screen.
+1. Installs and launches, Dawn device created, no error screen.
+   Same package `com.jon44ai.voxelsandbox.spikenative`, versionCode 3.
+   CORRECTION (2026-12-19, after first CI build): installs *over v1*
+   is impossible — v1 was CI-built with an ephemeral debug keystore,
+   so its signing cert (sha256 2ef718a3…) differs from any new build
+   and the private key no longer exists. Uninstall v1 first (spike
+   has no saved data). Pin a committed throwaway debug keystore
+   before v3 if in-place upgrades matter; that is a deliberate
+   public-repo decision for Jo, not done silently here.
 2. Pinch zooms in *and* out smoothly; drag orbits. (v1 pinch bug
    confirmed fixed on device.)
 3. Streaming completes 128/128 sections, nearest-first (centre fills
@@ -141,9 +147,10 @@ bun test test/
 
 ## Install + test checklist (Jo, on the RMX3741)
 
-1. Install `voxel-spike-native-v2.apk` over v1 (allow install from
-   browser/files if asked). It should upgrade in place, not ask to
-   uninstall — if it does, screenshot that; it breaks criterion 1.
+1. Uninstall v1 first (signing cert changed, see criterion 1
+   correction; no data to lose), then install
+   `voxel-spike-native-v2.apk` (allow install from browser/files
+   if asked).
 2. Launch **Voxel Spike Native**. Pass = terrain streams in
    centre-first until the overlay says `streaming done 128/128`,
    dark metrics overlay on top. Fail = error screen; screenshot it
