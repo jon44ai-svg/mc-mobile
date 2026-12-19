@@ -219,7 +219,7 @@ describe('crafting helpers', () => {
 describe('worlds repository + export/import', () => {
   it('creates meta with defaults and size/mode validation', () => {
     const meta = createWorldMeta({ name: '  ', seed: 1.9, size: 999, preset: 'normal', mode: 'creative' }, 5, 'w1');
-    expect(meta).toMatchObject({ name: 'New World', seed: 1, size: 48, id: 'w1' });
+    expect(meta).toMatchObject({ name: 'New World', seed: 1, size: 1024, id: 'w1' });
   });
 
   it('export code round-trips and rejects garbage', () => {

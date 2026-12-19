@@ -1204,3 +1204,16 @@ Status (decided/open), Who (Jo/Jewel).
   (`feat/fd-*`) to rebase onto new main.
 - **Estimate:** Job 1 median 25m (p10 15, p90 60); Job 2 median
   60m (p10 30, p90 150), model-adjusted x0.25 class.
+
+## 2026-12-19 02:35 IST — world-size wave integrated (v0.4.0)
+
+- Extent 1024x96x1024 hard border [-512,512); render distance is
+  window diameter 64/96/128/192 default 128, applies next load,
+  fog 0.28/0.48 x diameter; streaming radius diameter/32+1.
+- All presets stream; terrain height 96 water 26 surface ~32,
+  GEN_VERSION 4. Legacy saves migrate (y+18, bounded centred).
+- Renderer: halo mesher jobs, bounded exact relight, window-shift
+  remap (144/384 sections per 1-chunk shift at 128).
+- Log schema v2 (fps pos + chunk counts); SW update prompt.
+- Streams A core, B terrain, C save/log, D shell/SW, F renderer
+  integrated by coordinator; flicker wave feat/fd-* must rebase.

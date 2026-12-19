@@ -29,7 +29,7 @@ export const LEGACY_WORLD_SIZES: readonly number[] = [LEGACY_SIZE_SMALL, LEGACY_
 export const LEGACY_WORLD_HEIGHT = 40;
 export const MIGRATION_Y_OFFSET = 18;
 /** Generation version of the 1024x96 base terrain chunkEdits diff against. */
-export const TERRAIN_GEN_VERSION = 2;
+export const TERRAIN_GEN_VERSION = 4;
 export const CHUNK_EDITS_VERSION = 2 as const;
 
 export function isLegacyWorldSize(size: number): boolean {
@@ -40,7 +40,6 @@ export function isLegacyWorldSize(size: number): boolean {
 export const MAX_LEGACY_BOUNDED_VOXELS = LEGACY_SIZE_LARGE * LEGACY_SIZE_LARGE * LEGACY_WORLD_HEIGHT;
 /** One edit per voxel of the largest bounded world. */
 export const MAX_BOUNDED_EDITS = MAX_LEGACY_BOUNDED_VOXELS;
-export const MAX_WORLD_SIZE = CURRENT_WORLD_SIZE;
 export const HOTBAR_SLOT_COUNT = HOTBAR_SIZE;
 export const INVENTORY_SLOT_COUNT = INVENTORY_CAPACITY;
 export const ARMOR_SLOT_COUNT = 4;

@@ -40,7 +40,7 @@ export function createWorldMeta(
     id,
     name: input.name.trim() || 'New World',
     seed: Math.trunc(Number.isFinite(input.seed) ? input.seed : DEFAULT_SEED),
-    size: (WORLD_SIZES as readonly number[]).includes(input.size) ? input.size : 48,
+    size: KNOWN_WORLD_SIZES.includes(input.size) ? input.size : CURRENT_WORLD_SIZE,
     preset: WORLD_PRESETS.includes(input.preset) ? input.preset : 'normal',
     mode: input.mode,
     createdAt: now,

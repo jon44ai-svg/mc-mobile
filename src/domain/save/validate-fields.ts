@@ -7,7 +7,7 @@ import {
   HOTBAR_SLOT_COUNT,
   INVENTORY_SLOT_COUNT,
   MAX_BOUNDED_EDITS,
-  MAX_WORLD_SIZE,
+  CURRENT_WORLD_SIZE,
   PITCH_LIMIT_RADIANS,
   type SaveMeta,
   type SavePlayer,
@@ -31,11 +31,13 @@ export function validateMeta(value: unknown): SaveMeta | null {
   if (typeof id !== 'string' || id.length === 0) return null;
   if (typeof name !== 'string') return null;
   if (finiteNumber(seed) === null) return null;
-  if (typeof size !== 'number' || !Number.isInteger(size) || size <= 0 || size > MAX_WORLD_SIZE) return null;
+  if (typeof size !== 'number' || !Number.isInteger(size) || size <= 0 || size > CURRENT_WORLD_SIZE) return null;
   // sizeY is absent in legacy metas, 96 once migrated; a malformed one is
   // dropped rather than quarantining an otherwise valid save.
   const validSizeY =
-    typeof sizeY === 'number' && Number.isInteger(sizeY) && sizeY > 0 && sizeY <= MAX_WORLD_SIZE ? sizeY : undefined;
+    typeof sizeY === 'number' && Number.isInteger(sizeY) && sizeY > 0 && sizeY <= CURRENT_WORLD_SIZE
+      ? sizeY
+      : undefined;
   if (typeof preset !== 'string' || !PRESETS.has(preset)) return null;
   if (mode !== 'creative' && mode !== 'survival') return null;
   if (finiteNumber(createdAt) === null || finiteNumber(updatedAt) === null) return null;

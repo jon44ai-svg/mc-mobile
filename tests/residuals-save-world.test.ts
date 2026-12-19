@@ -314,7 +314,7 @@ describe('save classification + quarantine (never conflate invalid with absent)'
     repo.upsert(meta);
     await store.save(meta.id, validText());
     const inspected = await repo.inspectWorldSave(meta);
-    expect(inspected.classification.status).toBe('ok');
+    expect(inspected.classification.status).toBe('migratable');
     expect(inspected.hasQuarantine).toBe(false);
   });
 });

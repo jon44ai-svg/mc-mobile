@@ -1,13 +1,13 @@
 {
   "scope": "src/ via .oxlintrc.strict.json (extends .oxlintrc.json); counts can only shrink, see docs/CODE-DISCIPLINES.md",
   "counts": {
-    "eslint(complexity)": 79,
+    "eslint(complexity)": 78,
     "eslint(max-depth)": 14,
     "eslint(max-lines-per-function)": 44,
     "eslint(max-params)": 172,
-    "eslint(no-magic-numbers)": 2118,
+    "eslint(no-magic-numbers)": 2105,
     "typescript(consistent-return)": 14,
-    "typescript(consistent-type-assertions)": 34,
+    "typescript(consistent-type-assertions)": 33,
     "typescript(no-unnecessary-condition)": 23,
     "typescript(no-unnecessary-type-conversion)": 6,
     "typescript(no-unsafe-argument)": 1,

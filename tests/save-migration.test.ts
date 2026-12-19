@@ -315,6 +315,6 @@ describe('migration guards', () => {
     const base = { id: 'w1', name: 'W', seed: 1, preset: 'normal', mode: 'creative', createdAt: 1, updatedAt: 2 };
     expect(sanitizeWorldMeta({ ...base, size: 1024 })?.size).toBe(1024);
     expect(sanitizeWorldMeta({ ...base, size: 72 })?.size).toBe(72);
-    expect(sanitizeWorldMeta({ ...base, size: 999 })?.size).toBe(48);
+    expect(sanitizeWorldMeta({ ...base, size: 999 })?.size).toBe(1024);
   });
 });
