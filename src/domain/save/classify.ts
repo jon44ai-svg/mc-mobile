@@ -12,9 +12,11 @@ export type SaveClassification =
   | { readonly status: 'ok'; readonly snapshot: SaveSnapshot }
   /**
    * Valid legacy save (meta.size 48/72/96 and/or chunkEdits v1) seen by a
-   * caller expecting the 1024x96 extent. Not quarantine: run migrateSnapshot
-   * and persist the result. Only reported when the expectation signals the
-   * new extent, so legacy-expectation callers keep their old behaviour.
+   * caller expecting the 1024x96 extent — including the v0.4.0 broken
+   * shape (legacy size + chunkEdits v2). Not quarantine: back up the
+   * original, run migrateSnapshot, persist the result. Only reported when
+   * the expectation signals the new extent, so legacy-expectation callers
+   * keep their old behaviour.
    */
   | { readonly status: 'migratable'; readonly snapshot: SaveSnapshot; readonly fromSize: number }
   | { readonly status: 'invalid'; readonly reason: SaveInvalidReason; readonly detail: string };
@@ -88,6 +90,23 @@ function checkExpectation(snapshot: SaveSnapshot, expected: SaveExpectation): Sa
 
 export function quarantineKey(worldId: string): string {
   return `${worldId}:quarantine`;
+}
+
+export function preMigrationBackupKey(worldId: string): string {
+  return `${worldId}:pre-migration-backup`;
+}
+
+/**
+ * Keep the untouched pre-migration original under its own key so a bad
+ * migration stays recoverable. First backup wins: an existing backup is
+ * never overwritten (later loads may only see already-migrated data).
+ * Returns true when a backup copy is present afterwards.
+ */
+export async function backupSaveBeforeMigration(store: IWorldStore, worldId: string, raw: string): Promise<boolean> {
+  const key = preMigrationBackupKey(worldId);
+  if ((await store.load(key)) !== null) return true;
+  await store.save(key, raw);
+  return true;
 }
 
 /** Copy an unloadable save aside; the original is left untouched. */

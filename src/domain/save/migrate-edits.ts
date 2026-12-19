@@ -68,8 +68,7 @@ export function finishChunks(acc: EditAccumulator): ChunkEditChunk[] {
   return chunks;
 }
 
-/** Streaming v1 diffs: xz kept verbatim, y += 18, out-of-extent chunks drop. */
-export function migrateStreamingEdits(snapshot: SaveSnapshot, acc: EditAccumulator): { droppedChunks: number } {
+function readdressChunkEdits(snapshot: SaveSnapshot, acc: EditAccumulator, yOffset: number): { droppedChunks: number } {
   let droppedChunks = 0;
   for (const chunk of snapshot.chunkEdits?.chunks ?? []) {
     if (chunk.cx < MIN_CHUNK || chunk.cx > MAX_CHUNK || chunk.cz < MIN_CHUNK || chunk.cz > MAX_CHUNK) {
@@ -81,10 +80,24 @@ export function migrateStreamingEdits(snapshot: SaveSnapshot, acc: EditAccumulat
       const y = Math.floor(index / CHUNK_FLOOR);
       const lx = index % CHUNK_SIZE;
       const lz = Math.floor(index / CHUNK_SIZE) % CHUNK_SIZE;
-      addEdit(acc, { x: chunk.cx * CHUNK_SIZE + lx, y: y + MIGRATION_Y_OFFSET, z: chunk.cz * CHUNK_SIZE + lz, id });
+      addEdit(acc, { x: chunk.cx * CHUNK_SIZE + lx, y: y + yOffset, z: chunk.cz * CHUNK_SIZE + lz, id });
     }
   }
   return { droppedChunks };
+}
+
+/** Streaming v1 diffs: xz kept verbatim, y += 18, out-of-extent chunks drop. */
+export function migrateStreamingEdits(snapshot: SaveSnapshot, acc: EditAccumulator): { droppedChunks: number } {
+  return readdressChunkEdits(snapshot, acc, MIGRATION_Y_OFFSET);
+}
+
+/**
+ * chunkEdits v2 diffs already address the 1024x96 extent (a v0.4.0 autosave
+ * wrote them under a legacy-size meta): keep verbatim, no y shift, only
+ * out-of-extent chunks drop counted.
+ */
+export function keepCurrentEdits(snapshot: SaveSnapshot, acc: EditAccumulator): { droppedChunks: number } {
+  return readdressChunkEdits(snapshot, acc, 0);
 }
 
 /**

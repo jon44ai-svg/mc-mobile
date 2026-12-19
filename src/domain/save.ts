@@ -1,6 +1,13 @@
 // Save codec barrel. Format/validation invariants live in ./save/*; see docs/DECISIONS.md (save quarantine).
 export { base64UrlToBytes, bytesToBase64Url } from './save/base64';
-export { classifySave, discardSaveForFreshStart, quarantineKey, quarantineSave } from './save/classify';
+export {
+  backupSaveBeforeMigration,
+  classifySave,
+  discardSaveForFreshStart,
+  preMigrationBackupKey,
+  quarantineKey,
+  quarantineSave,
+} from './save/classify';
 export type { SaveClassification, SaveExpectation, SaveInvalidReason } from './save/classify';
 export {
   applySaveToWorld,
