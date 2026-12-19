@@ -13,6 +13,21 @@ import {
   VIEWMODEL_SWAY,
 } from './game-tuning';
 
+function logFpsSample(args: { state: GameState; player: Player; rendering: RenderingBundle; dtSeconds: number }): void {
+  const { state, player, rendering, dtSeconds } = args;
+  state.fpsLogTimer += dtSeconds;
+  if (state.fpsLogTimer < FPS_LOG_INTERVAL_SECONDS) return;
+  state.fpsLogTimer = 0;
+  const stats = rendering.worldRenderer.stats;
+  logEvent(state, {
+    kind: 'fps',
+    fps: Math.round(state.fps),
+    pos: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
+    chunksExpected: stats.chunks,
+    chunksRendered: stats.meshedChunks,
+  });
+}
+
 export function renderFrame(state: GameState, player: Player, rendering: RenderingBundle, dtSeconds: number): void {
   const { camera, scene, rendererHandle } = rendering;
   // Also while paused/dead, so overlays sit over the world.
@@ -37,6 +52,11 @@ export function renderFrame(state: GameState, player: Player, rendering: Renderi
   swimFrameEffects(state, player, rendering);
   rendering.sky.update(state.clock.time, eye, dtSeconds);
   const daylight = state.clock.daylight;
+  rendering.worldRenderer.setFocus(
+    player.pos.x - state.windowOrigin.x,
+    player.pos.y,
+    player.pos.z - state.windowOrigin.z,
+  );
   rendering.worldRenderer.setDaylight(daylight);
   rendering.worldRenderer.update();
   rendering.particles.setDaylight(daylight);
@@ -50,13 +70,7 @@ export function renderFrame(state: GameState, player: Player, rendering: Renderi
   rendererHandle.renderer.render(scene, camera);
   if (state.session.isPaused) state.hasPausedFrameRendered = true;
 
-  if (!state.session.isPaused) {
-    state.fpsLogTimer += dtSeconds;
-    if (state.fpsLogTimer >= FPS_LOG_INTERVAL_SECONDS) {
-      state.fpsLogTimer = 0;
-      logEvent(state, { kind: 'fps', fps: Math.round(state.fps) });
-    }
-  }
+  if (!state.session.isPaused) logFpsSample({ state, player, rendering, dtSeconds });
 
   state.hudTimer += dtSeconds;
   if (state.hudTimer > HUD_EMIT_INTERVAL_SECONDS) {

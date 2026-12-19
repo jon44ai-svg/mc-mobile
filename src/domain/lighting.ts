@@ -2,11 +2,20 @@
  * Dynamic block + sky lighting. Pure typed-array flood fill over a
  * voxel snapshot (see lighting-flood.ts); the caller passes a
  * per-block-id table, so no registry/DOM/Three import is needed.
- * Recompute is whole-world and stateless: removing a torch and
- * recomputing relights correctly by construction.
+ * Whole-world recompute is stateless (removing a torch relights
+ * correctly by construction); lighting-relight.ts adds an exact
+ * bounded-region recompute for edits/shifts at large window sizes.
  */
 
 export const MAX_LIGHT = 15;
+
+/** Horizontal neighbour offsets [dx, dz] for light propagation. */
+export const HORIZONTAL_DIRECTIONS: readonly (readonly [number, number])[] = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+];
 
 export interface LightBlockInfo {
   readonly emissive: number;
@@ -66,3 +75,38 @@ export function lightBrightness(level: number): number {
 }
 
 export { computeLighting } from './lighting-flood';
+export { relightColumns } from './lighting-relight';
+export type { RelightRegion } from './lighting-relight';
+
+export interface ChangedCell {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** Column mask (index z*sx+x) covering every column an edit can relight. */
+export function editRelightColumns(
+  dims: { readonly sx: number; readonly sz: number },
+  edits: readonly { readonly x: number; readonly z: number }[],
+): Uint8Array {
+  const columns = new Uint8Array(dims.sx * dims.sz);
+  for (const edit of edits) {
+    for (let dz = -MAX_LIGHT; dz <= MAX_LIGHT; dz++) {
+      const z = edit.z + dz;
+      if (z < 0 || z >= dims.sz) continue;
+      const reach = MAX_LIGHT - Math.abs(dz);
+      columns.fill(
+        1,
+        z * dims.sx + Math.max(0, edit.x - reach),
+        z * dims.sx + Math.min(dims.sx - 1, edit.x + reach) + 1,
+      );
+    }
+  }
+  return columns;
+}
+
+export function countColumns(columns: Uint8Array): number {
+  let count = 0;
+  for (const value of columns) count += value;
+  return count;
+}

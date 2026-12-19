@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'vitest';
 
 import { AIR, BLOCK } from '../src/config/blocks';
+import { WATER_LEVEL, WORLD_HEIGHT } from '../src/config/config';
 import { Lattice3, fbm2, hash3, noise3 } from '../src/domain/terrain/hash';
 import { TerrainGenerator, type TerrainPreset } from '../src/domain/terrain/terrain-generator';
+import { diamondMaxY } from '../src/domain/terrain/tuning';
 import { World } from '../src/domain/world';
 
-const WL = 11;
+const WL = WATER_LEVEL;
 
 function generate(seed: number, preset: TerrainPreset = 'normal', size = 48): { world: World; gen: TerrainGenerator } {
-  const world = new World({ sizeX: size, sizeY: 40, sizeZ: size });
+  const world = new World({ sizeX: size, sizeY: WORLD_HEIGHT, sizeZ: size });
   const gen = new TerrainGenerator({ seed, preset, waterLevel: WL, size });
   gen.generate(world);
   return { world, gen };
@@ -23,7 +25,8 @@ function count(world: World, id: number): number {
 function maxHeight(preset: TerrainPreset): number {
   const gen = new TerrainGenerator({ seed: 1337, preset, waterLevel: WL, size: 72 });
   let max = 0;
-  for (let x = 0; x < 72; x++) for (let z = 0; z < 72; z++) max = Math.max(max, gen.heightAt(x, z, 40, 72, 72));
+  for (let x = 0; x < 72; x++)
+    for (let z = 0; z < 72; z++) max = Math.max(max, gen.heightAt(x, z, WORLD_HEIGHT, 72, 72));
   return max;
 }
 
@@ -36,7 +39,7 @@ describe('hash/noise primitives', () => {
   });
 
   test('noise3/fbm2/Lattice3 stay in [0, 1] and lattice is smooth', () => {
-    const lattice = new Lattice3(7, 4, 48, 40, 48);
+    const lattice = new Lattice3({ seed: 7, spacing: 4, sizeX: 48, sizeY: 40, sizeZ: 48 });
     for (let x = 0; x < 48; x += 5) {
       for (let y = 0; y < 40; y += 7) {
         const v = lattice.sample(x, y, x);
@@ -64,10 +67,10 @@ describe('TerrainGenerator v2', () => {
     expect(Array.from(generate(1338).world.data)).not.toEqual(Array.from(a.data));
     expect(Array.from(generate(1337, 'mountains').world.data)).not.toEqual(Array.from(a.data));
     // Bare-seed constructor (v1 call sites) still works.
-    const legacy = new World({ sizeX: 24, sizeY: 40, sizeZ: 24 });
+    const legacy = new World({ sizeX: 24, sizeY: WORLD_HEIGHT, sizeZ: 24 });
     new TerrainGenerator(1337).generate(legacy);
     expect(count(legacy, BLOCK.bedrock)).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   test('bedrock floor, layered columns, water fill and sandy beaches', () => {
     const { world, gen } = generate(1337, 'normal', 72);
@@ -75,8 +78,8 @@ describe('TerrainGenerator v2', () => {
     for (let x = 0; x < 72; x++) {
       for (let z = 0; z < 72; z++) {
         if (world.get(x, 0, z) !== BLOCK.bedrock) violations++;
-        const h = gen.heightAt(x, z, 40, 72, 72);
-        if (h < 3 || h > 32) violations++;
+        const h = gen.heightAt(x, z, WORLD_HEIGHT, 72, 72);
+        if (h < 3 || h > WORLD_HEIGHT - 8) violations++;
         if (world.get(x, h, z) === AIR) violations++; // surface never carved away
         if (h < WL && world.get(x, WL, z) !== BLOCK.water) violations++; // filled to waterLevel
       }
@@ -90,7 +93,7 @@ describe('TerrainGenerator v2', () => {
     let sandy = 0;
     for (let x = 0; x < 72; x++) {
       for (let z = 0; z < 72; z++) {
-        const h = gen.heightAt(x, z, 40, 72, 72);
+        const h = gen.heightAt(x, z, WORLD_HEIGHT, 72, 72);
         if (h === WL || h === WL + 1) {
           beach++;
           if (world.get(x, h, z) === BLOCK.sand) sandy++;
@@ -127,10 +130,10 @@ describe('TerrainGenerator v2', () => {
     let violations = 0;
     for (let x = 0; x < 96; x++) {
       for (let z = 0; z < 96; z++) {
-        const h = gen.heightAt(x, z, 40, 96, 96);
-        for (let y = 0; y < 40; y++) {
+        const h = gen.heightAt(x, z, WORLD_HEIGHT, 96, 96);
+        for (let y = 0; y < WORLD_HEIGHT; y++) {
           const id = world.get(x, y, z);
-          if (id === BLOCK.diamondOre && y > 6) violations++; // depth band
+          if (id === BLOCK.diamondOre && y > diamondMaxY(WORLD_HEIGHT)) violations++; // depth band
           if (h > WL && y >= 2 && y <= h - 3) {
             underground++;
             if (id === AIR) caveAir++;
@@ -143,11 +146,11 @@ describe('TerrainGenerator v2', () => {
     const caveFraction = caveAir / underground;
     expect(caveFraction).toBeGreaterThan(0.01);
     expect(caveFraction).toBeLessThan(0.12);
-  });
+  }, 60_000);
 
   test('flat preset is a clean plot with starter resources (no survival soft-lock)', () => {
     const { world, gen } = generate(42, 'flat', 48);
-    const h = gen.heightAt(10, 10, 40, 48, 48);
+    const h = gen.heightAt(10, 10, WORLD_HEIGHT, 48, 48);
     expect(h).toBe(WL + 1);
     // Surface stays uniformly flat grass over dirt (grove/flowers sit on top).
     for (let x = 0; x < 48; x++) {
@@ -166,7 +169,7 @@ describe('TerrainGenerator v2', () => {
     expect(count(world, BLOCK.coalOre)).toBeGreaterThan(0);
     expect(count(world, BLOCK.ironOre)).toBeGreaterThan(0);
     expect(count(world, BLOCK.diamondOre)).toBeGreaterThanOrEqual(6);
-    expect(gen.biomeAt(5, 5, 40, 48, 48)).toBe('plains');
+    expect(gen.biomeAt(5, 5, WORLD_HEIGHT, 48, 48)).toBe('plains');
     // Spawn column itself stays clear of the grove.
     const spawn = gen.spawnPoint(world);
     expect(world.get(Math.floor(spawn.x), spawn.y, Math.floor(spawn.z))).toBe(AIR);
@@ -181,22 +184,23 @@ describe('TerrainGenerator v2', () => {
         [0, i],
         [47, i],
       ] as const) {
-        expect(gen.heightAt(x, z, 40, 48, 48)).toBeLessThan(WL);
+        expect(gen.heightAt(x, z, WORLD_HEIGHT, 48, 48)).toBeLessThan(WL);
         expect(world.get(x, WL, z)).toBe(BLOCK.water);
       }
     }
-    expect(gen.heightAt(24, 24, 40, 48, 48)).toBeGreaterThan(WL);
+    expect(gen.heightAt(24, 24, WORLD_HEIGHT, 48, 48)).toBeGreaterThan(WL);
     expect(count(world, BLOCK.water)).toBeGreaterThan(1000);
   });
 
   test('mountains are taller than normal with snow caps', () => {
     expect(maxHeight('mountains')).toBeGreaterThan(maxHeight('normal'));
-    expect(maxHeight('mountains')).toBeLessThanOrEqual(32);
+    // Theoretical mountains maximum: waterLevel + 4 + 18 + 20 = 68 < 96.
+    expect(maxHeight('mountains')).toBeLessThanOrEqual(WL + 42);
     const { world } = generate(1337, 'mountains', 72);
     let snowHigh = 0;
     for (let x = 0; x < 72; x++) {
       for (let z = 0; z < 72; z++) {
-        for (let y = WL + 10; y < 40; y++) if (world.get(x, y, z) === BLOCK.snow) snowHigh++;
+        for (let y = WL + 10; y < WORLD_HEIGHT; y++) if (world.get(x, y, z) === BLOCK.snow) snowHigh++;
       }
     }
     expect(snowHigh).toBeGreaterThan(0);
@@ -207,7 +211,7 @@ describe('TerrainGenerator v2', () => {
     for (const seed of [111, 222, 333, 444, 555]) {
       const gen = new TerrainGenerator({ seed, preset: 'normal', waterLevel: WL, size: 96 });
       for (let x = 0; x < 96; x += 2) {
-        for (let z = 0; z < 96; z += 2) seen.add(gen.biomeAt(x, z, 40, 96, 96));
+        for (let z = 0; z < 96; z += 2) seen.add(gen.biomeAt(x, z, WORLD_HEIGHT, 96, 96));
       }
     }
     for (const biome of ['plains', 'forest', 'desert', 'snow', 'beach', 'ocean']) {
@@ -218,14 +222,14 @@ describe('TerrainGenerator v2', () => {
   test('regeneration clears stale player blocks', () => {
     const { world, gen } = generate(1337, 'normal', 48);
     const before = Array.from(world.data);
-    world.set(24, 35, 24, BLOCK.brick);
-    world.set(24, 36, 24, BLOCK.brick);
+    world.set(24, WORLD_HEIGHT - 6, 24, BLOCK.brick);
+    world.set(24, WORLD_HEIGHT - 5, 24, BLOCK.brick);
     gen.generate(world);
     expect(Array.from(world.data)).toEqual(before);
     // Regen into a different preset equals a fresh world of that preset.
     new TerrainGenerator({ seed: 9, preset: 'flat', waterLevel: WL, size: 48 }).generate(world);
     expect(Array.from(world.data)).toEqual(Array.from(generate(9, 'flat', 48).world.data));
-  });
+  }, 60_000);
 
   test('spawn is safe across seeds, presets and sizes', () => {
     const presets: TerrainPreset[] = ['normal', 'flat', 'island', 'mountains'];
@@ -252,11 +256,13 @@ describe('TerrainGenerator v2', () => {
     expect(big.world.get(Math.floor(spawn.x), spawn.y - 1, Math.floor(spawn.z))).not.toBe(BLOCK.water);
   }, 30_000);
 
-  test('generation of 96^2x40 is well under 1s', () => {
-    const world = new World({ sizeX: 96, sizeY: 40, sizeZ: 96 });
+  test('generation of 96^2x96 completes in a few seconds', () => {
+    // 2.4x the voxels of the old 40-tall world, plus a frozen change
+    // object per flushed voxel in World.set; measured ~1-2.5s.
+    const world = new World({ sizeX: 96, sizeY: WORLD_HEIGHT, sizeZ: 96 });
     const gen = new TerrainGenerator({ seed: 1337, preset: 'normal', waterLevel: WL, size: 96 });
     const start = performance.now();
     gen.generate(world);
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(performance.now() - start).toBeLessThan(4000);
   });
 });

@@ -1,4 +1,5 @@
 import { AIR } from '../config/blocks';
+import { isInsideWorldExtent } from '../config/config';
 import { itemDef } from '../config/items';
 import type { PlaceBlockedReason } from '../domain/contracts';
 import type { ActionOutcome } from '../domain/logging';
@@ -77,7 +78,9 @@ export function placeOnce(state: GameState, source = 'repeat'): void {
     ownedCount: itemId ? state.bag.inventory.count(itemId) : 0,
     hit,
     existing: dest ? world.get(dest.x, dest.y, dest.z) : AIR,
-    destinationInBounds: dest ? world.inBounds(dest.x, dest.y, dest.z) : false,
+    destinationInBounds: dest
+      ? world.inBounds(dest.x, dest.y, dest.z) && isInsideWorldExtent(dest.x, dest.y, dest.z)
+      : false,
     overlapsPlayer: dest ? player.overlapsBlock(dest.x, dest.y, dest.z) : false,
   });
   if (!plan.ok) {

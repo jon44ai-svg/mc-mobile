@@ -55,7 +55,9 @@ test('atlas dimensions cover every part x six faces with padding', () => {
   const { data, width, height } = ATLAS;
   expect([width, height]).toEqual([MOB_ATLAS_WIDTH, MOB_ATLAS_HEIGHT]);
   expect(data.length).toBe(width * height * 4);
-  for (let o = 3; o < data.length; o += 4) expect(data[o]).toBe(255);
+  let opaque = 0;
+  for (let o = 3; o < data.length; o += 4) if (data[o] === 255) opaque++;
+  expect(opaque).toBe(width * height);
 });
 
 test('generation is deterministic (seeded noise, no Math.random)', () => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AIR, BLOCK } from '../src/config/blocks';
 import {
   CHUNK_WATER_LEVEL,
+  CHUNK_Y,
   chunkBiomeAt,
   chunkHeightAt,
   chunkIndex,
@@ -110,7 +111,7 @@ describe('chunk biomes & water features far from origin (#19/#20)', () => {
       for (let lx = 0; lx < 16; lx++) {
         for (let lz = 0; lz < 16; lz++) {
           let run = 0;
-          for (let y = 0; y < 40; y++) {
+          for (let y = 0; y < CHUNK_Y; y++) {
             run = data[chunkIndex(lx, y, lz)] === BLOCK.jungleLog ? run + 1 : 0;
             if (run > maxRun) maxRun = run;
           }

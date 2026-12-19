@@ -1,5 +1,35 @@
 import { formatTimestampMs } from './analyze-summary';
-import type { LogSummary } from './analyze-types';
+import type { ChunkDeficitStats, LogSummary } from './analyze-types';
+
+const ACTION_NAME_WIDTH = 12;
+
+function chunkDeficitLine(chunks: ChunkDeficitStats): string {
+  if (chunks.deficitSamples === 0) return `  chunks:  all ${chunks.samples} samples fully rendered`;
+  const worst = chunks.worst
+    ? `, worst ${chunks.worst.chunksRendered}/${chunks.worst.chunksExpected} at ${formatTimestampMs(chunks.worst.t)}` +
+      (chunks.worst.pos ? ` pos (${chunks.worst.pos.x}, ${chunks.worst.pos.y}, ${chunks.worst.pos.z})` : '')
+    : '';
+  return (
+    `  chunks:  deficit in ${chunks.deficitSamples}/${chunks.samples} samples, ` +
+    `max ${chunks.maxDeficit} missing (mean ${chunks.meanDeficit})${worst}`
+  );
+}
+
+function actionLines(summary: LogSummary): string[] {
+  const lines = ['', 'Actions (attempts → successes; why the rest did not trigger):'];
+  if (summary.actions.length === 0) lines.push('  (no actions recorded)');
+  for (const action of summary.actions) {
+    const failures = Object.entries(action.failures)
+      .map(([outcome, count]) => `${outcome} x${count}`)
+      .join(', ');
+    lines.push(
+      `  ${action.action.padEnd(ACTION_NAME_WIDTH)} ${action.attempts} attempts, ${action.successes} succeeded` +
+        (failures ? ` — ${failures}` : '') +
+        (action.neverTriggered ? '  <-- NEVER TRIGGERED' : ''),
+    );
+  }
+  return lines;
+}
 
 export function formatSummary(summary: LogSummary): string {
   const lines: string[] = [];
@@ -22,20 +52,8 @@ export function formatSummary(summary: LogSummary): string {
       ? `  fps:     median ${summary.fps.median} (min ${summary.fps.min}, max ${summary.fps.max}, ${summary.fps.samples} samples)`
       : '  fps:     no samples',
   );
-
-  lines.push('');
-  lines.push('Actions (attempts → successes; why the rest did not trigger):');
-  if (summary.actions.length === 0) lines.push('  (no actions recorded)');
-  for (const action of summary.actions) {
-    const failures = Object.entries(action.failures)
-      .map(([outcome, count]) => `${outcome} x${count}`)
-      .join(', ');
-    lines.push(
-      `  ${action.action.padEnd(12)} ${action.attempts} attempts, ${action.successes} succeeded` +
-        (failures ? ` — ${failures}` : '') +
-        (action.neverTriggered ? '  <-- NEVER TRIGGERED' : ''),
-    );
-  }
+  if (summary.chunks) lines.push(chunkDeficitLine(summary.chunks));
+  lines.push(...actionLines(summary));
 
   lines.push('');
   lines.push(`Errors: ${summary.errorTotal} total, ${summary.errors.length} distinct`);

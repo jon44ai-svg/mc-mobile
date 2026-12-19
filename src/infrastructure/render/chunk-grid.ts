@@ -2,6 +2,8 @@ import type { ChunkMeshSlots } from './chunk-mesh';
 
 /** Chunk records + dirty-key math (pure; WorldRenderer owns lifetime). */
 
+export const SECTION_CENTRE_FRACTION = 0.5;
+
 export interface ChunkRecord extends ChunkMeshSlots {
   readonly key: string;
   readonly cx: number;
@@ -114,4 +116,30 @@ export function totalChunkStats(chunks: Iterable<ChunkRecord>): ChunkTotals {
     quadsTranslucent += chunk.quadsTranslucent;
   }
   return { dirtyChunks, pendingJobs, meshedChunks, quadsOpaque, quadsTranslucent };
+}
+
+/**
+ * Next dirty chunk nearest the focus (player, window-local voxels).
+ * Map order (centre-out) breaks ties, so the default centre focus
+ * preserves the original dispatch order.
+ */
+export function pickNextDirtyChunk(
+  chunks: Iterable<ChunkRecord>,
+  chunkSize: number,
+  focus: { readonly x: number; readonly y: number; readonly z: number },
+): ChunkRecord | undefined {
+  let best: ChunkRecord | undefined;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const chunk of chunks) {
+    if (!chunk.dirty || chunk.inFlight) continue;
+    const dx = (chunk.cx + SECTION_CENTRE_FRACTION) * chunkSize - focus.x;
+    const dy = (chunk.cy + SECTION_CENTRE_FRACTION) * chunkSize - focus.y;
+    const dz = (chunk.cz + SECTION_CENTRE_FRACTION) * chunkSize - focus.z;
+    const distance = dx * dx + dy * dy + dz * dz;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = chunk;
+    }
+  }
+  return best;
 }

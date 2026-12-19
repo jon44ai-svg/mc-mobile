@@ -1,4 +1,5 @@
 import type { LogExport } from '../../domain/logging';
+import { ChunkDeficitTracker, summarizeFpsSamples } from './analyze-chunks';
 import type { ActionStats, ErrorCluster, LogSummary } from './analyze-types';
 
 export function formatTimestampMs(t: number): string {
@@ -17,6 +18,7 @@ export function summarizeLog(log: LogExport): LogSummary {
   const saves = { success: 0, failure: 0 };
   const loads = { success: 0, fresh: 0, failure: 0 };
   const fpsSamples: number[] = [];
+  const chunkDeficit = new ChunkDeficitTracker();
   const timeline: string[] = [];
 
   for (const event of events) {
@@ -68,6 +70,7 @@ export function summarizeLog(log: LogExport): LogSummary {
       }
       case 'fps':
         if (Number.isFinite(event.fps)) fpsSamples.push(event.fps);
+        chunkDeficit.observe(event);
         break;
       case 'save':
         saves[event.outcome]++;
@@ -92,6 +95,9 @@ export function summarizeLog(log: LogExport): LogSummary {
     }
   }
 
+  // Worst chunk deficit joins the timeline: the hole-chunk signature.
+  const deficitEntry = chunkDeficit.worstTimelineEntry(formatTimestampMs);
+  if (deficitEntry !== null) timeline.push(deficitEntry);
   // Errors join the timeline, merged by time.
   for (const cluster of errorMap.values()) {
     timeline.push(
@@ -116,15 +122,7 @@ export function summarizeLog(log: LogExport): LogSummary {
     // oxlint-disable-next-line unicorn/no-array-sort -- sorting a fresh array
     .sort((a, b) => b.attempts - a.attempts);
 
-  // oxlint-disable-next-line unicorn/no-array-sort -- local scratch array
-  fpsSamples.sort((a, b) => a - b);
-  const fpsMin = fpsSamples[0];
-  const fpsMedian = fpsSamples[Math.floor(fpsSamples.length / 2)];
-  const fpsMax = fpsSamples[fpsSamples.length - 1];
-  const fps =
-    fpsMin === undefined || fpsMedian === undefined || fpsMax === undefined
-      ? null
-      : { samples: fpsSamples.length, min: fpsMin, median: fpsMedian, max: fpsMax };
+  const fps = summarizeFpsSamples(fpsSamples);
 
   return {
     appVersion: log.appVersion,
@@ -144,6 +142,7 @@ export function summarizeLog(log: LogExport): LogSummary {
     saves,
     loads,
     fps,
+    chunks: chunkDeficit.stats(),
     timeline,
   };
 }

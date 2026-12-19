@@ -2,11 +2,11 @@ import { AIR, BLOCK } from '../../config/blocks';
 import type { IBlockSink, IWorldDimensions } from '../contracts';
 import { heightParams, type Dims, type GenContext, type TerrainState } from './context';
 import { decorate, flatStarterGrove } from './decorate';
-import { columnBlockId } from './kernel-column';
+import { writeColumn } from './kernel-column';
 import { biomeKernel, climateAt, heightKernel, type Biome, type HeightParams } from './kernel-height';
 import { findSpawn } from './spawn';
 import { placeStructures } from './structures';
-import { carveCaves, fillWater, guaranteeDiamonds, placeOres } from './underground';
+import { carveCaves, guaranteeDiamonds, placeOres } from './underground';
 
 function fillColumns(ctx: GenContext, params: HeightParams): void {
   const { dims } = ctx;
@@ -17,7 +17,17 @@ function fillColumns(ctx: GenContext, params: HeightParams): void {
       const biome = biomeKernel(params, x, z, h, climate);
       ctx.heights[z * dims.sx + x] = h;
       ctx.biomes[z * dims.sx + x] = biome;
-      for (let y = 0; y <= h; y++) ctx.set(x, y, z, columnBlockId(ctx, x, y, z, h, biome));
+      writeColumn({
+        data: ctx.data,
+        base: z * dims.sx + x,
+        stride: dims.sx * dims.sz,
+        ceilingY: dims.sy - 1,
+        params: ctx,
+        x,
+        z,
+        height: h,
+        biome,
+      });
     }
 }
 
@@ -61,6 +71,7 @@ export function generateBounded(s: TerrainState, world: BoundedSink): void {
     dims,
     heights: new Int16Array(dims.sx * dims.sz),
     biomes: Array.from({ length: dims.sx * dims.sz }, (): Biome => 'plains'),
+    data,
     get: (x, y, z) => (inBounds(x, y, z) ? (data[idx(x, y, z)] ?? AIR) : AIR),
     set: (x, y, z, id) => {
       if (inBounds(x, y, z) && !(y === 0 && id !== BLOCK.bedrock)) data[idx(x, y, z)] = id;
@@ -69,7 +80,7 @@ export function generateBounded(s: TerrainState, world: BoundedSink): void {
   fillColumns(ctx, heightParams(s, dims));
   if (s.preset !== 'flat') carveCaves(ctx);
   placeOres(ctx); // flat too: no ores = survival soft-lock
-  fillWater(ctx);
+  // Water is written by writeColumn during fillColumns.
   if (s.preset !== 'flat') {
     decorate(ctx);
     placeStructures(ctx);

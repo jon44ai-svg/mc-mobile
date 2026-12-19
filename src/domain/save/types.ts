@@ -1,5 +1,5 @@
 import type { Settings, WorldMeta, WorldPreset } from '../../application/ports';
-import { DAY_START_TIME, HOTBAR_SIZE, INVENTORY_CAPACITY, WORLD_HEIGHT } from '../../config/config';
+import { DAY_START_TIME, HOTBAR_SIZE, INVENTORY_CAPACITY } from '../../config/config';
 import type { GameModePolicy } from '../../config/game-mode';
 import type { ItemStack } from '../inventory';
 
@@ -13,9 +13,33 @@ export const MAX_SAVE_CHARS = 32_000_000;
 /** Base64 inflates by 4/3; export codes get the correspondingly looser cap. */
 export const MAX_EXPORT_CODE_CHARS = Math.ceil((MAX_SAVE_CHARS * 4) / 3) + EXPORT_PREFIX.length;
 
+/**
+ * World-size wave (2026-12-19): playable extent 1024x96x1024. Legacy worlds
+ * were bounded 48/72/96 across and 40 high (streaming 'normal' kept the same
+ * meta sizes); they migrate to the centre of the new extent, y += 18 so old
+ * terrain (~y14 surface) lands on the new base terrain (~y32). See migrate.ts.
+ */
+export const CURRENT_WORLD_SIZE = 1024;
+export const CURRENT_WORLD_HEIGHT = 96;
+export const WORLD_HALF_EXTENT = CURRENT_WORLD_SIZE >> 1;
+const LEGACY_SIZE_SMALL = 48;
+const LEGACY_SIZE_MEDIUM = 72;
+const LEGACY_SIZE_LARGE = 96;
+export const LEGACY_WORLD_SIZES: readonly number[] = [LEGACY_SIZE_SMALL, LEGACY_SIZE_MEDIUM, LEGACY_SIZE_LARGE];
+export const LEGACY_WORLD_HEIGHT = 40;
+export const MIGRATION_Y_OFFSET = 18;
+/** Generation version of the 1024x96 base terrain chunkEdits diff against. */
+export const TERRAIN_GEN_VERSION = 4;
+export const CHUNK_EDITS_VERSION = 2 as const;
+
+export function isLegacyWorldSize(size: number): boolean {
+  return LEGACY_WORLD_SIZES.includes(size);
+}
+
+/** Voxels in the largest legacy bounded world; also the dataRle decode cap. */
+export const MAX_LEGACY_BOUNDED_VOXELS = LEGACY_SIZE_LARGE * LEGACY_SIZE_LARGE * LEGACY_WORLD_HEIGHT;
 /** One edit per voxel of the largest bounded world. */
-export const MAX_BOUNDED_EDITS = 96 * 96 * WORLD_HEIGHT;
-export const MAX_WORLD_SIZE = 256;
+export const MAX_BOUNDED_EDITS = MAX_LEGACY_BOUNDED_VOXELS;
 export const HOTBAR_SLOT_COUNT = HOTBAR_SIZE;
 export const INVENTORY_SLOT_COUNT = INVENTORY_CAPACITY;
 export const ARMOR_SLOT_COUNT = 4;
@@ -29,27 +53,47 @@ export const STREAMING_PRESET = 'normal';
 // config policy (gameModePolicy), not mode strings.
 export type ModePolicy = Pick<GameModePolicy, 'mode' | 'takesDamage' | 'consumesInventory'>;
 
+/** WorldMeta as stored in a save; sizeY appears once migrated (96). */
+export type SaveMeta = WorldMeta & { readonly sizeY?: number };
+
 export interface SavePlayer {
   readonly pos: { readonly x: number; readonly y: number; readonly z: number };
   readonly yaw: number;
   readonly pitch: number;
 }
 
-/** Streaming edit diffs, exactly as ChunkedWorld.serializeEdits emits them. */
-export interface ChunkEdits {
+export interface ChunkEditChunk {
+  readonly cx: number;
+  readonly cz: number;
+  readonly edits: readonly (readonly [number, number])[];
+}
+
+/** Streaming edit diffs v1 (legacy 40-high base), as pre-wave saves hold them. */
+export interface ChunkEditsV1 {
   readonly version: 1;
   readonly seed: number;
   readonly preset: WorldPreset;
-  readonly chunks: readonly {
-    readonly cx: number;
-    readonly cz: number;
-    readonly edits: readonly (readonly [number, number])[];
-  }[];
+  readonly chunks: readonly ChunkEditChunk[];
 }
+
+/**
+ * Streaming edit diffs v2: indices address the 96-high base terrain, and
+ * genVersion pins which generation algorithm the diffs were recorded
+ * against, so a future terrain change can migrate instead of corrupting.
+ */
+export interface ChunkEditsV2 {
+  readonly version: typeof CHUNK_EDITS_VERSION;
+  readonly genVersion: number;
+  readonly seed: number;
+  readonly preset: WorldPreset;
+  readonly chunks: readonly ChunkEditChunk[];
+}
+
+export type ChunkEdits = ChunkEditsV1 | ChunkEditsV2;
 
 export interface SaveSnapshot {
   readonly version: 1;
-  readonly meta: WorldMeta;
+  readonly meta: SaveMeta;
   readonly player: SavePlayer;
   readonly selectedSlot: number;
   readonly hotbar: readonly (string | null)[];
@@ -76,7 +120,7 @@ export interface SaveSnapshot {
 }
 
 export interface SnapshotInput {
-  readonly meta: WorldMeta;
+  readonly meta: SaveMeta;
   readonly player: SavePlayer;
   readonly selectedSlot: number;
   readonly hotbar: readonly (string | null)[];

@@ -102,10 +102,10 @@ describe('SaveSnapshot encode/decode', () => {
   test('96^2 RLE snapshot size is reasonable', () => {
     const { snapshot } = fixture(96);
     // Full data is 368,640 voxels; RLE+base64url code must be far smaller.
-    expect(snapshot.dataRle?.length ?? Infinity).toBeLessThan(70_000);
-    expect(exportCode(snapshot).length).toBeLessThan(95_000);
+    expect(snapshot.dataRle?.length ?? Infinity).toBeLessThan(110_000);
+    expect(exportCode(snapshot).length).toBeLessThan(140_000);
     const small = fixture(48).snapshot;
-    expect(small.dataRle?.length ?? Infinity).toBeLessThan(20_000);
+    expect(small.dataRle?.length ?? Infinity).toBeLessThan(30_000);
   });
 
   test('corruption decodes to null, never throws', () => {

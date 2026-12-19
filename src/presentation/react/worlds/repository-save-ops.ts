@@ -52,6 +52,8 @@ export async function exportWorld(state: RepoState, meta: WorldMeta): Promise<st
     return exportCode(snapshot);
   }
   const classification = classifySave(data, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
+  // Legacy saves export as-is; importing/loading migrates them.
+  if (classification.status === 'migratable') return exportCode({ ...classification.snapshot, meta });
   if (classification.status !== 'ok') {
     if (classification.status === 'invalid') {
       try {

@@ -2,21 +2,19 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 
 import type { WorldMeta, WorldPreset } from '../../application/ports';
 import type { GameMode } from '../../domain/contracts';
-import { WORLD_PRESETS, WORLD_SIZES, createWorldMeta } from './worlds';
+import { WORLD_PRESETS, createWorldMeta } from './worlds';
 
-const DEFAULT_WORLD_SIZE = 48;
 const SEED_RANGE = 1_000_000;
 
 export function NewWorldForm({ onCreate }: { onCreate: (meta: WorldMeta, play: boolean) => void }): ReactNode {
   const [name, setName] = useState('');
   const [seed, setSeed] = useState(() => String(Math.floor(Math.random() * SEED_RANGE)));
   const [preset, setPreset] = useState<WorldPreset>('normal');
-  const [size, setSize] = useState<number>(DEFAULT_WORLD_SIZE);
   const [mode, setMode] = useState<GameMode>('creative');
   const submit = (play: boolean) => (event: FormEvent) => {
     event.preventDefault();
     onCreate(
-      createWorldMeta({ name: name.trim() || 'New World', seed: Number.parseInt(seed, 10), size, preset, mode }),
+      createWorldMeta({ name: name.trim() || 'New World', seed: Number.parseInt(seed, 10), size: 1024, preset, mode }),
       play,
     );
     setName('');
@@ -70,16 +68,7 @@ export function NewWorldForm({ onCreate }: { onCreate: (meta: WorldMeta, play: b
             ))}
           </select>
         </label>
-        <label className="field">
-          <span>World size</span>
-          <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
-            {WORLD_SIZES.map((s) => (
-              <option key={s} value={s}>
-                {s} × {s}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p className="field__hint">World: 1024 × 96 × 1024 blocks (render distance in Settings).</p>
         <fieldset className="field">
           <legend>Mode</legend>
           <label className="radio-row">

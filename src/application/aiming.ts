@@ -1,20 +1,42 @@
 import { AIR, BLOCK, blockDef } from '../config/blocks';
-import { CONFIG } from '../config/config';
+import {
+  clampToWorldExtent,
+  CONFIG,
+  isInsideWorldExtent,
+  PLAYER_HALF_WIDTH_BLOCKS,
+  WORLD_HEIGHT,
+} from '../config/config';
 import type { Mob } from '../domain/entities';
 import { isOpenableSolid } from '../domain/interact';
+import type { Player } from '../domain/player';
 import { lookDirection, raycastVoxel, type RaycastHit } from '../domain/raycast';
 import type { GameState } from './game-state';
 import { MOB_HITBOX_PADDING_BLOCKS } from './game-tuning';
+
+/** Outside the extent, or in an unloaded chunk: an invisible wall. */
+function isBorderWall(state: GameState, x: number, z: number): boolean {
+  if (!state.chunked) return false;
+  if (!isInsideWorldExtent(x, 0, z)) return true;
+  return !state.chunked.isLoaded(Math.floor(x / CONFIG.world.chunk), Math.floor(z / CONFIG.world.chunk));
+}
 
 export function isSolid(state: GameState, x: number, y: number, z: number): boolean {
   const { logic, world } = state;
   if (!logic || !world) return y < 0;
   if (y < 0) return true;
-  if (y >= CONFIG.world.sizeY) return false;
-  if (state.chunked) {
-    if (!state.chunked.isLoaded(Math.floor(x / CONFIG.world.chunk), Math.floor(z / CONFIG.world.chunk))) return true;
-  } else if (x < 0 || x >= world.sx || z < 0 || z >= world.sz) return true;
+  if (y >= WORLD_HEIGHT) return false;
+  if (isBorderWall(state, x, z)) return true;
+  if (!state.chunked && (x < 0 || x >= world.sx || z < 0 || z >= world.sz)) return true;
   return isOpenableSolid(logic.get(x, y, z), state.entities.get(x, y, z));
+}
+
+export function clampPlayerToExtent(player: Player): void {
+  const clampedX = clampToWorldExtent(player.pos.x, PLAYER_HALF_WIDTH_BLOCKS);
+  const clampedZ = clampToWorldExtent(player.pos.z, PLAYER_HALF_WIDTH_BLOCKS);
+  if (clampedX !== player.pos.x) player.vel.x = 0;
+  if (clampedZ !== player.pos.z) player.vel.z = 0;
+  player.pos.x = clampedX;
+  player.pos.z = clampedZ;
 }
 
 export function blockAt(state: GameState, pos: { x: number; y: number; z: number }): number {
@@ -54,13 +76,16 @@ export function aim(state: GameState, selectable?: (blockId: number) => boolean)
   // only synced in the render loop, so a tap between look input and the
   // next frame (or before the first frame) aimed at a stale direction.
   const dir = lookDirection(player.yaw, player.pitch);
-  return raycastVoxel(
+  const hit = raycastVoxel(
     logic,
     player.eyePosition,
     dir,
     CONFIG.interact.reach,
     selectable ?? ((id) => id !== AIR && id !== BLOCK.water && id !== BLOCK.lava),
   );
+  // Blocks outside the extent cannot be targeted (break/place/interact).
+  if (hit && state.chunked && !isInsideWorldExtent(hit.x, hit.y, hit.z)) return null;
+  return hit;
 }
 
 export function mobInCrosshair(state: GameState): Mob | null {
@@ -102,6 +127,7 @@ export function mobInCrosshair(state: GameState): Mob | null {
 export function settleColumn(state: GameState, x: number, startY: number, z: number): void {
   const logic = state.logic;
   if (!logic) return;
+  if (state.chunked && !isInsideWorldExtent(x, 0, z)) return;
   for (let y = Math.max(1, startY); y < CONFIG.world.sizeY; y++) {
     const id = logic.get(x, y, z);
     if (!blockDef(id)?.gravity) continue;

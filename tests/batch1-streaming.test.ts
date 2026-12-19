@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { AIR, BLOCK } from '../src/config/blocks';
 import { ChunkedWorld, MAX_STREAM_RADIUS_CHUNKS } from '../src/domain/chunked-world';
-import { CHUNK_VOLUME, CHUNK_Y, chunkHeightAt, generateChunk } from '../src/domain/terrain/chunk-generator';
+import {
+  CHUNK_VOLUME,
+  CHUNK_WATER_LEVEL,
+  CHUNK_Y,
+  chunkHeightAt,
+  generateChunk,
+} from '../src/domain/terrain/chunk-generator';
 import { TerrainGenerator } from '../src/domain/terrain/terrain-generator';
 
 const count = (data: Uint8Array, id: number): number => data.reduce((n, v) => n + (v === id ? 1 : 0), 0);
@@ -26,7 +32,7 @@ describe('chunk generator', () => {
     // longer describes the terrain; exact agreement with the bounded
     // height at seam-adjacent columns is the continuity invariant.
     for (const seed of [1, 42, 12345]) {
-      const gen = new TerrainGenerator({ seed, preset: 'normal', waterLevel: 11, size: 96 });
+      const gen = new TerrainGenerator({ seed, preset: 'normal', waterLevel: CHUNK_WATER_LEVEL, size: 96 });
       for (let z = -40; z < 40; z++) {
         // Seam between chunk cx=-1 (x=-1) and cx=0 (x=0), and cx=0/1 at x=15/16.
         for (const x of [-1, 0, 15, 16]) {
@@ -48,7 +54,7 @@ describe('chunk generator', () => {
       for (let cz = -2; cz <= 2; cz++) {
         const data = generateChunk(42, cx, cz);
         for (let i = 0; i < 256; i++) if (data[i] === BLOCK.bedrock) bedrockFloor++;
-        for (let y = 12; y < CHUNK_Y; y++) {
+        for (let y = CHUNK_WATER_LEVEL + 1; y < CHUNK_Y; y++) {
           for (let i = 0; i < 256; i++) if (data[y * 256 + i] === BLOCK.water) waterAboveLevel++;
         }
         water += count(data, BLOCK.water);
@@ -63,11 +69,11 @@ describe('chunk generator', () => {
     expect(ores).toBeGreaterThan(0);
     expect(logs).toBeGreaterThan(0);
     expect(grass).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it('flat preset is level grass at waterLevel+1 with trees', () => {
     const data = generateChunk(7, 0, 0, 'flat');
-    expect(chunkHeightAt(7, 100, -100, 'flat')).toBe(12);
+    expect(chunkHeightAt(7, 100, -100, 'flat')).toBe(CHUNK_WATER_LEVEL + 1);
     expect(count(data, BLOCK.grass)).toBe(256);
     expect(count(data, BLOCK.water)).toBe(0);
   });

@@ -4,9 +4,11 @@ import {
   MAX_EXPORT_CODE_CHARS,
   MAX_SAVE_CHARS,
   classifySave,
+  decodeRle,
   decodeSave,
   encodeSave,
   importCode,
+  LEGACY_WORLD_HEIGHT,
   type SaveSnapshot,
 } from '../../../domain/save';
 import { sanitizeWorldMeta } from './meta';
@@ -60,7 +62,13 @@ function validateImportMeta(meta: WorldMeta): WorldMeta | null {
 function validateImportSnapshot(meta: WorldMeta, snapshot: SaveSnapshot): ParsedWorldImport | null {
   if (snapshot.meta.size !== meta.size) return null;
   const classification = classifySave(encodeSave(snapshot), { size: meta.size, sizeY: CONFIG.world.sizeY });
-  return classification.status === 'ok' ? { meta, snapshot } : null;
+  if (classification.status === 'migratable' && snapshot.dataRle !== undefined) {
+    // Legacy RLE must match the claimed legacy size at height 40;
+    // otherwise meta and voxels disagree (reject, do not coerce).
+    const legacyVoxels = meta.size * meta.size * LEGACY_WORLD_HEIGHT;
+    if (decodeRle(snapshot.dataRle, legacyVoxels) === null) return null;
+  }
+  return classification.status === 'ok' || classification.status === 'migratable' ? { meta, snapshot } : null;
 }
 
 // VOXEL1. / legacy wrapper / raw save JSON. Null on any defect, never partial.

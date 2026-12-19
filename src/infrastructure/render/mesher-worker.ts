@@ -1,7 +1,7 @@
 import { BLOCKS } from '../../config/blocks';
 import { buildBlockTable, meshChunk } from './mesher-kernel';
 
-// Mesher worker entry: transferable world snapshot in, geometry out.
+// Mesher worker entry: transferable section+halo snapshot in, geometry out.
 
 export interface MesherJob {
   readonly jobId: number;
@@ -9,7 +9,7 @@ export interface MesherJob {
   readonly key: string;
   readonly version: number;
   readonly data: Uint8Array;
-  /** Whole-world light levels; optional for protocol compatibility. */
+  /** Halo-volume light levels; optional for protocol compatibility. */
   readonly blockLight?: Uint8Array | undefined;
   readonly skyLight?: Uint8Array | undefined;
   readonly sx: number;

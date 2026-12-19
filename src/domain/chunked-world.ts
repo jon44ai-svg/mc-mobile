@@ -29,8 +29,9 @@ export {
 } from './chunk-state';
 
 /**
- * Streaming voxel storage behind the block ports: 16x40x16 column
- * chunks, generated base + sparse player-edit diff per chunk.
+ * Streaming voxel storage behind the block ports: CHUNK_X x CHUNK_Y x
+ * CHUNK_Z column chunks (16x96x16), generated base + sparse player-edit
+ * diff per chunk.
  * Unloading keeps the diff; reloading regenerates and reapplies it.
  * get() on an unloaded chunk is AIR (reads never generate); set()
  * auto-loads. Thin facade over pure functions on ChunkedState.

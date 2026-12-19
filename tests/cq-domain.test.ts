@@ -40,7 +40,7 @@ describe('recipe registries', () => {
 import { consumeDirtyOverflow, createDirtyState, drainDirty, markDirty } from '../src/domain/chunk-dirty';
 import { ChunkedWorld, MAX_DIRTY_CHUNKS } from '../src/domain/chunked-world';
 
-const snap = (chunks: unknown, preset = 'normal') => ({ version: 1, seed: 42, preset, chunks });
+const snap = (chunks: unknown, preset = 'normal') => ({ version: 2, genVersion: 2, seed: 42, preset, chunks });
 
 describe('ChunkedWorld.loadEdits validation', () => {
   it('rejects preset mismatch atomically', () => {

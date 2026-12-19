@@ -1,4 +1,4 @@
-import { CONFIG } from '../config/config';
+import { clampToWorldExtent, CONFIG, PLAYER_HALF_WIDTH_BLOCKS, WORLD_EXTENT } from '../config/config';
 import { INVENTORY_CAPACITY } from '../config/config';
 import { Inventory } from '../domain/inventory';
 import { classifySave, quarantineSave, restoredDeadState, type SaveSnapshot } from '../domain/save';
@@ -6,7 +6,8 @@ import { Vitals } from '../domain/vitals';
 import type { World } from '../domain/world';
 import { logEvent, teleportToSpawn } from './events';
 import type { GameState } from './game-state';
-import { STARTER_APPLE_COUNT, WORLD_COORD_LIMIT_BLOCKS } from './game-tuning';
+import { STARTER_APPLE_COUNT } from './game-tuning';
+import { migrateLegacySnapshot } from './load-migrate';
 import { applySnapshot } from './world-window';
 
 export interface LoadResult {
@@ -22,12 +23,13 @@ function restoreSnapshot(state: GameState, world: World, snapshot: SaveSnapshot)
   if (!origin) return false;
   state.windowOrigin = origin;
   player.pos = {
+    // Legacy streaming saves may sit beyond the 1024 extent; clamp in.
     x: state.chunked
-      ? Math.min(WORLD_COORD_LIMIT_BLOCKS, Math.max(-WORLD_COORD_LIMIT_BLOCKS, snapshot.player.pos.x))
+      ? clampToWorldExtent(snapshot.player.pos.x, PLAYER_HALF_WIDTH_BLOCKS)
       : Math.min(world.sx - 0.5, Math.max(0.5, snapshot.player.pos.x)),
     y: Math.min(world.sy + 8, Math.max(1, snapshot.player.pos.y)),
     z: state.chunked
-      ? Math.min(WORLD_COORD_LIMIT_BLOCKS, Math.max(-WORLD_COORD_LIMIT_BLOCKS, snapshot.player.pos.z))
+      ? clampToWorldExtent(snapshot.player.pos.z, PLAYER_HALF_WIDTH_BLOCKS)
       : Math.min(world.sz - 0.5, Math.max(0.5, snapshot.player.pos.z)),
   };
   player.yaw = snapshot.player.yaw;
@@ -58,6 +60,13 @@ function restoreSnapshot(state: GameState, world: World, snapshot: SaveSnapshot)
   return true;
 }
 
+function grantStarterKit(state: GameState): void {
+  state.bag.inventory.add('apple', STARTER_APPLE_COUNT);
+  state.bag.inventory.add('wood-pickaxe', 1);
+  state.bag.hotbar = ['wood-pickaxe', 'apple', null, null, null, null, null, null, null];
+  state.bag.selectedSlot = 0;
+}
+
 /**
  * Read and apply the stored save. Until this settles the save gate
  * rejects every write, so nothing here can be overwritten mid-load.
@@ -73,7 +82,7 @@ export async function loadSave(state: GameState, world: World): Promise<LoadResu
   try {
     const text = await store.load(meta.id);
     if (state.session.isDisposed) return null;
-    const classification = classifySave(text, { id: meta.id, size: meta.size, sizeY: CONFIG.world.sizeY });
+    const classification = classifySave(text, { id: meta.id, size: WORLD_EXTENT, sizeY: CONFIG.world.sizeY });
     if (classification.status === 'invalid') {
       // Present but unloadable: quarantine a copy and block saving; the
       // generated world is in-memory only until the user chooses on the
@@ -90,7 +99,16 @@ export async function loadSave(state: GameState, world: World): Promise<LoadResu
       loadOutcome = 'failure';
       loadDetail = classification.detail;
     }
-    const snapshot = classification.status === 'ok' ? classification.snapshot : null;
+    let snapshot = classification.status === 'ok' ? classification.snapshot : null;
+    if (classification.status === 'migratable') {
+      snapshot = await migrateLegacySnapshot(state, classification.snapshot, classification.fromSize);
+      if (!snapshot) {
+        saveBlocked = true;
+        loadOutcome = 'failure';
+        loadDetail = 'legacy save could not be migrated';
+        callbacks.onSaveRecovery?.({ worldId: meta.id, reason: 'apply-failed', detail: loadDetail });
+      }
+    }
     if (snapshot && restoreSnapshot(state, world, snapshot)) {
       loadedFromSave = true;
       // Death survives quit/reload: restore the death screen instead of
@@ -127,12 +145,6 @@ export async function loadSave(state: GameState, world: World): Promise<LoadResu
     mode: meta.mode,
     loadedFromSave,
   });
-  if (!loadedFromSave && state.policy.starterKit) {
-    state.bag.inventory.add('apple', STARTER_APPLE_COUNT);
-    state.bag.inventory.add('wood-pickaxe', 1);
-    // Starter kit on the hotbar, not nine zero-count block shortcuts.
-    state.bag.hotbar = ['wood-pickaxe', 'apple', null, null, null, null, null, null, null];
-    state.bag.selectedSlot = 0;
-  }
+  if (!loadedFromSave && state.policy.starterKit) grantStarterKit(state);
   return { wasLoadedFromSave: loadedFromSave, wasRestoredDead: restoredDead, isSaveBlocked: saveBlocked };
 }

@@ -1,4 +1,5 @@
 import { BLOCK } from '../config/blocks';
+import { CONFIG } from '../config/config';
 import { itemDef } from '../config/items';
 import type { GameEvent } from '../domain/contracts';
 import type { ActionOutcome, LogAction, LogEventInput } from '../domain/logging';
@@ -90,10 +91,18 @@ export function syncWindow(state: GameState): void {
   chunked.drainDirtyChunks();
   const origin = recentredOrigin(world, state.windowOrigin, player.pos) ?? (overflowed ? state.windowOrigin : null);
   if (!origin) return;
+  const dxChunks = (origin.x - state.windowOrigin.x) / CONFIG.world.chunk;
+  const dzChunks = (origin.z - state.windowOrigin.z) / CONFIG.world.chunk;
   state.windowOrigin = origin;
-  fillWindow(world, chunked, origin);
-  state.rendering?.worldRenderer.group.position.set(origin.x, 0, origin.z);
-  state.rendering?.worldRenderer.rebuild();
+  const renderer = state.rendering?.worldRenderer;
+  const refill = (): void => {
+    fillWindow(world, chunked, origin);
+    renderer?.group.position.set(origin.x, 0, origin.z);
+  };
+  // Remap in-window meshes; only the entering strip remeshes. A
+  // same-origin overflow refill falls back to full rebuild inside.
+  if (renderer) renderer.shiftWindow(dxChunks, dzChunks, refill);
+  else refill();
 }
 
 /** Move the player to bed/world spawn and reset vitals. */

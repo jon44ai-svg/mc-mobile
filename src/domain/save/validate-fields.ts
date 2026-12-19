@@ -1,4 +1,4 @@
-import type { WorldMeta, WorldPreset } from '../../application/ports';
+import type { WorldPreset } from '../../application/ports';
 import { isKnownBlockId } from '../../config/blocks';
 import { itemDef } from '../../config/items';
 import { Inventory, type ItemStack } from '../inventory';
@@ -7,8 +7,9 @@ import {
   HOTBAR_SLOT_COUNT,
   INVENTORY_SLOT_COUNT,
   MAX_BOUNDED_EDITS,
-  MAX_WORLD_SIZE,
+  CURRENT_WORLD_SIZE,
   PITCH_LIMIT_RADIANS,
+  type SaveMeta,
   type SavePlayer,
 } from './types';
 
@@ -24,13 +25,19 @@ export function finiteNumber(value: unknown): number | null {
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
-export function validateMeta(value: unknown): WorldMeta | null {
+export function validateMeta(value: unknown): SaveMeta | null {
   if (!isRecord(value)) return null;
-  const { id, name, seed, size, preset, mode, createdAt, updatedAt } = value;
+  const { id, name, seed, size, sizeY, preset, mode, createdAt, updatedAt } = value;
   if (typeof id !== 'string' || id.length === 0) return null;
   if (typeof name !== 'string') return null;
   if (finiteNumber(seed) === null) return null;
-  if (typeof size !== 'number' || !Number.isInteger(size) || size <= 0 || size > MAX_WORLD_SIZE) return null;
+  if (typeof size !== 'number' || !Number.isInteger(size) || size <= 0 || size > CURRENT_WORLD_SIZE) return null;
+  // sizeY is absent in legacy metas, 96 once migrated; a malformed one is
+  // dropped rather than quarantining an otherwise valid save.
+  const validSizeY =
+    typeof sizeY === 'number' && Number.isInteger(sizeY) && sizeY > 0 && sizeY <= CURRENT_WORLD_SIZE
+      ? sizeY
+      : undefined;
   if (typeof preset !== 'string' || !PRESETS.has(preset)) return null;
   if (mode !== 'creative' && mode !== 'survival') return null;
   if (finiteNumber(createdAt) === null || finiteNumber(updatedAt) === null) return null;
@@ -39,6 +46,7 @@ export function validateMeta(value: unknown): WorldMeta | null {
     name,
     seed: Math.floor(seed as number),
     size,
+    ...(validSizeY !== undefined ? { sizeY: validSizeY } : {}),
     preset: preset as WorldPreset,
     mode,
     createdAt: createdAt as number,
