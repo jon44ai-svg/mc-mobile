@@ -1,4 +1,4 @@
-import { CONFIG } from '../config/config';
+import { clampToWorldExtent, CONFIG, PLAYER_HALF_WIDTH_BLOCKS } from '../config/config';
 import { INVENTORY_CAPACITY } from '../config/config';
 import { Inventory } from '../domain/inventory';
 import { classifySave, quarantineSave, restoredDeadState, type SaveSnapshot } from '../domain/save';
@@ -6,7 +6,7 @@ import { Vitals } from '../domain/vitals';
 import type { World } from '../domain/world';
 import { logEvent, teleportToSpawn } from './events';
 import type { GameState } from './game-state';
-import { STARTER_APPLE_COUNT, WORLD_COORD_LIMIT_BLOCKS } from './game-tuning';
+import { STARTER_APPLE_COUNT } from './game-tuning';
 import { applySnapshot } from './world-window';
 
 export interface LoadResult {
@@ -22,12 +22,13 @@ function restoreSnapshot(state: GameState, world: World, snapshot: SaveSnapshot)
   if (!origin) return false;
   state.windowOrigin = origin;
   player.pos = {
+    // Legacy streaming saves may sit beyond the 1024 extent; clamp in.
     x: state.chunked
-      ? Math.min(WORLD_COORD_LIMIT_BLOCKS, Math.max(-WORLD_COORD_LIMIT_BLOCKS, snapshot.player.pos.x))
+      ? clampToWorldExtent(snapshot.player.pos.x, PLAYER_HALF_WIDTH_BLOCKS)
       : Math.min(world.sx - 0.5, Math.max(0.5, snapshot.player.pos.x)),
     y: Math.min(world.sy + 8, Math.max(1, snapshot.player.pos.y)),
     z: state.chunked
-      ? Math.min(WORLD_COORD_LIMIT_BLOCKS, Math.max(-WORLD_COORD_LIMIT_BLOCKS, snapshot.player.pos.z))
+      ? clampToWorldExtent(snapshot.player.pos.z, PLAYER_HALF_WIDTH_BLOCKS)
       : Math.min(world.sz - 0.5, Math.max(0.5, snapshot.player.pos.z)),
   };
   player.yaw = snapshot.player.yaw;

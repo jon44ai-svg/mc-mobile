@@ -4,7 +4,7 @@ import { tickAllCrops } from '../domain/farming';
 import { isClimbing, tickFurnace } from '../domain/interact';
 import type { Player } from '../domain/player';
 import { Vitals } from '../domain/vitals';
-import { blockAt } from './aiming';
+import { blockAt, clampPlayerToExtent } from './aiming';
 import { updateBreaking } from './break-block';
 import { die, hurt, updateArrows } from './damage';
 import { emitEvent, syncWindow } from './events';
@@ -24,7 +24,7 @@ import {
   LAVA_DAMAGE,
   LAVA_DAMAGE_INTERVAL_SECONDS,
   STEP_DISTANCE_BLOCKS,
-  STREAM_CHUNK_RADIUS,
+  streamChunkRadius,
 } from './game-tuning';
 import { placeOnce } from './place-block';
 import { saveNow } from './save-game';
@@ -120,8 +120,16 @@ export function simulate(state: GameState, player: Player, dtSeconds: number): v
     } else state.lavaTimer = 0;
     updateArrows(state, dtSeconds);
     collectPickups(state, player);
-    if (state.chunked) {
-      state.chunked.ensureChunksAround(player.pos.x, player.pos.z, STREAM_CHUNK_RADIUS, FRAME_CHUNK_LOAD_BUDGET);
+    clampPlayerToExtent(player);
+    if (state.chunked && state.world) {
+      // Radius from the loaded window diameter: a render-distance
+      // settings change applies on the next world load, not mid-game.
+      state.chunked.ensureChunksAround(
+        player.pos.x,
+        player.pos.z,
+        streamChunkRadius(state.world.sx),
+        FRAME_CHUNK_LOAD_BUDGET,
+      );
       syncWindow(state);
     }
 

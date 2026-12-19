@@ -28,7 +28,7 @@ export async function startGame(state: GameState): Promise<void> {
   state.save.beginLoad();
   const { meta, callbacks } = state.args;
 
-  const boot = bootstrapWorld(meta);
+  const boot = bootstrapWorld(meta, state.settings.renderDistance);
   state.world = boot.world;
   state.logic = boot.logic;
   state.chunked = boot.chunked;

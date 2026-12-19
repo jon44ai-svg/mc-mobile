@@ -2,6 +2,7 @@
  * Application-layer tunables with no config home yet. Shared semantic
  * constants (inventory/hotbar/stack sizes) live in src/config/config.
  */
+import { CHUNK_SIZE } from '../config/config';
 export const ATTACK_COOLDOWN_SECONDS = 0.35;
 export const AUTOSAVE_INTERVAL_SECONDS = 5;
 export const CROP_TICK_INTERVAL_SECONDS = 5;
@@ -28,18 +29,35 @@ export const EXERTION_SPRINT = 1;
 export const EXERTION_BREAKING = 0.5;
 export const EXERTION_IDLE = 0.15;
 
-export const STREAM_CHUNK_RADIUS = 4;
+/**
+ * Chunk-streaming radius for a render window of the given diameter:
+ * half the window in chunks, plus one ring of margin so logic/solidity
+ * just outside the window stays resident (128 diameter -> 8x8 columns,
+ * radius 5). The diameter is the loaded window size, so a settings
+ * change only takes effect on the next world load.
+ */
+export function streamChunkRadius(windowDiameterBlocks: number): number {
+  return Math.ceil(windowDiameterBlocks / CHUNK_SIZE / 2) + 1;
+}
 export const INITIAL_CHUNK_LOAD_BUDGET = 200;
 export const WINDOW_CHUNK_LOAD_BUDGET = 400;
 export const FRAME_CHUNK_LOAD_BUDGET = 3;
 export const SPAWN_SEARCH_RADIUS_BLOCKS = 64;
-export const WORLD_COORD_LIMIT_BLOCKS = 29_999;
 export const SPAWN_YAW_RADIANS = 0.7;
 export const SPAWN_EPSILON_BLOCKS = 0.01;
 export const RESPAWN_PITCH_RADIANS = -0.15;
 
 export const CAMERA_NEAR_BLOCKS = 0.05;
 export const CAMERA_FAR_BLOCKS = 400;
+/** Fog matched to the render-window diameter so the window edge fades out. */
+export const FOG_NEAR_FRACTION_OF_RENDER_DISTANCE = 0.28;
+export const FOG_FAR_FRACTION_OF_RENDER_DISTANCE = 0.48;
+export function fogRangeForRenderDistance(windowDiameterBlocks: number): { near: number; far: number } {
+  return {
+    near: windowDiameterBlocks * FOG_NEAR_FRACTION_OF_RENDER_DISTANCE,
+    far: windowDiameterBlocks * FOG_FAR_FRACTION_OF_RENDER_DISTANCE,
+  };
+}
 export const SPRINT_FOV_BOOST_DEGREES = 6;
 export const PORTRAIT_FOV_MAX_DEGREES = 95;
 export const PORTRAIT_FOV_GAIN_DEGREES = 28;

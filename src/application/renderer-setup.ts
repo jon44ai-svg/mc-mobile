@@ -9,7 +9,13 @@ import { WorldRenderer } from '../infrastructure/render/world-renderer';
 import { claimWebglFallback, reloadWithWebgl } from './browser-seams';
 import { logEvent } from './events';
 import type { GameState } from './game-state';
-import { CAMERA_FAR_BLOCKS, CAMERA_NEAR_BLOCKS, HIGHLIGHT_BOX_SIZE, HIGHLIGHT_OPACITY } from './game-tuning';
+import {
+  CAMERA_FAR_BLOCKS,
+  CAMERA_NEAR_BLOCKS,
+  fogRangeForRenderDistance,
+  HIGHLIGHT_BOX_SIZE,
+  HIGHLIGHT_OPACITY,
+} from './game-tuning';
 import { registerWorldMetricsProvider } from './metrics-world-port';
 import { AdaptiveDpr, createRenderer } from './renderer-factory';
 import { saveNow } from './save-game';
@@ -72,7 +78,10 @@ export async function setupRenderer(state: GameState, world: World): Promise<boo
     scene,
     camera,
     worldRenderer,
-    sky: new Sky(scene),
+    sky: new Sky(scene, {
+      fogNear: fogRangeForRenderDistance(world.sx).near,
+      fogFar: fogRangeForRenderDistance(world.sx).far,
+    }),
     particles: new Particles(scene),
     viewModel: new ViewModel(camera),
     mobRenderer,
