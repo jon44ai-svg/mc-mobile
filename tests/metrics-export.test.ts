@@ -2,6 +2,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { FpsHistory } from '../src/application/fps-history';
 import { exportMetrics, metricsExportFilename, type MetricsExportPorts } from '../src/application/metrics-export';
+import { readFrameTiming, recordFrameTiming, resetFrameTiming } from '../src/application/metrics-frame-timing';
+import {
+  captureLastSessionMetrics,
+  clearLastSessionMetrics,
+  readLastSessionMetrics,
+  saveLastSessionMetrics,
+  type LastSessionMetrics,
+  type MetricsHudInput,
+  type MetricsStorage,
+} from '../src/application/metrics-session';
 import { buildMetricsSnapshot, type MetricsSnapshotInput } from '../src/application/metrics-snapshot';
 import { formatMetricsSummary, METRICS_JSON_MARKER, serializeMetricsExport } from '../src/application/metrics-summary';
 import {
@@ -68,27 +78,77 @@ function bareEnvironment(): BrowserEnvironmentMetrics {
   };
 }
 
+const LIVE_HUD: MetricsHudInput = {
+  backend: 'webgpu',
+  mode: 'survival',
+  coords: { x: 1.5, y: 64, z: -2.5 },
+  flying: false,
+  paused: false,
+  timeOfDay: 0.5,
+  fps: 60,
+};
+
+/** Shell placeholder HUD before any game mounts (the title-screen bug). */
+const PLACEHOLDER_HUD: MetricsHudInput = {
+  backend: '—',
+  mode: 'creative',
+  coords: { x: 0, y: 0, z: 0 },
+  flying: false,
+  paused: false,
+  timeOfDay: 0.3,
+  fps: 0,
+};
+
 function snapshotInput(environment: BrowserEnvironmentMetrics): MetricsSnapshotInput {
   const history = new FpsHistory(10);
   for (const fps of [60, 60, 30, 60]) history.push(fps);
   return {
     capturedAt: CAPTURED_AT,
+    capture: { context: 'live-game', sessionCapturedAt: CAPTURED_AT },
     environment,
     fps: { samples: history.orderedSamples(), stats: history.stats() },
-    hud: {
-      backend: 'WebGPU',
-      mode: 'survival',
-      coords: { x: 1.5, y: 64, z: -2.5 },
-      flying: false,
-      paused: false,
-      timeOfDay: 0.5,
+    hud: LIVE_HUD,
+    world: {
+      ...EMPTY_WORLD_METRICS,
+      chunksLoaded: 81,
+      chunksMeshed: 79,
+      entityCount: 12,
+      meshMsMaximum: 117.6,
+      renderMs: 4.2,
+      cpuMs: 1.1,
     },
-    world: { ...EMPTY_WORLD_METRICS, chunksLoaded: 81, chunksMeshed: 79, entityCount: 12, meshMsMaximum: 117.6 },
     settings: { ...DEFAULT_SETTINGS, quality: 'balanced', backend: 'webgpu' },
   };
 }
 
-afterEach(() => registerWorldMetricsProvider(null));
+function makePorts(overrides: Partial<MetricsExportPorts> = {}): MetricsExportPorts {
+  return {
+    readEnvironment: () => Promise.resolve(fullEnvironment()),
+    readWorld: () => EMPTY_WORLD_METRICS,
+    isGameMounted: () => true,
+    readLastSession: () => null,
+    saveLastSession: () => undefined,
+    copyText: () => Promise.resolve({ status: 'copied', method: 'clipboard-api' }),
+    download: () => undefined,
+    now: () => new Date(CAPTURED_AT),
+    ...overrides,
+  };
+}
+
+function fakeStorage(): MetricsStorage & { readonly entries: Map<string, string> } {
+  const entries = new Map<string, string>();
+  return {
+    entries,
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => entries.set(key, value),
+    removeItem: (key) => entries.delete(key),
+  };
+}
+
+afterEach(() => {
+  registerWorldMetricsProvider(null);
+  resetFrameTiming();
+});
 
 describe('metrics snapshot shape', () => {
   it('captures app, device, backend, gpu, fps, memory, cpu, world and settings', () => {
@@ -97,7 +157,10 @@ describe('metrics snapshot shape', () => {
     expect(snapshot.capturedAt).toBe(CAPTURED_AT);
     expect(snapshot.appVersion.length).toBeGreaterThan(0);
     expect(snapshot.device.os).toBe('Android');
-    expect(snapshot.backend).toEqual({ active: 'WebGPU', preference: 'webgpu' });
+    expect(snapshot.backend).toEqual({ active: 'webgpu', preference: 'webgpu' });
+    expect(snapshot.capture).toEqual({ context: 'live-game', sessionCapturedAt: CAPTURED_AT });
+    expect(snapshot.performance.renderMs).toBe(4.2);
+    expect(snapshot.performance.cpuMs).toBe(1.1);
     expect(snapshot.gpu.adapterDevice).toBe('Mali-G68');
     expect(snapshot.performance.fps?.current).toBe(60);
     expect(snapshot.performance.fps?.onePercentLow).toBe(30);
@@ -149,7 +212,7 @@ describe('metrics summary and payload', () => {
     expect(summary).toContain('Android / Chrome (mobile)');
     expect(summary).toContain('FPS current 60.0');
     expect(summary).toContain('JS heap unavailable');
-    expect(summary).toContain('CPU usage unavailable in browsers');
+    expect(summary).toContain('GPU time and CPU/GPU usage % are not exposed by browsers');
     expect(summary).toContain('chunks loaded 81');
     expect(summary).toContain('Unavailable fields:');
     expect(summary).toContain('memory.jsHeap');
@@ -170,18 +233,15 @@ describe('exportMetrics action', () => {
   it('copies exactly the payload it downloads', async () => {
     const copied: string[] = [];
     const downloaded: { filename: string; contents: string }[] = [];
-    const ports: MetricsExportPorts = {
-      readEnvironment: () => Promise.resolve(fullEnvironment()),
-      readWorld: () => EMPTY_WORLD_METRICS,
+    const ports = makePorts({
       copyText: (text) => {
         copied.push(text);
         return Promise.resolve({ status: 'copied', method: 'clipboard-api' });
       },
       download: (filename, contents) => downloaded.push({ filename, contents }),
-      now: () => new Date(CAPTURED_AT),
-    };
+    });
     const input = snapshotInput(fullEnvironment());
-    const result = await exportMetrics({ fps: input.fps, hud: input.hud, settings: input.settings }, ports);
+    const result = await exportMetrics({ fps: input.fps, hud: LIVE_HUD, settings: input.settings }, ports);
     expect(result.copyResult.status).toBe('copied');
     expect(result.downloaded).toBe(true);
     expect(copied).toEqual([result.payload]);
@@ -192,15 +252,12 @@ describe('exportMetrics action', () => {
   });
 
   it('still downloads when the clipboard copy fails', async () => {
-    const ports: MetricsExportPorts = {
+    const ports = makePorts({
       readEnvironment: () => Promise.resolve(bareEnvironment()),
-      readWorld: () => EMPTY_WORLD_METRICS,
       copyText: () => Promise.resolve({ status: 'failed' }),
-      download: () => undefined,
-      now: () => new Date(CAPTURED_AT),
-    };
+    });
     const input = snapshotInput(bareEnvironment());
-    const result = await exportMetrics({ fps: input.fps, hud: input.hud, settings: input.settings }, ports);
+    const result = await exportMetrics({ fps: input.fps, hud: LIVE_HUD, settings: input.settings }, ports);
     expect(result.copyResult.status).toBe('failed');
     expect(result.downloaded).toBe(true);
     expect(result.payload).toContain('unavailable');
@@ -229,5 +286,165 @@ describe('world metrics port and browser probe', () => {
     expect(environment.gpu.webgpuAvailable).toBe(false);
     expect(environment.gpu.webglRenderer).toBeNull();
     expect(environment.longTasks).toBeNull();
+  });
+});
+
+describe('title-screen export (no game mounted)', () => {
+  const lastSession: LastSessionMetrics = {
+    capturedAt: '2026-12-19T08:15:00.000Z',
+    fps: snapshotInput(fullEnvironment()).fps,
+    hud: LIVE_HUD,
+    world: {
+      ...EMPTY_WORLD_METRICS,
+      chunksLoaded: 81,
+      chunksMeshed: 79,
+      quads: 12345,
+      entityCount: 12,
+      renderMs: 4.2,
+      cpuMs: 1.1,
+    },
+  };
+
+  it('exports the persisted last session, labelled, not placeholder defaults', async () => {
+    const ports = makePorts({ isGameMounted: () => false, readLastSession: () => lastSession });
+    const result = await exportMetrics(
+      { fps: { samples: [], stats: null }, hud: PLACEHOLDER_HUD, settings: { ...DEFAULT_SETTINGS } },
+      ports,
+    );
+    expect(result.snapshot.capture).toEqual({ context: 'last-session', sessionCapturedAt: lastSession.capturedAt });
+    expect(result.snapshot.backend.active).toBe('webgpu');
+    expect(result.snapshot.world.coords).toEqual({ x: 1.5, y: 64, z: -2.5 });
+    expect(result.snapshot.world.chunksLoaded).toBe(81);
+    expect(result.snapshot.world.entityCount).toBe(12);
+    expect(result.snapshot.performance.fps?.current).toBe(60);
+    expect(result.snapshot.performance.renderMs).toBe(4.2);
+    expect(result.payload).toContain('Capture: last game session, captured 2026-12-19T08:15:00.000Z');
+    expect(result.payload).not.toContain('backend —');
+    expect(result.payload).not.toContain('(0.0, 0.0, 0.0)');
+  });
+
+  it('exports honest nulls when no session has ever run', async () => {
+    const ports = makePorts({ isGameMounted: () => false, readLastSession: () => null });
+    const result = await exportMetrics(
+      { fps: { samples: [], stats: null }, hud: PLACEHOLDER_HUD, settings: { ...DEFAULT_SETTINGS } },
+      ports,
+    );
+    expect(result.snapshot.capture).toEqual({ context: 'no-session', sessionCapturedAt: null });
+    expect(result.snapshot.backend.active).toBeNull();
+    expect(result.snapshot.world.coords).toBeNull();
+    expect(result.snapshot.world.mode).toBeNull();
+    expect(result.snapshot.performance.fps).toBeNull();
+    expect(result.snapshot.performance.fpsCurrent).toBeNull();
+    for (const path of ['backend.active', 'world.coords', 'world.chunksLoaded', 'performance.renderMs']) {
+      expect(result.snapshot.unavailable).toContain(path);
+    }
+    expect(result.payload).toContain('Capture: no game session yet');
+    expect(result.payload).not.toContain('backend —');
+    expect(result.payload).not.toContain('(0.0, 0.0, 0.0)');
+  });
+
+  it('treats a placeholder HUD as no live game even if a provider lingers', async () => {
+    const ports = makePorts({ isGameMounted: () => true, readLastSession: () => lastSession });
+    const result = await exportMetrics(
+      { fps: { samples: [], stats: null }, hud: PLACEHOLDER_HUD, settings: { ...DEFAULT_SETTINGS } },
+      ports,
+    );
+    expect(result.snapshot.capture.context).toBe('last-session');
+  });
+});
+
+describe('in-game export', () => {
+  it('fills fps, coords, chunks, entities and phase timings from the live game', async () => {
+    const saved: LastSessionMetrics[] = [];
+    const world = {
+      ...EMPTY_WORLD_METRICS,
+      chunksLoaded: 81,
+      chunksMeshed: 79,
+      chunksPending: 2,
+      quads: 12345,
+      triangles: 24690,
+      entityCount: 12,
+      renderMs: 4.2,
+      cpuMs: 1.1,
+    };
+    const ports = makePorts({ readWorld: () => world, saveLastSession: (metrics) => saved.push(metrics) });
+    const input = snapshotInput(fullEnvironment());
+    const result = await exportMetrics({ fps: input.fps, hud: LIVE_HUD, settings: input.settings }, ports);
+    expect(result.snapshot.capture.context).toBe('live-game');
+    expect(result.snapshot.performance.fps?.average).toBeCloseTo(52.5);
+    expect(result.snapshot.world.coords).toEqual(LIVE_HUD.coords);
+    expect(result.snapshot.world.chunksLoaded).toBe(81);
+    expect(result.snapshot.world.entityCount).toBe(12);
+    expect(result.snapshot.performance.renderMs).toBe(4.2);
+    expect(result.snapshot.performance.cpuMs).toBe(1.1);
+    expect(result.snapshot.gpu.usagePercent).toBeNull();
+    expect(result.snapshot.performance.cpuUsagePercent).toBeNull();
+    // Live export also refreshes the persisted last-session binding.
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.world.chunksLoaded).toBe(81);
+  });
+
+  it('falls back to current FPS when history sampling was off', async () => {
+    const ports = makePorts();
+    const hud = { ...LIVE_HUD, fps: 47 };
+    const result = await exportMetrics(
+      { fps: { samples: [], stats: null }, hud, settings: { ...DEFAULT_SETTINGS } },
+      ports,
+    );
+    expect(result.snapshot.performance.fps).toBeNull();
+    expect(result.snapshot.performance.fpsCurrent).toBe(47);
+    expect(result.payload).toContain('FPS current 47.0 (history unavailable');
+  });
+});
+
+describe('frame timing and last-session persistence', () => {
+  it('smooths phase timings and merges them into world metrics', () => {
+    expect(readFrameTiming()).toEqual({ cpuMs: null, renderMs: null });
+    recordFrameTiming({ cpuMs: 2, renderMs: 6 });
+    recordFrameTiming({ cpuMs: 4, renderMs: 8 });
+    const timing = readFrameTiming();
+    expect(timing.cpuMs).toBeCloseTo(2.2);
+    expect(timing.renderMs).toBeCloseTo(6.2);
+    registerWorldMetricsProvider(() => ({ chunksLoaded: 49 }));
+    // Registering a new world resets the timing window.
+    expect(readWorldMetrics().renderMs).toBeNull();
+    recordFrameTiming({ cpuMs: 1, renderMs: 3 });
+    const merged = readWorldMetrics();
+    expect(merged.chunksLoaded).toBe(49);
+    expect(merged.cpuMs).toBe(1);
+    expect(merged.renderMs).toBe(3);
+  });
+
+  it('round-trips the last session through storage and rejects corrupt payloads', () => {
+    const storage = fakeStorage();
+    const metrics: LastSessionMetrics = {
+      capturedAt: CAPTURED_AT,
+      fps: snapshotInput(fullEnvironment()).fps,
+      hud: LIVE_HUD,
+      world: { ...EMPTY_WORLD_METRICS, chunksLoaded: 81, renderMs: 4.2 },
+    };
+    saveLastSessionMetrics(metrics, storage);
+    expect(readLastSessionMetrics(storage)).toEqual(metrics);
+    for (const corrupt of ['not json', '{"version":99}', '{"version":1,"capturedAt":5}']) {
+      storage.entries.set('voxel-sandbox:last-session-metrics', corrupt);
+      expect(readLastSessionMetrics(storage)).toBeNull();
+    }
+    saveLastSessionMetrics(metrics, storage);
+    clearLastSessionMetrics(storage);
+    expect(readLastSessionMetrics(storage)).toBeNull();
+  });
+
+  it('captures only a mounted game with a real backend', () => {
+    const storage = fakeStorage();
+    expect(captureLastSessionMetrics(LIVE_HUD, storage)).toBe(false);
+    registerWorldMetricsProvider(() => ({ chunksLoaded: 81, entityCount: 12 }));
+    expect(captureLastSessionMetrics(PLACEHOLDER_HUD, storage)).toBe(false);
+    expect(captureLastSessionMetrics(null, storage)).toBe(false);
+    expect(captureLastSessionMetrics(LIVE_HUD, storage, () => new Date(CAPTURED_AT))).toBe(true);
+    const stored = readLastSessionMetrics(storage);
+    expect(stored?.capturedAt).toBe(CAPTURED_AT);
+    expect(stored?.hud.backend).toBe('webgpu');
+    expect(stored?.world.chunksLoaded).toBe(81);
+    expect(stored?.world.entityCount).toBe(12);
   });
 });
