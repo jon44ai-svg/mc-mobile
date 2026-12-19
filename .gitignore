@@ -24,3 +24,8 @@ release-assets/**/*.mp4
 release-assets/**/*.webm
 release-assets/**/*.gif
 release-assets/**/.raw-video/
+
+# Test APK Expo app (apps/spike-webview): generated web bundle + CNG android/
+apps/spike-webview/web-dist/
+apps/spike-webview/android/
+apps/spike-webview/.expo/

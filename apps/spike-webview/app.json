@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#004c59",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      },
+      "package": "com.jon44ai.voxelsandbox.spikewebview",
+      "versionCode": 32
+    },
+    "icon": "./assets/icon.png",
+    "name": "Voxel Sandbox (test)",
+    "orientation": "default",
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": false,
+            "enableShrinkResourcesInReleaseBuilds": false,
+            "usesCleartextTraffic": false
+          }
+        }
+      ],
+      "./plugins/withWebDistAssets.js"
+    ],
+    "scheme": "voxelspikewebview",
+    "slug": "voxel-spike-webview",
+    "userInterfaceStyle": "dark",
+    "version": "0.3.2"
+  }
+}
