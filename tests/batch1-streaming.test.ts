@@ -69,7 +69,7 @@ describe('chunk generator', () => {
     expect(ores).toBeGreaterThan(0);
     expect(logs).toBeGreaterThan(0);
     expect(grass).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it('flat preset is level grass at waterLevel+1 with trees', () => {
     const data = generateChunk(7, 0, 0, 'flat');

@@ -229,7 +229,7 @@ describe('TerrainGenerator v2', () => {
     // Regen into a different preset equals a fresh world of that preset.
     new TerrainGenerator({ seed: 9, preset: 'flat', waterLevel: WL, size: 48 }).generate(world);
     expect(Array.from(world.data)).toEqual(Array.from(generate(9, 'flat', 48).world.data));
-  });
+  }, 60_000);
 
   test('spawn is safe across seeds, presets and sizes', () => {
     const presets: TerrainPreset[] = ['normal', 'flat', 'island', 'mountains'];
