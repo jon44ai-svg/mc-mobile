@@ -1,4 +1,4 @@
-import { encodeSave, snapshotFromWorld } from '../domain/save';
+import { CURRENT_WORLD_HEIGHT, CURRENT_WORLD_SIZE, encodeSave, snapshotFromWorld } from '../domain/save';
 import { emitEvent, emitHud, logEvent } from './events';
 import type { GameState } from './game-state';
 
@@ -29,8 +29,12 @@ async function saveOnce(state: GameState): Promise<boolean> {
     return true;
   }
   const dirtySeq = state.save.dirtySeq;
+  // The chunked world always lives at the current extent and serializes
+  // chunkEdits v2, so the meta must say so too — a legacy size here is
+  // exactly the v0.4.0 shape the loader could not migrate back.
+  state.worldMeta = { ...state.worldMeta, size: CURRENT_WORLD_SIZE, sizeY: CURRENT_WORLD_HEIGHT };
   const snapshot = snapshotFromWorld(world, {
-    meta: { ...state.args.meta, updatedAt: Date.now() },
+    meta: { ...state.worldMeta, updatedAt: Date.now() },
     player: { pos: { ...player.pos }, yaw: player.yaw, pitch: player.pitch },
     selectedSlot: state.bag.selectedSlot,
     hotbar: state.bag.hotbar,
