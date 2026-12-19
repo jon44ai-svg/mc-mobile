@@ -5,7 +5,7 @@ import { itemDef } from '../../config/items';
 import type { ItemStack } from '../../domain/inventory';
 import { useShell } from './deps';
 import { durabilityFraction, stackName } from './inventory-model';
-import { dismissToast, pruneToasts, setFatal } from './stores';
+import { TOAST_PRUNE_INTERVAL_MS, dismissToast, pruneToasts, setFatal } from './stores';
 
 /**
  * Item icon: procedural UI color swatch + label + count (no image assets).
@@ -49,21 +49,22 @@ export function itemName(stack: ItemStack | null): string {
   return stackName(stack);
 }
 
-/** Toast viewport: aria-live announcements, dismissible, auto-expiring. */
+/** Toast viewport: aria-live, auto-expiring, top-right corner below the HUD.
+ * Quiet toasts (autosave pill) get no dismiss button — gone in ~1s, stay tiny. */
 export function ToastViewport(): ReactNode {
   const deps = useShell();
   const toasts = useSelector(deps.toasts, (s) => s.toasts);
 
   useEffect(() => {
     if (toasts.length === 0) return;
-    const timer = window.setInterval(() => pruneToasts(deps.toasts), 500);
+    const timer = window.setInterval(() => pruneToasts(deps.toasts), TOAST_PRUNE_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [deps.toasts, toasts.length]);
 
   return (
     <div className="toast-viewport" aria-live="polite" aria-atomic="false">
       {toasts.map((toast) => (
-        <div key={toast.id} className={`toast toast--${toast.kind}`} role="status">
+        <div key={toast.id} className={`toast toast--${toast.kind} toast--${toast.variant}`} role="status">
           <span className="toast__message">{toast.message}</span>
           {toast.action ? (
             <button
@@ -77,14 +78,16 @@ export function ToastViewport(): ReactNode {
               {toast.action.label}
             </button>
           ) : null}
-          <button
-            type="button"
-            className="toast__dismiss"
-            aria-label={`Dismiss: ${toast.message}`}
-            onClick={() => dismissToast(deps.toasts, toast.id)}
-          >
-            ×
-          </button>
+          {toast.variant === 'standard' ? (
+            <button
+              type="button"
+              className="toast__dismiss"
+              aria-label={`Dismiss: ${toast.message}`}
+              onClick={() => dismissToast(deps.toasts, toast.id)}
+            >
+              ×
+            </button>
+          ) : null}
         </div>
       ))}
     </div>
