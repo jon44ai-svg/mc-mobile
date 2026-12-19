@@ -5,7 +5,16 @@ import { updateSettings } from '../settings-store';
 import { resolvePanel } from './batch1-model';
 import type { ShellDeps } from './deps';
 import type { ShellUiState } from './shell-fsm';
-import { TOAST_MS, dispatchShell, pushQuietToast, pushToast, setBackend, setFatal, setHud, upsertWorld } from './stores';
+import {
+  TOAST_MS,
+  dispatchShell,
+  pushQuietToast,
+  pushToast,
+  setBackend,
+  setFatal,
+  setHud,
+  upsertWorld,
+} from './stores';
 
 export interface GameCallbackDeps {
   readonly deps: ShellDeps;
