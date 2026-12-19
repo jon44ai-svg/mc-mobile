@@ -3,15 +3,17 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GAME_MODE_POLICY } from '../../config/game-mode';
 import { DAMAGE_FLASH_MS } from '../../config/health';
 import { deathCauseText } from '../../domain/combat';
-import { damageFlashOpacity, isLowHealth, pipFills, regenState } from '../../domain/vitals';
-import { damageDrop, formatVital, regenHintText } from './health-hud-model';
+import { damageFlashOpacity, isLowHealth, regenState, type PipKind } from '../../domain/vitals';
+import { damageDrop, formatVital, hungerDisplayStates, pipStates, regenHintText } from './health-hud-model';
+import { VitalPipIcon, type VitalIconName } from './vital-icons';
 
 // oxlint-disable-next-line import/no-unassigned-import -- stylesheet side effect
 import './health-hud.css';
 
 /**
- * Survival vitals detail: half-heart/half-hunger pips with numeric
- * readout, armor pips, regen-state styling + hint, low-health throb
+ * Survival vitals detail: pixel-art heart/drumstick/chestplate pips
+ * (full/half/empty, see vital-icons) with numeric readout, regen-state
+ * styling + hint, low-health wiggle
  * and vignette, and a damage flash derived from health drops between
  * HUD snapshots (works before lastDamage wiring; direction hint lives
  * in health-overlays). Only mounted when policy.showVitals (survival),
@@ -27,17 +29,20 @@ export interface VitalsProps {
   readonly armorPoints?: number;
 }
 
-function Pips({ fills, glyph, className }: { fills: readonly number[]; glyph: string; className: string }): ReactNode {
+function Pips({
+  states,
+  icon,
+  className,
+}: {
+  states: readonly PipKind[];
+  icon: VitalIconName;
+  className: string;
+}): ReactNode {
   return (
     <span className={`health-pips ${className}`} aria-hidden="true">
-      {fills.map((fill, index) => (
-        <span key={index} className="health-pip">
-          <span className="health-pip__base">{glyph}</span>
-          {fill > 0 ? (
-            <span className="health-pip__fill" style={{ width: `${Math.round(fill * 100)}%` }}>
-              {glyph}
-            </span>
-          ) : null}
+      {states.map((state, index) => (
+        <span key={index} className={`health-pip health-pip--${state}`} data-pip-state={state}>
+          <VitalPipIcon icon={icon} state={state} />
         </span>
       ))}
     </span>
@@ -91,7 +96,7 @@ export function Vitals({ health, hunger, maxHealth = 20, maxHunger = 20, armorPo
           aria-valuemin={0}
           aria-valuemax={20}
         >
-          <Pips fills={pipFills(armorPoints, 20)} glyph="🛡" className="health-pips--armor" />
+          <Pips states={pipStates(armorPoints, 20)} icon="armor" className="health-pips--armor" />
           <span className="health-vital-num">{formatVital(armorPoints)}</span>
         </div>
       ) : null}
@@ -104,7 +109,7 @@ export function Vitals({ health, hunger, maxHealth = 20, maxHunger = 20, armorPo
           aria-valuemin={0}
           aria-valuemax={maxHealth}
         >
-          <Pips fills={pipFills(health, maxHealth)} glyph="♥" className="health-pips--hearts" />
+          <Pips states={pipStates(health, maxHealth)} icon="heart" className="health-pips--hearts" />
           <span className="health-vital-num">
             {formatVital(health)}/{maxHealth}
           </span>
@@ -120,7 +125,7 @@ export function Vitals({ health, hunger, maxHealth = 20, maxHunger = 20, armorPo
           <span className="health-vital-num">
             {formatVital(hunger)}/{maxHunger}
           </span>
-          <Pips fills={pipFills(hunger, maxHunger)} glyph="🍗" className="health-pips--hunger" />
+          <Pips states={hungerDisplayStates(hunger, maxHunger)} icon="drumstick" className="health-pips--hunger" />
         </span>
       </div>
       <div className={`health-regen-hint${regen === 'starving' ? ' health-regen-hint--starving' : ''}`} aria-live="off">

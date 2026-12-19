@@ -1,50 +1,88 @@
 /* Health HUD detail (fd-health stream). shell.css keeps layout; this file
-   owns hearts/hunger/armor pips, damage flash, mob bars, death cause. */
+   owns hearts/hunger/armor pips, damage flash, mob bars, death cause.
+   Icons are procedural pixel-art SVG (vital-icons.tsx); each row sits on
+   a translucent dark pill so pips stay readable over sky/snow/grass. */
+
+.health-vitals {
+  --vital-pip-size: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Override shell.css .vitals (single crowded row, glyph-sized pips):
+   icons are primary, the numeric readout is a small chip beside them. */
+.health-vitals .vitals {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0;
+  font-size: 12px;
+  letter-spacing: normal;
+}
+
+.vitals__row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(8, 12, 22, 0.42);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.vitals__row--armor {
+  --vital-pip-size: 15px;
+  align-self: flex-start;
+}
 
 .health-pips {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55));
 }
 
 .health-pip {
-  position: relative;
-  display: inline-block;
-  width: 1.05em;
-  text-align: center;
-  line-height: 1;
+  display: inline-flex;
+  line-height: 0;
 }
 
-.health-pip__base {
-  color: rgba(15, 23, 42, 0.85);
-  text-shadow: 0 0 2px rgba(255, 255, 255, 0.35);
-}
-
-.health-pip__fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.vitals__row--health .health-pip__fill {
-  color: #ef4444;
-}
-
-.vitals__row--hunger .health-pip__fill {
-  color: #f59e0b;
-}
-
-.health-pips--armor .health-pip__fill {
-  color: #93c5fd;
+.health-pip__icon {
+  width: var(--vital-pip-size);
+  height: var(--vital-pip-size);
 }
 
 .health-vital-num {
-  margin-left: 6px;
   font-size: 12px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+
+/* Portrait phones: one row cannot fit 20 readable pips + numbers at
+   360px, so stack hearts (left) over hunger (right) and grow the pips.
+   Costs ~22px of height; icons go from ~12-15px glyphs to ~19px. */
+@media (max-width: 560px) {
+  .health-vitals {
+    --vital-pip-size: clamp(17px, 5.3vw, 20px);
+  }
+
+  .health-vitals .vitals {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .vitals__row--health {
+    align-self: flex-start;
+  }
+
+  .vitals__row--hunger {
+    align-self: flex-end;
+  }
 }
 
 .health-regen-hint {
@@ -61,14 +99,24 @@
   color: #fca5a5;
 }
 
-/* Low health: hearts throb; regenerating: gentle pulse; blocked: shake. */
+/* Low health: remaining hearts wiggle in a staggered wave (Minecraft
+   style); regenerating: gentle pulse; blocked/starving: hunger shake. */
 @keyframes health-throb {
   0%,
   100% {
     transform: scale(1);
   }
   50% {
-    transform: scale(1.18);
+    transform: scale(1.06);
+  }
+}
+
+@keyframes health-wiggle {
+  from {
+    transform: translateY(0) rotate(-5deg);
+  }
+  to {
+    transform: translateY(-2px) rotate(5deg);
   }
 }
 
@@ -85,9 +133,37 @@
   }
 }
 
-.vitals--low .vitals__row--health .health-pips {
-  animation: health-throb 0.8s ease-in-out infinite;
-  transform-origin: left center;
+.vitals--low .vitals__row--health .health-pip--full .health-pip__icon,
+.vitals--low .vitals__row--health .health-pip--half .health-pip__icon {
+  animation: health-wiggle 0.42s ease-in-out infinite alternate;
+}
+
+.vitals--low .health-pip:nth-child(2) .health-pip__icon {
+  animation-delay: 0.05s;
+}
+.vitals--low .health-pip:nth-child(3) .health-pip__icon {
+  animation-delay: 0.1s;
+}
+.vitals--low .health-pip:nth-child(4) .health-pip__icon {
+  animation-delay: 0.15s;
+}
+.vitals--low .health-pip:nth-child(5) .health-pip__icon {
+  animation-delay: 0.2s;
+}
+.vitals--low .health-pip:nth-child(6) .health-pip__icon {
+  animation-delay: 0.25s;
+}
+.vitals--low .health-pip:nth-child(7) .health-pip__icon {
+  animation-delay: 0.3s;
+}
+.vitals--low .health-pip:nth-child(8) .health-pip__icon {
+  animation-delay: 0.35s;
+}
+.vitals--low .health-pip:nth-child(9) .health-pip__icon {
+  animation-delay: 0.4s;
+}
+.vitals--low .health-pip:nth-child(10) .health-pip__icon {
+  animation-delay: 0.45s;
 }
 
 .vitals--regenerating .vitals__row--health .health-pips {
@@ -256,7 +332,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vitals--low .vitals__row--health .health-pips,
+  .vitals--low .vitals__row--health .health-pip__icon,
   .vitals--regenerating .vitals__row--health .health-pips,
   .vitals--blocked .vitals__row--hunger .health-pips,
   .vitals--starving .vitals__row--hunger .health-pips,
