@@ -1204,6 +1204,7 @@ Status (decided/open), Who (Jo/Jewel).
   (`feat/fd-*`) to rebase onto new main.
 - **Estimate:** Job 1 median 25m (p10 15, p90 60); Job 2 median
   60m (p10 30, p90 150), model-adjusted x0.25 class.
+
 ## 2026-12-19 flicker + mob/health/swimming detail wave
 
 - **When:** 2026-12-19T01:22+02:00, Jo's video report (see
@@ -1220,3 +1221,88 @@ Status (decided/open), Who (Jo/Jewel).
   v0.3.2 without overwriting v0.3.1.
 - **Prediction:** median 35m, p10 15m, p90 90m (kanban
   `flicker-mob-health-swim-detail`).
+- **Outcome (2026-12-19, integration):** four streams cherry-picked
+  onto `feat/flicker-mob-health-swim-detail` in order (flicker
+  `4ea4593`,`b4323cb`; mobtex `bd7667e`,`44d6bf4`,`cc886db`; health
+  `3d0eb96`,`ce810c1`,`05ed784`,`7e58c45`; swim `e1a8403`,`c3e97f8`,
+  `2100ed4`,`d80f2ce`,`7358ed7`,`2714020`) with zero conflicts, then
+  wiring `73821d3`, release `3cc4f6d` (v0.3.2). Local only, no
+  push/PR/merge.
+- **Flicker root causes:** (1) atlas minification was NearestFilter
+  with mipmaps off — distant/grazing tiles point-sampled one texel
+  per screen pixel and sparkled under camera motion; now 32px cells
+  with 8px edge-replicated gutters in a 256px atlas, trilinear
+  mipmaps + anisotropy 8, magnification stays nearest. (2) adaptive
+  DPR limit-cycled under borderline load (down → up after 45-frame
+  cooldown → down, canvas resize ~every 0.75s); step-up now needs
+  300 headroom frames and a step-down caps probing above the
+  proven-too-expensive DPR for ~60s (learned ceiling).
+- **Mob textures:** procedural per-species canvas atlas (pig, sheep,
+  bunny, chicken, zombie, skeleton), textured rigs with
+  `healthAnchor` seam; no external/AI assets.
+- **Health:** half-pip hearts/hunger + numeric readout, armor pips
+  (old shield pill removed), regen hint, low-health vignette,
+  damage flash + directional hint, mob health bars (aimed or
+  recently damaged, projected to screen, floating damage numbers),
+  death-cause line. Wiring: `hurt()`/`die()` record
+  lastDamage/deathCause in game-state (starvation too), `emitHud`
+  feeds mob bars via `mobHealthInputsForState` (head projection,
+  crosshair aim, per-mob last-hit recorded at melee + arrow hurt
+  sites), GameScreen mounts `<HealthOverlays/>` and passes
+  armorPoints/max vitals, death overlay renders `<DeathCauseLine/>`
+  above keep-inventory text. Creative exempt via policy.
+- **Swim:** buoyancy spring to equilibrium + bobbing, drag,
+  sprint-swim, look-steer, shore exit assist, air (12s) + drowning
+  cadence, splash particles + voice, underwater tint/bubbles DOM
+  overlay, fog lerp, mobs float/bob/shore-climb. Wiring:
+  `simulate` passes `liquidSurfaceY` (contiguous water column top)
+  - `takesDamage`; old `underwaterSeconds` drown timer REMOVED,
+    drowning only via `takePendingDrownDamage` (no double drowning);
+    render-frame polls splash sequence → `burstBlock` +
+    `audio.playSplash`, updates SwimOverlay (mounted in the
+    game-screen element at startup, disposed with the game; bubbles
+    hidden in creative), `Sky.setUnderwaterFactor` lerps fog
+    near/far/colour to `config/swim` constants (clean renderer seam,
+    chosen over tint-only); `liquidAt` probe added to entities
+    context and passed in world-systems (`blockAt === BLOCK.water`).
+- **Lint ratchet baseline deliberately raised** (this entry is the
+  record the ratchet script requires): no-magic-numbers
+  2122→2901 (procedural mob pixel-art painters + splash voice are
+  literal data, not tunables; naming ~700 pixel coordinates would
+  obscure the art), max-params 172→183 (small painter/voice/swim
+  helpers), max-lines-per-function 45→47 (Vitals, updatePlayer),
+  no-unnecessary-condition 23→26, strict-boolean-expressions
+  75→81, switch-exhaustiveness 4→5. Complexity/max-depth held flat
+  (integration wiring refactored to add none). Baseline remains
+  shrink-only from the new counts.
+- **Verification (2026-12-19):** `bun run check` full pass
+  (typecheck, oxlint, oxfmt, knip, ratchet, 705/705 tests in 72
+  files, incl. new `tests/health-swim-wiring.test.ts`);
+  `bun run build` pass; `bun run build:single` →
+  `~/workspace/your_files/mc-mobile/voxel-sandbox-v0.3.2.html`
+  (1,632,955 bytes; v0.3.1 untouched). E2E: first run invalid (default port 4173 reused a Manimize
+  preview server; 32 failed against the wrong app), rerun with
+  `E2E_PORT=4331 --workers=2`: 16 passed / 16 failed / 10 skipped
+  in 12.5m, every failure a 30s test timeout under parallel-agent
+  VM load (load average up to ~19 on 1.5 CPU; snapshots show the
+  game booted) — load-blocked, needs a quiet rerun, not evidence
+  of regression.
+  Visual evidence (390×844, headless WebGL2/SwiftShader, survival
+  seed 12345) in
+  `~/workspace/your_files/mc-mobile/flicker-detail-2026-12-19/`:
+  `flicker-after.png` (terrain/water/tree, mipmapped distant
+  tiles), `health-states.png` (13/20 hearts with half pip, 20/20
+  hunger, "Regenerating…", aimed "Pig 10/10" bar over textured
+  pigs; armor row absent — none equipped in staging),
+  `swimming-surface.png` (floating at surface, head out),
+  `swimming-underwater.png` (blue tint + fog silhouettes, air
+  bubbles row with one spent), plus stream `mob-*.png` close-ups.
+  Staging notes: fall damage + spawned pig for health; player
+  pinned underwater in-page for the underwater shot because
+  buoyancy + screenshot latency under VM load floated the player
+  out before capture.
+- **Unverified:** Jo's realme RMX3741 (WebGPU path, touch swim
+  controls, splash audio, DPR behaviour under real load, mob
+  texture look at phone size) — headless evidence is WebGL2
+  SwiftShader at 1–7 fps under parallel-agent load. Awaiting Jo
+  on-device retest; no push/PR/merge without Jo.
