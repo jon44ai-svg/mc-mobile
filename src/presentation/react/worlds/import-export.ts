@@ -8,6 +8,7 @@ import {
   decodeSave,
   encodeSave,
   importCode,
+  LEGACY_WORLD_HEIGHT,
   type SaveSnapshot,
 } from '../../../domain/save';
 import { sanitizeWorldMeta } from './meta';
@@ -64,7 +65,7 @@ function validateImportSnapshot(meta: WorldMeta, snapshot: SaveSnapshot): Parsed
   if (classification.status === 'migratable' && snapshot.dataRle !== undefined) {
     // Legacy RLE must match the claimed legacy size at height 40;
     // otherwise meta and voxels disagree (reject, do not coerce).
-    const legacyVoxels = meta.size * meta.size * 40;
+    const legacyVoxels = meta.size * meta.size * LEGACY_WORLD_HEIGHT;
     if (decodeRle(snapshot.dataRle, legacyVoxels) === null) return null;
   }
   return classification.status === 'ok' || classification.status === 'migratable' ? { meta, snapshot } : null;
