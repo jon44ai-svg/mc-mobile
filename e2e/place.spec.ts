@@ -32,7 +32,7 @@ async function enterWorld(page: Page, query: string, mode: 'creative' | 'surviva
   await page.getByRole('link', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Worlds', exact: true })).toBeVisible();
   await page.getByLabel('World seed').fill('1337');
-  if (mode === 'survival') await page.getByLabel(/Survival/).check();
+  if (mode === 'survival') await page.getByRole('button', { name: /Survival/ }).click();
   await page.getByRole('button', { name: /Create & play/ }).click();
   await expect(page.locator('#c')).toBeVisible();
   await expect.poll(async () => page.evaluate(() => window.__voxel !== undefined), { timeout: 30_000 }).toBe(true);
