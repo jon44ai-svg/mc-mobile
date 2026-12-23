@@ -8,6 +8,7 @@ import { ArmorPanel } from './Batch1Panels';
 import { countInInventory, visibleRecipeStatuses } from './crafting';
 import type { ShellGamePort } from './game-port';
 import { PALETTE_TABS, itemDetail, paletteItems, stackLabel, stackName, type PaletteTab } from './inventory-model';
+import { ToggleSwitch } from './settings-fields';
 import { ItemIcon } from './ui';
 
 /**
@@ -559,14 +560,10 @@ export function InventorySheet({ hud, game, onClose, toast }: InventorySheetProp
             value={craftQuery}
             onChange={(event) => setCraftQuery(event.target.value)}
           />
-          <label className="inv-check">
-            <input
-              type="checkbox"
-              checked={craftableOnly}
-              onChange={(event) => setCraftableOnly(event.target.checked)}
-            />
+          <span className="inv-check">
+            <ToggleSwitch checked={craftableOnly} onChange={setCraftableOnly} ariaLabel="Can craft only" />
             Can craft only
-          </label>
+          </span>
         </div>
         {statuses.length === 0 ? (
           <p className="inv-empty">

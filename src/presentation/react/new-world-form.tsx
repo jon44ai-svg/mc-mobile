@@ -2,6 +2,8 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 
 import type { WorldMeta, WorldPreset } from '../../application/ports';
 import type { GameMode } from '../../domain/contracts';
+import { PickerField } from './picker-field';
+import { SegmentedField } from './settings-fields';
 import { WORLD_PRESETS, createWorldMeta } from './worlds';
 
 const SEED_RANGE = 1_000_000;
@@ -52,34 +54,22 @@ export function NewWorldForm({ onCreate }: { onCreate: (meta: WorldMeta, play: b
             </button>
           </span>
         </label>
-        <label className="field">
-          <span>Preset</span>
-          <select
-            value={preset}
-            onChange={(e) => {
-              const v = WORLD_PRESETS.find((presetOption) => presetOption === e.target.value);
-              if (v !== undefined) setPreset(v);
-            }}
-          >
-            {WORLD_PRESETS.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </label>
+        <PickerField
+          label="Preset"
+          value={preset}
+          options={WORLD_PRESETS.map((p) => ({ value: p, label: p }))}
+          onChange={setPreset}
+        />
         <p className="field__hint">World: 1024 × 96 × 1024 blocks (render distance in Settings).</p>
-        <fieldset className="field">
-          <legend>Mode</legend>
-          <label className="radio-row">
-            <input type="radio" name="mode" checked={mode === 'creative'} onChange={() => setMode('creative')} />
-            Creative (default — fly, unlimited blocks)
-          </label>
-          <label className="radio-row">
-            <input type="radio" name="mode" checked={mode === 'survival'} onChange={() => setMode('survival')} />
-            Survival (health, hunger, crafting)
-          </label>
-        </fieldset>
+        <SegmentedField
+          label="Mode"
+          value={mode}
+          options={[
+            { value: 'creative', label: 'Creative (default — fly, unlimited blocks)' },
+            { value: 'survival', label: 'Survival (health, hunger, crafting)' },
+          ]}
+          onChange={setMode}
+        />
         <div className="button-row">
           <button type="submit" className="btn btn--primary">
             Create &amp; play

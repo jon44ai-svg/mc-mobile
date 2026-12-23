@@ -11,6 +11,7 @@ import { copyLogCode, copyLogExport } from '../../infrastructure/logging/log-exp
 import { updateSettings } from '../settings-store';
 import { useShell } from './deps';
 import { describeLogEvent } from './log-event-describe';
+import { ToggleField } from './settings-fields';
 import { TOAST_MS, pushToast } from './stores';
 
 /**
@@ -112,17 +113,14 @@ export function LogPanel(): ReactNode {
         leaves if you download or copy it below. Export metrics copies + downloads a memory/GPU/CPU/FPS snapshot
         likewise — live game when running, otherwise your last game session (labelled).
       </p>
-      <label className="toggle-row">
-        <input
-          type="checkbox"
-          checked={diagnosticsEnabled}
-          onChange={(e) => {
-            if (!e.target.checked) clearLastSessionMetrics();
-            updateSettings(deps.settings, { diagnosticsEnabled: e.target.checked });
-          }}
-        />
-        <span>Record diagnostic log (turning off clears it)</span>
-      </label>
+      <ToggleField
+        label="Record diagnostic log (turning off clears it)"
+        checked={diagnosticsEnabled}
+        onChange={(checked) => {
+          if (!checked) clearLastSessionMetrics();
+          updateSettings(deps.settings, { diagnosticsEnabled: checked });
+        }}
+      />
       <div className="button-row">
         {buttons.map((button) => (
           <button key={button.label} type="button" className={button.className} onClick={button.onClick}>

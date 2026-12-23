@@ -6,6 +6,22 @@ Media for each release is actual gameplay footage (see
 `release-assets/<version>/manifest.json` for provenance; capture forces the
 WebGL2 backend via `?webgl`, disclosed there).
 
+## [0.4.3] — 2026-12-24 (native-UI sweep)
+
+### Changed
+
+- No native/default UI elements anywhere: the three `<select>`
+  dropdowns (Quality, Renderer backend, world Preset — native arrow
+  - OS picker popup on Android) are now an in-app picker component;
+    all checkboxes (settings toggles, diagnostic log, "Can craft
+    only") are app-styled switches; Creative/Survival radios use the
+    existing segmented control; range sliders have custom track/thumb
+    (WebKit + Mozilla). Added `color-scheme: dark`, app-colored
+    placeholders, suppressed native search clear button and number
+    spinners, `overscroll-behavior: none`. Regression tests guard
+    against native select/checkbox/radio/file/dialog/confirm
+    returning.
+
 ## [0.4.2] — 2026-12-19 (flicker / movement / mob hit / vitals)
 
 ### Fixed

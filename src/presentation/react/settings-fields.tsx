@@ -34,6 +34,30 @@ export function RangeField({
   );
 }
 
+/** App-styled switch replacing the native checkbox glyph. */
+export function ToggleSwitch({
+  checked,
+  onChange,
+  ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  ariaLabel: string;
+}): ReactNode {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      className={`toggle-switch${checked ? ' toggle-switch--on' : ''}`}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="toggle-switch__knob" aria-hidden="true" />
+    </button>
+  );
+}
+
 export function ToggleField({
   label,
   checked,
@@ -44,10 +68,10 @@ export function ToggleField({
   onChange: (v: boolean) => void;
 }): ReactNode {
   return (
-    <label className="toggle-row">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <div className="toggle-row">
+      <ToggleSwitch checked={checked} onChange={onChange} ariaLabel={label} />
       <span>{label}</span>
-    </label>
+    </div>
   );
 }
 

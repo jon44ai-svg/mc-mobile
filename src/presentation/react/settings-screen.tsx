@@ -6,6 +6,7 @@ import { resetSettings, updateSettings } from '../settings-store';
 import { useShell } from './deps';
 import { FullscreenButton } from './fullscreen-button';
 import { LogPanel } from './LogPanel';
+import { PickerField } from './picker-field';
 import { RangeField, SegmentedField, ToggleField, formatPercent } from './settings-fields';
 import { pushToast } from './stores';
 // ---------------------------------------------------------------- Settings
@@ -98,35 +99,27 @@ export function SettingsPanel(): ReactNode {
           format={(v) => `${Math.round(v)}°`}
           onChange={(v) => patch({ fov: v })}
         />
-        <label className="field">
-          <span>Quality</span>
-          <select
-            value={quality}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === 'auto' || v === 'high' || v === 'balanced' || v === 'low') patch({ quality: v });
-            }}
-          >
-            <option value="auto">Auto</option>
-            <option value="high">High</option>
-            <option value="balanced">Balanced</option>
-            <option value="low">Low</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>Renderer backend (applies next world load)</span>
-          <select
-            value={backend}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === 'auto' || v === 'webgpu' || v === 'webgl') patch({ backend: v });
-            }}
-          >
-            <option value="auto">Auto (WebGPU, WebGL fallback)</option>
-            <option value="webgpu">WebGPU</option>
-            <option value="webgl">WebGL</option>
-          </select>
-        </label>
+        <PickerField
+          label="Quality"
+          value={quality}
+          options={[
+            { value: 'auto', label: 'Auto' },
+            { value: 'high', label: 'High' },
+            { value: 'balanced', label: 'Balanced' },
+            { value: 'low', label: 'Low' },
+          ]}
+          onChange={(v) => patch({ quality: v })}
+        />
+        <PickerField
+          label="Renderer backend (applies next world load)"
+          value={backend}
+          options={[
+            { value: 'auto', label: 'Auto (WebGPU, WebGL fallback)' },
+            { value: 'webgpu', label: 'WebGPU' },
+            { value: 'webgl', label: 'WebGL' },
+          ]}
+          onChange={(v) => patch({ backend: v })}
+        />
         <SegmentedField
           label="Render distance (blocks, applies next world load)"
           value={renderDistance}
